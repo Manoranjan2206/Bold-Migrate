@@ -1,0 +1,35 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<CrossTabs>
+  <CrossTab report="(main)" name="CrossTab1" rowGrandTotal="after" rowTotalLabel="Total" columnGrandTotal="after" columnTotalLabel="Total" marginX="100" marginY="100" cornerLines="false">
+    <RowGroup field="{Command.ProdCat}" sortDirection="Ascending" subtotal="after" size="1678" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="left" />
+    <RowGroup field="{Command.SubCat}" sortDirection="Ascending" size="1678" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="left" />
+    <ColumnGroup field="{Command.OrderYear}" sortDirection="Ascending" subtotal="after" headerFormat="#,##0" size="421" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="left" />
+    <ColumnGroup field="{Command.OrderQtr}" sortDirection="Ascending" size="421" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="left" />
+    <Summary field="{Command.Sales}" operation="Sum" format="¥#,##0" />
+    <Summary field="{Command.Sales}" operation="Average" format="¥#,##0" />
+    <Row level="2" size="651" />
+    <Row level="1" size="651" label="Total" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="left" />
+    <Row level="0" size="651" label="Total" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="left" />
+    <Column level="2" size="1904" />
+    <Column level="1" size="1759" label="Total" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="left" />
+    <Column level="0" size="2201" label="Total" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="left" />
+    <Cell row="2" column="2" summary="0" fontFamily="Arial" fontSize="10" bold="true" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="2" column="2" summary="1" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="2" column="1" summary="0" fontFamily="Arial" fontSize="10" bold="true" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="2" column="1" summary="1" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="2" column="0" summary="0" fontFamily="Arial" fontSize="10" bold="true" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="2" column="0" summary="1" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="1" column="2" summary="0" fontFamily="Arial" fontSize="10" bold="true" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="1" column="2" summary="1" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="1" column="1" summary="0" fontFamily="Arial" fontSize="10" bold="true" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="1" column="1" summary="1" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="1" column="0" summary="0" fontFamily="Arial" fontSize="10" bold="true" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="1" column="0" summary="1" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="0" column="2" summary="0" fontFamily="Arial" fontSize="10" bold="true" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="0" column="2" summary="1" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="0" column="1" summary="0" fontFamily="Arial" fontSize="10" bold="true" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="0" column="1" summary="1" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="0" column="0" summary="0" fontFamily="Arial" fontSize="10" bold="true" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+    <Cell row="0" column="0" summary="1" fontFamily="Arial" fontSize="10" bold="false" italic="false" underline="false" strikeout="false" color="#000000" align="right" />
+  </CrossTab>
+</CrossTabs>

@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Bold Reports render (phases 5 and 7). Built per bitness (-p:Platform=x86 / x64) so it reads the same ODBC/OLE DB
+       drivers and DSNs as the Crystal runtime of that bitness; lands in
+       console\bin\<Config>\Dependencies\tools\<Platform>\BoldRender. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <Platforms>x64;x86</Platforms>
+    <LangVersion>latest</LangVersion>
+    <UseWPF>true</UseWPF>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>$(MSBuildThisFileDirectory)..\..\console\bin\$(Configuration)\Dependencies\tools\$(Platform)\BoldRender\</OutputPath>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Bold Reports' WPF report writer: the repository's version-locked assemblies (5.3460.16.0, as the engine). -->
+    <Reference Include="BoldReports.WPF">
+      <HintPath>..\..\assemblies\BoldReports.WPF.dll</HintPath>
+    </Reference>
+    <Reference Include="Bold.Licensing">
+      <HintPath>..\..\assemblies\Bold.Licensing.dll</HintPath>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>..\..\assemblies\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Web" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Xml.Linq" />
+    <!-- The Syncfusion WPF assemblies the Bold report writer loads (PDF, chart, gauge, map, grid, office exports). -->
+    <PackageReference Include="Syncfusion.Pdf.Wpf" Version="20.2.0.36" />
+    <PackageReference Include="Syncfusion.Chart.Wpf" Version="20.2.0.36" />
+    <PackageReference Include="Syncfusion.Gauge.WPF" Version="20.2.0.36" />
+    <PackageReference Include="Syncfusion.Shared.WPF" Version="20.2.0.36" />
+    <PackageReference Include="Syncfusion.XlsIO.Wpf" Version="20.2.0.36" />
+    <PackageReference Include="Syncfusion.DocIO.Wpf" Version="20.2.0.36" />
+    <PackageReference Include="Syncfusion.Presentation.Wpf" Version="20.2.0.36" />
+    <PackageReference Include="Syncfusion.SfMaps.WPF" Version="20.2.0.36" />
+    <PackageReference Include="Syncfusion.Grid.Wpf" Version="20.2.0.36" />
+    <PackageReference Include="Syncfusion.GridCommon.Wpf" Version="20.2.0.36" />
+    <PackageReference Include="Syncfusion.Licensing" Version="20.2.0.36" />
+    <!-- Windows.Data.Pdf renders the PDF snapshots to PNG (PdfRaster.cs, BoldRender raster mode). -->
+    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1" />
+  </ItemGroup>
+</Project>

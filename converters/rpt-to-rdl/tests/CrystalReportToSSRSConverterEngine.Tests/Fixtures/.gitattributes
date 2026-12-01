@@ -1,0 +1,2 @@
+# Extraction fixtures and the improved tool's golden output are compared byte for byte; no line-ending conversion.
+* -text

@@ -1,0 +1,51 @@
+﻿@{
+    ViewData["Title"] = "Home Page";
+}
+
+
+<form asp-controller="Conversion" asp-action="WordToRDL" enctype="multipart/form-data" method="post">
+    <div class="form-group">
+        <label for="docFile">Choose a Word Document:</label>
+        <input type="file" name="docFile" id="docFile" class="form-control" accept=".doc,.docx" required>
+    </div>
+    <br />
+    <div class="form-group">
+        <label for="enableDataSource">Add Data Source:</label>
+        <input type="checkbox" id="enableDataSource" name="enableDataSource" onchange="toggleDataSource()" value="false">
+    </div>
+    <br />
+    <div id="dataSourceSection" style="display:none;">
+        <br />
+        <div class="form-group">
+            <label for="csvFile">Upload CSV Data File:</label>
+            <input type="file" name="csvFile" id="csvFile" class="form-control" accept=".csv">
+        </div>
+    </div>
+    <br />
+    <button type="submit" class="btn btn-primary">Upload</button>
+</form>
+
+<script type="text/javascript">
+    function toggleDataSource() {
+        var checkBox = document.getElementById("enableDataSource");
+        var dataSourceSection = document.getElementById("dataSourceSection");
+
+        checkBox.value = checkBox.checked;
+
+        if (checkBox.checked) {
+            dataSourceSection.style.display = "block";
+        } else {
+            dataSourceSection.style.display = "none";
+        }
+    }
+
+    function toggleConnectionString(enable) {
+        var connectionString = document.getElementById("connectionString");
+        if (enable) {
+            connectionString.disabled = false;
+        } else {
+            connectionString.disabled = true;
+            connectionString.value = "";  // Clear the connection string if disabled
+        }
+    }
+</script>

@@ -1,0 +1,26 @@
+﻿Mapping summary for G01 Report Items
+============================================================
+
+G01 Report Items.rdl  ((main))
+  Unmapped      0
+  Mapped        3161
+  Approximated  7
+  NoEquivalent  0
+  NotApplicable 875
+  Expressions compiled: 34, failed (repaired): 0
+  Report code: ok
+  Bold Reports load check: skipped (Bold Reports RDL assembly not found (); load check skipped)
+
+Unmapped (0)
+
+NoEquivalent (0)
+
+Approximated (7)
+     1  ReportOptions EnableUseCaseInsensitiveSQLData — groups, sorts and filters ignore case; comparisons written inside formulas stay case-sensitive
+     1  ReportItem CornerEllipseHeight — rounded corners drawn square
+     1  ReportItem CornerEllipseWidth — rounded corners drawn square
+     1  ReportItem Border/HasDropShadow — drawn as a black rectangle behind the object, 0.05in to the right and below (RDL has no drop shadow)
+     1  ReportItem Format/HorizontalAlignment — justified text: RDL aligns left
+     1  ReportItem Paragraphs[0]/Alignment — justified text: RDL aligns left
+     1  Section Format/EnableSuppressIfBlank — hidden when the section's fields are all empty
+
