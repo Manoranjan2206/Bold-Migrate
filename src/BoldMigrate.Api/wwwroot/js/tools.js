@@ -24,7 +24,7 @@ function closeSettingsModal() {
 }
 
 function setSettingsTab(tab = "tuning", btnEl = null) {
-  const validTabs = ["tuning", "remap", "rules", "cleanup"];
+  const validTabs = ["tuning", "crystal", "remap", "rules", "cleanup"];
   const activeTab = validTabs.includes(tab) ? tab : "tuning";
 
   validTabs.forEach(t => {
@@ -39,7 +39,7 @@ function setSettingsTab(tab = "tuning", btnEl = null) {
     });
   }
 
-  if (activeTab === "tuning" || activeTab === "rules") {
+  if (activeTab === "tuning" || activeTab === "crystal" || activeTab === "rules") {
     if (typeof loadSettingsView === "function") loadSettingsView();
   } else if (activeTab === "cleanup") {
     if (typeof syncBulkDeleteFromActiveRun === "function") syncBulkDeleteFromActiveRun();
@@ -73,6 +73,9 @@ document.addEventListener("keydown", (event) => {
   if (typeof closeDataSourcesDrawer === "function") {
     closeDataSourcesDrawer();
   }
+  if (typeof closeCrystalSetupDrawer === "function") {
+    closeCrystalSetupDrawer();
+  }
 });
 
 function prefillLocalFolderDemo() {
@@ -88,12 +91,37 @@ function prefillLocalFolderDemo() {
 }
 
 async function executeLocalFolderMigration() {
+  if (!validateRequiredInput("lf-report-folder", "Enter the root export folder containing .rdl files.")) return;
+  if (!validateRequiredInput("conn-dest-url", "Enter your Target Bold Reports Server URL on the right.")) return;
+
+  const sharedUrl = (document.getElementById("conn-dest-url")?.value || "").trim();
+  const sharedMode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
+  const sharedUser = (document.getElementById("conn-dest-email")?.value || "").trim();
+  const sharedPass = document.getElementById("conn-dest-pass")?.value || "";
+  const sharedToken = (document.getElementById("conn-dest-token")?.value || "").trim();
+
+  const lfAuthMode = document.getElementById("lf-auth-mode")?.value || "creds";
+  const lfUser = (document.getElementById("lf-user")?.value || "").trim();
+  const lfPass = document.getElementById("lf-pass")?.value || "";
+  const lfToken = (document.getElementById("lf-token")?.value || "").trim();
+
+  const useOverrideCreds = (lfAuthMode === "creds" && (lfUser || lfPass)) || (lfAuthMode === "token" && lfToken);
+  const username = useOverrideCreds
+    ? (lfAuthMode === "creds" ? lfUser : null)
+    : (sharedMode === "credentials" ? sharedUser : null);
+  const password = useOverrideCreds
+    ? (lfAuthMode === "creds" ? lfPass : null)
+    : (sharedMode === "credentials" ? sharedPass : null);
+  const bearerToken = useOverrideCreds
+    ? (lfAuthMode === "token" ? lfToken : null)
+    : (sharedMode === "token" ? sharedToken : null);
+
   const request = {
-    serverUrl: document.getElementById("lf-server-url").value,
+    serverUrl: sharedUrl,
     tenantId: document.getElementById("lf-tenant-id").value,
-    username: document.getElementById("lf-auth-mode").value === "creds" ? document.getElementById("lf-user").value : null,
-    password: document.getElementById("lf-auth-mode").value === "creds" ? document.getElementById("lf-pass").value : null,
-    bearerToken: document.getElementById("lf-auth-mode").value === "token" ? document.getElementById("lf-token").value : null,
+    username,
+    password,
+    bearerToken,
     reportFolder: document.getElementById("lf-report-folder").value,
     dataSourceFolder: document.getElementById("lf-ds-folder").value,
     dataSetFolder: document.getElementById("lf-dset-folder").value,
@@ -128,6 +156,11 @@ async function executeLocalFolderMigration() {
       clearInterval(logTimer);
 
       document.getElementById("lf-status-summary").innerText = res.message;
+      const lfPill = document.getElementById("lf-status-pill");
+      if (lfPill) {
+        lfPill.className = res.success === false ? "pill warn" : "pill ok";
+        lfPill.innerText = `${res.migratedReports || 0} / ${res.totalReports || 0} Uploaded`;
+      }
       document.getElementById("lf-rep-stat").innerText = `${res.migratedReports} / ${res.totalReports}`;
       document.getElementById("lf-ds-stat").innerText = `${res.migratedDataSources} / ${res.totalDataSources}`;
       document.getElementById("lf-dset-stat").innerText = `${res.migratedDataSets} / ${res.totalDataSets}`;
@@ -183,6 +216,22 @@ async function loadSettingsView() {
     const shim = document.getElementById("setting-shim-enabled");
     if (shim && s["UrlShim.Enabled"] !== undefined) shim.checked = !!s["UrlShim.Enabled"];
 
+    // Crystal Reports (.rpt) Conversion Defaults
+    set("setting-conv-parallel", s["Conversion.MaxParallel"]);
+    set("setting-conv-timeout", s["Conversion.TimeoutSeconds"]);
+    set("setting-conv-designer-mode", s["Conversion.DesignerMode"] || "auto");
+    set("setting-conv-marker-style", s["Conversion.MarkerStyle"] || "Visible");
+    set("setting-conv-accept-rate", s["Conversion.AcceptRate"]);
+    set("setting-conv-design-target", s["Conversion.DesignTarget"]);
+    set("setting-conv-design-image-match", s["Conversion.DesignImageMatch"]);
+    set("setting-conv-preview-match", s["Conversion.PreviewMatch"]);
+
+    const convKeep = document.getElementById("setting-conv-keep-evidence");
+    if (convKeep && s["Conversion.KeepEvidence"] !== undefined) convKeep.checked = !!s["Conversion.KeepEvidence"];
+
+    const convAi = document.getElementById("setting-conv-ai-enabled");
+    if (convAi && s["Conversion.AiEnabled"] !== undefined) convAi.checked = !!s["Conversion.AiEnabled"];
+
     const rulesTbody = document.getElementById("settings-rules-tbody");
     if (rulesTbody) {
       const rulesRes = await Api.getRules();
@@ -209,28 +258,43 @@ async function saveSettings() {
     return Number.isFinite(v) ? v : fallback;
   };
 
-  const payload = {
-    "Validation.DataAccuracyThreshold": num("setting-data-threshold", 99.5),
-    "Validation.SampleRowLimit": Math.round(num("setting-row-limit", 10000)),
-    "Extraction.MaxParallel": Math.round(num("setting-extract-parallel", 4)),
-    "Extraction.PreferredApi": document.getElementById("setting-preferred-api")?.value || "Auto",
-    "Upload.MaxParallel": Math.round(num("setting-upload-parallel", 4)),
-    "Upload.ConflictPolicy": document.getElementById("setting-conflict-policy")?.value || "Skip",
-    "Staging.DeleteOnClose": document.getElementById("setting-delete-staging")?.checked ?? true,
-    "Preview.AllowUntrustedSqlCert": document.getElementById("setting-allow-untrusted-sql")?.checked ?? false,
-    "UrlShim.Enabled": document.getElementById("setting-shim-enabled")?.checked ?? false,
-    "UrlShim.ListenPath": (document.getElementById("setting-shim-path")?.value || "/ReportServer").trim() || "/ReportServer"
-  };
-
   await withButtonProgress("btn-save-settings", "Saving...", "Saving Migration Settings", async () => {
     try {
+      const current = (await Api.getSettings().catch(() => null)) || {};
+      const payload = {
+        ...current,
+        "Validation.DataAccuracyThreshold": num("setting-data-threshold", 99.5),
+        "Validation.SampleRowLimit": Math.round(num("setting-row-limit", 10000)),
+        "Extraction.MaxParallel": Math.round(num("setting-extract-parallel", 4)),
+        "Extraction.PreferredApi": document.getElementById("setting-preferred-api")?.value || "Auto",
+        "Upload.MaxParallel": Math.round(num("setting-upload-parallel", 4)),
+        "Upload.ConflictPolicy": document.getElementById("setting-conflict-policy")?.value || "Skip",
+        "Staging.DeleteOnClose": document.getElementById("setting-delete-staging")?.checked ?? true,
+        "Preview.AllowUntrustedSqlCert": document.getElementById("setting-allow-untrusted-sql")?.checked ?? false,
+        "UrlShim.Enabled": document.getElementById("setting-shim-enabled")?.checked ?? false,
+        "UrlShim.ListenPath": (document.getElementById("setting-shim-path")?.value || "/ReportServer").trim() || "/ReportServer",
+        "Conversion.MaxParallel": Math.round(num("setting-conv-parallel", 2)),
+        "Conversion.TimeoutSeconds": Math.round(num("setting-conv-timeout", 600)),
+        "Conversion.DesignerMode": document.getElementById("setting-conv-designer-mode")?.value || "auto",
+        "Conversion.KeepEvidence": document.getElementById("setting-conv-keep-evidence")?.checked ?? true,
+        "Conversion.MarkerStyle": document.getElementById("setting-conv-marker-style")?.value || "Visible",
+        "Conversion.AcceptRate": Math.round(num("setting-conv-accept-rate", 95)),
+        "Conversion.DesignTarget": Math.round(num("setting-conv-design-target", 98)),
+        "Conversion.DesignImageMatch": num("setting-conv-design-image-match", 0.96),
+        "Conversion.PreviewMatch": num("setting-conv-preview-match", 0.75),
+        "Conversion.AiEnabled": document.getElementById("setting-conv-ai-enabled")?.checked ?? false
+      };
+
       await Api.updateSettings(payload);
       const trustCb = document.getElementById("conn-ds-trust-cert");
       if (trustCb) trustCb.checked = !!payload["Preview.AllowUntrustedSqlCert"];
-      showToast("Settings saved. New thresholds apply to the next validation pass.");
+      if (typeof syncCrystalOptionDefaultsFromSettings === "function") {
+        syncCrystalOptionDefaultsFromSettings(payload);
+      }
+      showToast("Settings saved. New thresholds apply to the next validation or conversion pass.");
       await loadSettingsView();
     } catch (err) {
-      showToast("Save failed: " + err.message);
+      showToast("Save failed: " + err.message, true);
     }
   });
 }

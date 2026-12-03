@@ -50,6 +50,15 @@ public class MigrationRun
     [JsonPropertyName("stagingPath")]
     public string StagingPath { get; set; } = string.Empty;
 
+    [JsonPropertyName("sourceKind")]
+    public SourceKind SourceKind { get; set; } = SourceKind.SsrsRest;
+
+    [JsonPropertyName("sourceFolderPath")]
+    public string? SourceFolderPath { get; set; }
+
+    [JsonPropertyName("conversionPhaseSummary")]
+    public string? ConversionPhaseSummary { get; set; }
+
     [JsonIgnore]
     public ICollection<CatalogItem> CatalogItems { get; set; } = new List<CatalogItem>();
 }

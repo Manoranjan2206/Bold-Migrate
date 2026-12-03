@@ -1,0 +1,3698 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CrystalReport file="G11 Charts.rpt">
+  <MainReport>
+    <ReportInformation>
+      <Value key="Title">Charts</Value>
+      <Value key="Subject">RptToRdl coverage</Value>
+      <Value key="Author">RptToRdl sample generator</Value>
+      <Value key="Comments">Generated test report: Charts</Value>
+      <Value key="IsSavingWithPreview">true</Value>
+      <Value key="RevisionNumber">21</Value>
+      <Value key="LastSavedBy">AravindhBalakrishnan</Value>
+      <Value key="ReportStyle">crReportStyleMask</Value>
+      <Value key="RptrReportFlag">crRptrReportFlagFalse</Value>
+      <Value key="ReportKind">crReportKindColumnarReport</Value>
+      <Value key="MajorVersion">14</Value>
+      <Value key="MinorVersion">0</Value>
+      <Value key="LocaleID">ceLocaleEnglishUS</Value>
+    </ReportInformation>
+    <ReportOptions>
+      <Value key="PreferredView">crReportDocumentQueryView</Value>
+      <Value key="DisplayGroupContentView">false</Value>
+      <Value key="EnablePushDownGroupBy">false</Value>
+      <Value key="EnableSaveDataWithReport">true</Value>
+      <Value key="EnableSaveSummariesWithReport">true</Value>
+      <Value key="EnableSelectDistinctRecords">false</Value>
+      <Value key="EnableAsyncQuery">false</Value>
+      <Value key="EnableUseIndexForSpeed">true</Value>
+      <Value key="EnableTranslateDOSStrings">true</Value>
+      <Value key="EnableTranslateDOSMemos">true</Value>
+      <Value key="ConvertDateTimeType">crConvertDateTimeTypeKeepDateTimeType</Value>
+      <Value key="EnableUseCaseInsensitiveSQLData">true</Value>
+      <Value key="EnableVerifyOnEveryPrint">false</Value>
+      <Value key="EnableUseDummyData">false</Value>
+      <Value key="CanSelectDistinctRecords">true</Value>
+      <Value key="MaxNumOfRecords">-1</Value>
+      <Value key="CanSetTableLocation">true</Value>
+      <Value key="RowsetBatchSize">100</Value>
+      <Value key="NumOfBrowsingRecords">100</Value>
+      <Value key="CubeBuilderType">0</Value>
+      <Value key="ReportStyle">crReportStyleMaroonTealBox</Value>
+      <Value key="NumOfCachedBatches">-1</Value>
+      <Value key="RefreshCEProperties">true</Value>
+      <Value key="ErrorOnMaxNumOfRecords">true</Value>
+      <Value key="ConvertNullFieldToDefault">false</Value>
+      <Value key="ConvertOtherNullsToDefault">false</Value>
+    </ReportOptions>
+    <PrintOptions>
+      <Value key="DriverName">DISPLAY</Value>
+      <Object key="PageMargins">
+        <Value key="Left">360</Value>
+        <Value key="Right">360</Value>
+        <Value key="Top">360</Value>
+        <Value key="Bottom">360</Value>
+      </Object>
+      <Value key="PageContentWidth">11520</Value>
+      <Value key="PageContentHeight">15120</Value>
+      <Value key="PaperOrientation">crPaperOrientationPortrait</Value>
+      <Value key="PaperSize">crPaperSizePaperLetter</Value>
+      <Value key="PaperSource">crPaperSourceFormSource</Value>
+      <Value key="PrinterDuplex">crPrinterDuplexVertical</Value>
+      <Value key="DissociatePageSizeAndPrinterPaperSize">false</Value>
+      <Value key="SavedDriverName">DISPLAY</Value>
+      <Value key="SavedPaperName">crPaperSizeDefault</Value>
+    </PrintOptions>
+    <ReportItems>
+      <Area name="ReportHeaderArea1" kind="crAreaSectionKindReportHeader">
+        <Object key="Format">
+          <Value key="EnableHideForDrillDown">false</Value>
+          <Value key="EnableSuppress">false</Value>
+          <Value key="EnableNewPageAfter">false</Value>
+          <Value key="EnableNewPageBefore">true</Value>
+          <Value key="EnableKeepTogether">false</Value>
+          <Value key="EnablePrintAtBottomOfPage">false</Value>
+          <Value key="EnableResetPageNumberAfter">false</Value>
+          <Value key="VisibleRecordNumberPerPage">0</Value>
+          <Value key="EnableClampPageFooter">false</Value>
+        </Object>
+        <Value key="Name">ReportHeaderArea1</Value>
+        <Value key="Kind">crAreaSectionKindReportHeader</Value>
+        <Section name="ReportHeaderSection1" kind="crAreaSectionKindReportHeader">
+          <Value key="SectionCode">6000</Value>
+          <Value key="Kind">crAreaSectionKindReportHeader</Value>
+          <Value key="Name">ReportHeaderSection1</Value>
+          <Value key="Height">4200</Value>
+          <Object key="Format">
+            <Value key="EnableSuppress">false</Value>
+            <Value key="EnablePrintAtBottomOfPage">false</Value>
+            <Value key="EnableNewPageAfter">false</Value>
+            <Value key="EnableNewPageBefore">false</Value>
+            <Value key="EnableKeepTogether">false</Value>
+            <Value key="EnableSuppressIfBlank">false</Value>
+            <Value key="EnableResetPageNumberAfter">false</Value>
+            <Value key="EnableUnderlaySection">false</Value>
+            <Value key="BackgroundColor">4294967295</Value>
+            <Value key="PageOrientation">crPaperOrientationDefault</Value>
+          </Object>
+          <Value key="Width">11520</Value>
+          <ReportItem name="Text1" kind="crReportObjectKindText">
+            <Value key="SectionCode">6000</Value>
+            <Value key="Kind">crReportObjectKindText</Value>
+            <Value key="Name">Text1</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentLeft</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">0</Value>
+            <Value key="Top">0</Value>
+            <Value key="Width">4000</Value>
+            <Value key="Height">360</Value>
+            <Value key="SectionName">ReportHeaderSection1</Value>
+            <Object key="FontColor">
+              <Object key="Font">
+                <Value key="Name">Arial</Value>
+                <Value key="Size">16</Value>
+                <Value key="Bold">true</Value>
+                <Value key="Italic">false</Value>
+                <Value key="Underline">false</Value>
+                <Value key="Strikethrough">false</Value>
+                <Value key="Weight">700</Value>
+                <Value key="Charset">1</Value>
+              </Object>
+              <Value key="Color">6567967</Value>
+            </Object>
+            <List key="Paragraphs">
+              <Item>
+                <Object key="IndentAndSpacingFormat">
+                  <Value key="FirstLineIndent">0</Value>
+                  <Value key="LeftIndent">0</Value>
+                  <Value key="RightIndent">0</Value>
+                  <Value key="LineSpacingType">crLineSpacingTypeMultiple</Value>
+                  <Value key="LineSpacing">1</Value>
+                </Object>
+                <List key="ParagraphElements">
+                  <Item>
+                    <Object key="FontColor">
+                      <Object key="Font">
+                        <Value key="Name">Arial</Value>
+                        <Value key="Size">16</Value>
+                        <Value key="Bold">true</Value>
+                        <Value key="Italic">false</Value>
+                        <Value key="Underline">false</Value>
+                        <Value key="Strikethrough">false</Value>
+                        <Value key="Weight">700</Value>
+                        <Value key="Charset">1</Value>
+                      </Object>
+                      <Value key="Color">6567967</Value>
+                    </Object>
+                    <Value key="Kind">crParagraphElementKindText</Value>
+                    <Value key="Text">Charts</Value>
+                    <Value key="CharacterSpacing">0</Value>
+                  </Item>
+                </List>
+                <Value key="Alignment">crAlignmentLeft</Value>
+                <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+                <Object key="FontColor">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">16</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">6567967</Value>
+                </Object>
+              </Item>
+            </List>
+            <Value key="MaxNumberOfLines">0</Value>
+            <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+            <Value key="Text">Charts</Value>
+            <Object key="TextObjectFormat">
+              <Value key="EnableSuppressIfDuplicated">false</Value>
+              <Value key="EnableSuppressEmbedBlankLines">false</Value>
+            </Object>
+          </ReportItem>
+          <ReportItem name="Chart2" kind="crReportObjectKindChart">
+            <Value key="SectionCode">6000</Value>
+            <Value key="Kind">crReportObjectKindChart</Value>
+            <Value key="Name">Chart2</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">0</Value>
+            <Value key="Top">450</Value>
+            <Value key="Width">5600</Value>
+            <Value key="Height">3600</Value>
+            <Value key="SectionName">ReportHeaderSection1</Value>
+            <Value key="ChartReportArea">crAreaSectionKindReportHeader</Value>
+            <Value key="ChartGroupIndex">0</Value>
+            <Object key="ChartDefinition">
+              <Value key="ChartType">crChartTypeGroup</Value>
+              <List key="ConditionFields">
+                <Item>
+                  <Value key="Name">Region</Value>
+                  <Value key="Type">crFieldValueTypeStringField</Value>
+                  <Value key="Length">62</Value>
+                  <Value key="IsRecurring">true</Value>
+                  <Value key="FormulaForm">{Customers.Region}</Value>
+                  <Value key="Kind">crFieldKindDBField</Value>
+                  <Value key="UseCount">0</Value>
+                  <Value key="TableAlias">Customers</Value>
+                </Item>
+              </List>
+              <List key="DataFields">
+                <Item>
+                  <Value key="Name">Freight</Value>
+                  <Value key="Type">crFieldValueTypeNumberField</Value>
+                  <Value key="Length">8</Value>
+                  <Value key="IsRecurring">true</Value>
+                  <Value key="FormulaForm">Sum ({Orders.Freight}, {Customers.Region})</Value>
+                  <Value key="Kind">crFieldKindSummaryField</Value>
+                  <Value key="UseCount">0</Value>
+                  <Object key="Group">
+                    <Object key="ConditionField">
+                      <Value key="Name">Region</Value>
+                      <Value key="Type">crFieldValueTypeStringField</Value>
+                      <Value key="Length">62</Value>
+                      <Value key="IsRecurring">true</Value>
+                      <Value key="FormulaForm">{Customers.Region}</Value>
+                      <Value key="Kind">crFieldKindDBField</Value>
+                      <Value key="UseCount">0</Value>
+                      <Value key="TableAlias">Customers</Value>
+                    </Object>
+                  </Object>
+                  <Object key="SummarizedField">
+                    <Value key="Name">Freight</Value>
+                    <Value key="Type">crFieldValueTypeNumberField</Value>
+                    <Value key="Length">8</Value>
+                    <Value key="IsRecurring">true</Value>
+                    <Value key="FormulaForm">{Orders.Freight}</Value>
+                    <Value key="Kind">crFieldKindDBField</Value>
+                    <Value key="UseCount">0</Value>
+                    <Value key="TableAlias">Orders</Value>
+                  </Object>
+                  <Value key="Operation">crSummaryOperationSum</Value>
+                  <Value key="OperationParameter">0</Value>
+                  <Value key="IsPercentageSummary">false</Value>
+                </Item>
+              </List>
+            </Object>
+            <Object key="ChartStyle">
+              <Value key="Type">crChartStyleTypeBar</Value>
+              <Value key="Subtype">0</Value>
+              <Value key="TextDefaultOption">false</Value>
+              <Value key="ChartColor">crChartColorColor</Value>
+              <Value key="ShowLegend">true</Value>
+              <Value key="LegendPosition">crLegendPositionRight</Value>
+              <Value key="IsVerticalBar">true</Value>
+              <Value key="BarSize">crBarSizeLarge</Value>
+              <Value key="PieSize">crPieSizeLarge</Value>
+              <Value key="SliceDetachment">crSliceDetachmentNoDetachment</Value>
+              <Value key="MarkerSize">crMarkerSizeSmall</Value>
+              <Value key="MarkerShape">crMarkerShapeRectangle</Value>
+              <Value key="GroupAxisXGridLine">crGridTypeNone</Value>
+              <Value key="SeriesAxisGridLine">crGridTypeNone</Value>
+              <Value key="AxisYGridLine">crGridTypeMajor</Value>
+              <Value key="AxisY2GridLine">crGridTypeMajor</Value>
+              <Value key="YMinValue">0</Value>
+              <Value key="YMaxValue">0</Value>
+              <Value key="Y2MinValue">0</Value>
+              <Value key="Y2MaxValue">0</Value>
+              <Value key="SeriesMinValue">0</Value>
+              <Value key="SeriesMaxValue">0</Value>
+              <Value key="YNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="Y2NumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="SeriesNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="YAutoRange">true</Value>
+              <Value key="Y2AutoRange">true</Value>
+              <Value key="SeriesAutoRange">false</Value>
+              <Value key="YAutoScale">false</Value>
+              <Value key="Y2AutoScale">false</Value>
+              <Value key="SeriesAutoScale">false</Value>
+              <Value key="YDivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="Y2DivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="SeriesDivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="YManualDivision">1</Value>
+              <Value key="Y2ManualDivision">1</Value>
+              <Value key="SeriesManualDivision">0</Value>
+              <Value key="ChartDataPoint">crChartDataPointNone</Value>
+              <Value key="DataValueNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="ViewingAngle">crViewingAngleStandard</Value>
+              <Value key="LegendLayout">crLegendLayoutPercentage</Value>
+              <Object key="TextOptions">
+                <Value key="Title">Freight by region</Value>
+                <Object key="TitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">14</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SubtitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">10</Value>
+                    <Value key="Bold">false</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">400</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="FootnoteFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="GroupTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SeriesTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="DataTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="GroupLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="DataLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SeriesLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">7</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="LegendFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+              </Object>
+            </Object>
+            <Object key="ChartTemplate">
+              <Value key="EngineGraphType">18</Value>
+              <List key="SeriesColors">
+                <Item>
+                  <Value key="Color">#3a6598</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#efa252</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#009470</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#dd581f</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#a22d62</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#fece60</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#27758b</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#da7062</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#447711</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#c82759</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#5d079c</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#e3d63c</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#daa4c8</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#3381cc</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#f1c283</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#a47734</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#92bae3</Value>
+                </Item>
+              </List>
+            </Object>
+          </ReportItem>
+          <ReportItem name="Chart3" kind="crReportObjectKindChart">
+            <Value key="SectionCode">6000</Value>
+            <Value key="Kind">crReportObjectKindChart</Value>
+            <Value key="Name">Chart3</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">5900</Value>
+            <Value key="Top">450</Value>
+            <Value key="Width">5600</Value>
+            <Value key="Height">3600</Value>
+            <Value key="SectionName">ReportHeaderSection1</Value>
+            <Value key="ChartReportArea">crAreaSectionKindReportHeader</Value>
+            <Value key="ChartGroupIndex">0</Value>
+            <Object key="ChartDefinition">
+              <Value key="ChartType">crChartTypeGroup</Value>
+              <List key="ConditionFields">
+                <Item>
+                  <Value key="Name">Region</Value>
+                  <Value key="Type">crFieldValueTypeStringField</Value>
+                  <Value key="Length">62</Value>
+                  <Value key="IsRecurring">true</Value>
+                  <Value key="FormulaForm">{Customers.Region}</Value>
+                  <Value key="Kind">crFieldKindDBField</Value>
+                  <Value key="UseCount">0</Value>
+                  <Value key="TableAlias">Customers</Value>
+                </Item>
+              </List>
+              <List key="DataFields">
+                <Item>
+                  <Value key="Name">OrderID</Value>
+                  <Value key="Type">crFieldValueTypeInt32sField</Value>
+                  <Value key="Length">4</Value>
+                  <Value key="IsRecurring">true</Value>
+                  <Value key="FormulaForm">Count ({Orders.OrderID}, {Customers.Region})</Value>
+                  <Value key="Kind">crFieldKindSummaryField</Value>
+                  <Value key="UseCount">0</Value>
+                  <Object key="Group">
+                    <Object key="ConditionField">
+                      <Value key="Name">Region</Value>
+                      <Value key="Type">crFieldValueTypeStringField</Value>
+                      <Value key="Length">62</Value>
+                      <Value key="IsRecurring">true</Value>
+                      <Value key="FormulaForm">{Customers.Region}</Value>
+                      <Value key="Kind">crFieldKindDBField</Value>
+                      <Value key="UseCount">0</Value>
+                      <Value key="TableAlias">Customers</Value>
+                    </Object>
+                  </Object>
+                  <Object key="SummarizedField">
+                    <Value key="Name">OrderID</Value>
+                    <Value key="Type">crFieldValueTypeInt32sField</Value>
+                    <Value key="Length">4</Value>
+                    <Value key="IsRecurring">true</Value>
+                    <Value key="FormulaForm">{Orders.OrderID}</Value>
+                    <Value key="Kind">crFieldKindDBField</Value>
+                    <Value key="UseCount">0</Value>
+                    <Value key="TableAlias">Orders</Value>
+                  </Object>
+                  <Value key="Operation">crSummaryOperationCount</Value>
+                  <Value key="OperationParameter">0</Value>
+                  <Value key="IsPercentageSummary">false</Value>
+                </Item>
+              </List>
+            </Object>
+            <Object key="ChartStyle">
+              <Value key="Type">crChartStyleTypePie</Value>
+              <Value key="Subtype">30</Value>
+              <Value key="TextDefaultOption">false</Value>
+              <Value key="ChartColor">crChartColorColor</Value>
+              <Value key="ShowLegend">true</Value>
+              <Value key="LegendPosition">crLegendPositionRight</Value>
+              <Value key="IsVerticalBar">true</Value>
+              <Value key="BarSize">crBarSizeLarge</Value>
+              <Value key="PieSize">crPieSizeLarge</Value>
+              <Value key="SliceDetachment">crSliceDetachmentNoDetachment</Value>
+              <Value key="MarkerSize">crMarkerSizeSmall</Value>
+              <Value key="MarkerShape">crMarkerShapeRectangle</Value>
+              <Value key="GroupAxisXGridLine">crGridTypeNone</Value>
+              <Value key="SeriesAxisGridLine">crGridTypeNone</Value>
+              <Value key="AxisYGridLine">crGridTypeMajor</Value>
+              <Value key="AxisY2GridLine">crGridTypeMajor</Value>
+              <Value key="YMinValue">0</Value>
+              <Value key="YMaxValue">0</Value>
+              <Value key="Y2MinValue">0</Value>
+              <Value key="Y2MaxValue">0</Value>
+              <Value key="SeriesMinValue">0</Value>
+              <Value key="SeriesMaxValue">0</Value>
+              <Value key="YNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="Y2NumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="SeriesNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="YAutoRange">true</Value>
+              <Value key="Y2AutoRange">true</Value>
+              <Value key="SeriesAutoRange">false</Value>
+              <Value key="YAutoScale">false</Value>
+              <Value key="Y2AutoScale">false</Value>
+              <Value key="SeriesAutoScale">false</Value>
+              <Value key="YDivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="Y2DivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="SeriesDivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="YManualDivision">1</Value>
+              <Value key="Y2ManualDivision">1</Value>
+              <Value key="SeriesManualDivision">0</Value>
+              <Value key="ChartDataPoint">crChartDataPointNone</Value>
+              <Value key="DataValueNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="ViewingAngle">crViewingAngleStandard</Value>
+              <Value key="LegendLayout">crLegendLayoutPercentage</Value>
+              <Object key="TextOptions">
+                <Value key="Title">Orders by region</Value>
+                <Object key="TitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">14</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SubtitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">10</Value>
+                    <Value key="Bold">false</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">400</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="FootnoteFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="GroupTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SeriesTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="DataTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="GroupLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="DataLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">7</Value>
+                    <Value key="Bold">false</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">400</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="SeriesLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">7</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="LegendFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+              </Object>
+            </Object>
+            <Object key="ChartTemplate">
+              <Value key="EngineGraphType">38</Value>
+              <List key="SeriesColors">
+                <Item>
+                  <Value key="Color">#3a6598</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#efa252</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#009470</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#dd581f</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#a22d62</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#fece60</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#27758b</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#da7062</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#447711</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#c82759</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#5d079c</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#e3d63c</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#daa4c8</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#3381cc</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#f1c283</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#a47734</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#92bae3</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#b63d32</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#34ce91</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#ff7a59</Value>
+                </Item>
+              </List>
+            </Object>
+          </ReportItem>
+        </Section>
+      </Area>
+      <Area name="PageHeaderArea1" kind="crAreaSectionKindPageHeader">
+        <Object key="Format">
+          <Value key="EnableHideForDrillDown">false</Value>
+          <Value key="EnableSuppress">false</Value>
+          <Value key="EnableNewPageAfter">false</Value>
+          <Value key="EnableNewPageBefore">false</Value>
+          <Value key="EnableKeepTogether">true</Value>
+          <Value key="EnablePrintAtBottomOfPage">false</Value>
+          <Value key="EnableResetPageNumberAfter">false</Value>
+          <Value key="VisibleRecordNumberPerPage">0</Value>
+          <Value key="EnableClampPageFooter">false</Value>
+        </Object>
+        <Value key="Name">PageHeaderArea1</Value>
+        <Value key="Kind">crAreaSectionKindPageHeader</Value>
+        <Section name="PageHeaderSection2" kind="crAreaSectionKindPageHeader">
+          <Value key="SectionCode">12000</Value>
+          <Value key="Kind">crAreaSectionKindPageHeader</Value>
+          <Value key="Name">PageHeaderSection2</Value>
+          <Value key="Height">0</Value>
+          <Object key="Format">
+            <Value key="EnableSuppress">false</Value>
+            <Value key="EnablePrintAtBottomOfPage">false</Value>
+            <Value key="EnableNewPageAfter">false</Value>
+            <Value key="EnableNewPageBefore">false</Value>
+            <Value key="EnableKeepTogether">true</Value>
+            <Value key="EnableSuppressIfBlank">false</Value>
+            <Value key="EnableResetPageNumberAfter">false</Value>
+            <Value key="EnableUnderlaySection">false</Value>
+            <Value key="BackgroundColor">4294967295</Value>
+            <Value key="PageOrientation">crPaperOrientationDefault</Value>
+          </Object>
+          <Value key="Width">11520</Value>
+        </Section>
+      </Area>
+      <Area name="RegionHeader" kind="crAreaSectionKindGroupHeader">
+        <Object key="Format">
+          <Value key="EnableHideForDrillDown">false</Value>
+          <Value key="EnableSuppress">false</Value>
+          <Value key="EnableNewPageAfter">false</Value>
+          <Value key="EnableNewPageBefore">false</Value>
+          <Value key="EnableKeepTogether">false</Value>
+          <Value key="EnablePrintAtBottomOfPage">false</Value>
+          <Value key="EnableResetPageNumberAfter">false</Value>
+          <Value key="VisibleRecordNumberPerPage">0</Value>
+          <Value key="EnableClampPageFooter">false</Value>
+          <Value key="EnableRepeatGroupHeader">false</Value>
+          <Value key="EnableKeepGroupTogether">false</Value>
+          <Value key="VisibleGroupNumberPerPage">0</Value>
+        </Object>
+        <Value key="Name">RegionHeader</Value>
+        <Value key="Kind">crAreaSectionKindGroupHeader</Value>
+        <Section name="RegionHeaderSection1" kind="crAreaSectionKindGroupHeader">
+          <Value key="SectionCode">18000</Value>
+          <Value key="Kind">crAreaSectionKindGroupHeader</Value>
+          <Value key="Name">RegionHeaderSection1</Value>
+          <Value key="Height">2500</Value>
+          <Object key="Format">
+            <Value key="EnableSuppress">false</Value>
+            <Value key="EnablePrintAtBottomOfPage">false</Value>
+            <Value key="EnableNewPageAfter">false</Value>
+            <Value key="EnableNewPageBefore">false</Value>
+            <Value key="EnableKeepTogether">true</Value>
+            <Value key="EnableSuppressIfBlank">false</Value>
+            <Value key="EnableResetPageNumberAfter">false</Value>
+            <Value key="EnableUnderlaySection">false</Value>
+            <Value key="BackgroundColor">4294967295</Value>
+            <Value key="PageOrientation">crPaperOrientationDefault</Value>
+          </Object>
+          <Value key="Width">11520</Value>
+          <ReportItem name="Field4" kind="crReportObjectKindField">
+            <Value key="SectionCode">18000</Value>
+            <Value key="Kind">crReportObjectKindField</Value>
+            <Value key="Name">Field4</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">0</Value>
+            <Value key="Top">0</Value>
+            <Value key="Width">5000</Value>
+            <Value key="Height">300</Value>
+            <Value key="SectionName">RegionHeaderSection1</Value>
+            <Value key="DataSource">{Customers.Region}</Value>
+            <Object key="FontColor">
+              <Object key="Font">
+                <Value key="Name">Arial</Value>
+                <Value key="Size">12</Value>
+                <Value key="Bold">true</Value>
+                <Value key="Italic">false</Value>
+                <Value key="Underline">false</Value>
+                <Value key="Strikethrough">false</Value>
+                <Value key="Weight">700</Value>
+                <Value key="Charset">1</Value>
+              </Object>
+              <Value key="Color">6567967</Value>
+            </Object>
+            <Object key="FieldFormat">
+              <Object key="CommonFormat">
+                <Value key="EnableSuppressIfDuplicated">false</Value>
+                <Value key="EnableSystemDefault">true</Value>
+              </Object>
+              <Object key="BooleanFormat">
+                <Value key="OutputFormat">crBooleanOutputFormatTrueOrFalse</Value>
+              </Object>
+              <Object key="NumericFormat">
+                <Value key="NDecimalPlaces">2</Value>
+                <Value key="RoundingFormat">crRoundingTypeRoundToHundredth</Value>
+                <Value key="EnableUseLeadZero">false</Value>
+                <Value key="NegativeFormat">crNegativeTypeLeadingMinus</Value>
+                <Value key="CurrencySymbolFormat">crCurrencySymbolTypeNoSymbol</Value>
+                <Value key="EnableSuppressIfZero">false</Value>
+                <Value key="ThousandsSeparator">true</Value>
+                <Value key="OneCurrencySymbolPerPage">false</Value>
+                <Value key="CurrencyPosition">crCurrencyPositionFormatLeadingCurrencyInsideNegative</Value>
+                <Value key="DisplayReverseSign">false</Value>
+              </Object>
+              <Object key="DateFormat">
+                <Value key="YearFormat">crYearFormatShortYear</Value>
+                <Value key="MonthFormat">crMonthFormatLeadingZeroNumericMonth</Value>
+                <Value key="DayFormat">crDayFormatLeadingZeroNumericDay</Value>
+                <Value key="SystemDefaultType">crDateSystemDefaultTypeUseShortDate</Value>
+                <Value key="DateOrder">crDateOrderMonthDayYear</Value>
+                <Value key="DayOfWeekType">crDayOfWeekTypeNoDayOfWeek</Value>
+                <Value key="DayOfWeekPosition">crDayOfWeekPositionLeading</Value>
+                <Value key="DateFirstSeparator">/</Value>
+                <Value key="DateSecondSeparator">/</Value>
+                <Value key="EraType">crDateEraTypeNoEra</Value>
+                <Value key="CalendarType">crDateCalendarTypeGregorianCalendar</Value>
+              </Object>
+              <Object key="TimeFormat">
+                <Value key="TimeBase">crTimeBase12Hour</Value>
+                <Value key="AMPMFormat">crAMPMFormatAfter</Value>
+                <Value key="HourFormat">crHourFormatNumericHour</Value>
+                <Value key="MinuteFormat">crMinuteFormatNumericMinute</Value>
+                <Value key="SecondFormat">crSecondFormatNumericSecond</Value>
+                <Value key="PMString"> PM</Value>
+                <Value key="AMString"> AM</Value>
+                <Value key="MinuteSecondSeparator">:</Value>
+                <Value key="HourMinuteSeparator">:</Value>
+              </Object>
+              <Object key="DateTimeFormat">
+                <Value key="DateTimeOrder">crDateTimeOrderDateThenTime</Value>
+                <Value key="DateTimeSeparator">  </Value>
+              </Object>
+              <Object key="StringFormat">
+                <Object key="IndentAndSpacingFormat">
+                  <Value key="FirstLineIndent">0</Value>
+                  <Value key="LeftIndent">0</Value>
+                  <Value key="RightIndent">0</Value>
+                  <Value key="LineSpacingType">crLineSpacingTypeMultiple</Value>
+                  <Value key="LineSpacing">1</Value>
+                </Object>
+                <Value key="CharacterSpacing">0</Value>
+                <Value key="MaxNumberOfLines">0</Value>
+                <Value key="TextFormat">crTextFormatStandardText</Value>
+                <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+                <Value key="EnableWordWrap">true</Value>
+              </Object>
+            </Object>
+            <Value key="FieldValueType">crFieldValueTypeStringField</Value>
+            <Value key="DataSourceName">{Customers.Region}</Value>
+          </ReportItem>
+          <ReportItem name="Chart5" kind="crReportObjectKindChart">
+            <Value key="SectionCode">18000</Value>
+            <Value key="Kind">crReportObjectKindChart</Value>
+            <Value key="Name">Chart5</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">0</Value>
+            <Value key="Top">350</Value>
+            <Value key="Width">6000</Value>
+            <Value key="Height">2100</Value>
+            <Value key="SectionName">RegionHeaderSection1</Value>
+            <Value key="ChartReportArea">crAreaSectionKindGroupHeader</Value>
+            <Value key="ChartGroupIndex">0</Value>
+            <Object key="ChartDefinition">
+              <Value key="ChartType">crChartTypeGroup</Value>
+              <List key="ConditionFields">
+                <Item>
+                  <Value key="Name">OrderDate</Value>
+                  <Value key="Type">crFieldValueTypeDateTimeField</Value>
+                  <Value key="Length">8</Value>
+                  <Value key="IsRecurring">true</Value>
+                  <Value key="FormulaForm">{Orders.OrderDate}</Value>
+                  <Value key="Kind">crFieldKindDBField</Value>
+                  <Value key="UseCount">0</Value>
+                  <Value key="TableAlias">Orders</Value>
+                </Item>
+              </List>
+              <List key="DataFields">
+                <Item>
+                  <Value key="Name">Freight</Value>
+                  <Value key="Type">crFieldValueTypeNumberField</Value>
+                  <Value key="Length">8</Value>
+                  <Value key="IsRecurring">true</Value>
+                  <Value key="FormulaForm">Sum ({Orders.Freight}, {Orders.OrderDate}, "annually")</Value>
+                  <Value key="Kind">crFieldKindSummaryField</Value>
+                  <Value key="UseCount">0</Value>
+                  <Object key="Group">
+                    <Object key="ConditionField">
+                      <Value key="Name">OrderDate</Value>
+                      <Value key="Type">crFieldValueTypeDateTimeField</Value>
+                      <Value key="Length">8</Value>
+                      <Value key="IsRecurring">true</Value>
+                      <Value key="FormulaForm">{Orders.OrderDate}</Value>
+                      <Value key="Kind">crFieldKindDBField</Value>
+                      <Value key="UseCount">0</Value>
+                      <Value key="TableAlias">Orders</Value>
+                    </Object>
+                    <Object key="Options">
+                      <Value key="DateCondition">crDateConditionAnnually</Value>
+                    </Object>
+                  </Object>
+                  <Object key="SummarizedField">
+                    <Value key="Name">Freight</Value>
+                    <Value key="Type">crFieldValueTypeNumberField</Value>
+                    <Value key="Length">8</Value>
+                    <Value key="IsRecurring">true</Value>
+                    <Value key="FormulaForm">{Orders.Freight}</Value>
+                    <Value key="Kind">crFieldKindDBField</Value>
+                    <Value key="UseCount">0</Value>
+                    <Value key="TableAlias">Orders</Value>
+                  </Object>
+                  <Value key="Operation">crSummaryOperationSum</Value>
+                  <Value key="OperationParameter">0</Value>
+                  <Value key="IsPercentageSummary">false</Value>
+                </Item>
+              </List>
+            </Object>
+            <Object key="ChartStyle">
+              <Value key="Type">crChartStyleTypeLine</Value>
+              <Value key="Subtype">10</Value>
+              <Value key="TextDefaultOption">false</Value>
+              <Value key="ChartColor">crChartColorColor</Value>
+              <Value key="ShowLegend">true</Value>
+              <Value key="LegendPosition">crLegendPositionRight</Value>
+              <Value key="IsVerticalBar">true</Value>
+              <Value key="BarSize">crBarSizeLarge</Value>
+              <Value key="PieSize">crPieSizeLarge</Value>
+              <Value key="SliceDetachment">crSliceDetachmentNoDetachment</Value>
+              <Value key="MarkerSize">crMarkerSizeSmall</Value>
+              <Value key="MarkerShape">crMarkerShapeRectangle</Value>
+              <Value key="GroupAxisXGridLine">crGridTypeNone</Value>
+              <Value key="SeriesAxisGridLine">crGridTypeNone</Value>
+              <Value key="AxisYGridLine">crGridTypeMajor</Value>
+              <Value key="AxisY2GridLine">crGridTypeMajor</Value>
+              <Value key="YMinValue">0</Value>
+              <Value key="YMaxValue">0</Value>
+              <Value key="Y2MinValue">0</Value>
+              <Value key="Y2MaxValue">0</Value>
+              <Value key="SeriesMinValue">0</Value>
+              <Value key="SeriesMaxValue">0</Value>
+              <Value key="YNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="Y2NumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="SeriesNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="YAutoRange">true</Value>
+              <Value key="Y2AutoRange">true</Value>
+              <Value key="SeriesAutoRange">false</Value>
+              <Value key="YAutoScale">false</Value>
+              <Value key="Y2AutoScale">false</Value>
+              <Value key="SeriesAutoScale">false</Value>
+              <Value key="YDivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="Y2DivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="SeriesDivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="YManualDivision">1</Value>
+              <Value key="Y2ManualDivision">1</Value>
+              <Value key="SeriesManualDivision">0</Value>
+              <Value key="ChartDataPoint">crChartDataPointNone</Value>
+              <Value key="DataValueNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="ViewingAngle">crViewingAngleStandard</Value>
+              <Value key="LegendLayout">crLegendLayoutPercentage</Value>
+              <Object key="TextOptions">
+                <Value key="Title">Freight per year</Value>
+                <Object key="TitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">14</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SubtitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">10</Value>
+                    <Value key="Bold">false</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">400</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="FootnoteFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="GroupTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SeriesTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="DataTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="GroupLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="DataLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SeriesLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">7</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="LegendFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+              </Object>
+            </Object>
+            <Object key="ChartTemplate">
+              <Value key="EngineGraphType">35</Value>
+              <List key="SeriesColors">
+                <Item>
+                  <Value key="Color">#3a6598</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#efa252</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#009470</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#dd581f</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#a22d62</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#fece60</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#27758b</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#da7062</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#447711</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#c82759</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#5d079c</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#e3d63c</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#daa4c8</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#3381cc</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#f1c283</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#a47734</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#92bae3</Value>
+                </Item>
+              </List>
+            </Object>
+          </ReportItem>
+        </Section>
+      </Area>
+      <Area name="OrderDateHeader" kind="crAreaSectionKindGroupHeader">
+        <Object key="Format">
+          <Value key="EnableHideForDrillDown">false</Value>
+          <Value key="EnableSuppress">false</Value>
+          <Value key="EnableNewPageAfter">false</Value>
+          <Value key="EnableNewPageBefore">false</Value>
+          <Value key="EnableKeepTogether">false</Value>
+          <Value key="EnablePrintAtBottomOfPage">false</Value>
+          <Value key="EnableResetPageNumberAfter">false</Value>
+          <Value key="VisibleRecordNumberPerPage">0</Value>
+          <Value key="EnableClampPageFooter">false</Value>
+          <Value key="EnableRepeatGroupHeader">false</Value>
+          <Value key="EnableKeepGroupTogether">false</Value>
+          <Value key="VisibleGroupNumberPerPage">0</Value>
+        </Object>
+        <Value key="Name">OrderDateHeader</Value>
+        <Value key="Kind">crAreaSectionKindGroupHeader</Value>
+        <Section name="OrderDateHeaderSection1" kind="crAreaSectionKindGroupHeader">
+          <Value key="SectionCode">18001</Value>
+          <Value key="Kind">crAreaSectionKindGroupHeader</Value>
+          <Value key="Name">OrderDateHeaderSection1</Value>
+          <Value key="Height">300</Value>
+          <Object key="Format">
+            <Value key="EnableSuppress">false</Value>
+            <Value key="EnablePrintAtBottomOfPage">false</Value>
+            <Value key="EnableNewPageAfter">false</Value>
+            <Value key="EnableNewPageBefore">false</Value>
+            <Value key="EnableKeepTogether">true</Value>
+            <Value key="EnableSuppressIfBlank">false</Value>
+            <Value key="EnableResetPageNumberAfter">false</Value>
+            <Value key="EnableUnderlaySection">false</Value>
+            <Value key="BackgroundColor">4294967295</Value>
+            <Value key="PageOrientation">crPaperOrientationDefault</Value>
+          </Object>
+          <Value key="Width">11520</Value>
+        </Section>
+      </Area>
+      <Area name="DetailArea1" kind="crAreaSectionKindDetail">
+        <Object key="Format">
+          <Value key="EnableHideForDrillDown">false</Value>
+          <Value key="EnableSuppress">false</Value>
+          <Value key="EnableNewPageAfter">false</Value>
+          <Value key="EnableNewPageBefore">false</Value>
+          <Value key="EnableKeepTogether">false</Value>
+          <Value key="EnablePrintAtBottomOfPage">false</Value>
+          <Value key="EnableResetPageNumberAfter">false</Value>
+          <Value key="VisibleRecordNumberPerPage">0</Value>
+          <Value key="EnableClampPageFooter">false</Value>
+        </Object>
+        <Value key="Name">DetailArea1</Value>
+        <Value key="Kind">crAreaSectionKindDetail</Value>
+        <Section name="DetailSection1" kind="crAreaSectionKindDetail">
+          <Value key="SectionCode">24000</Value>
+          <Value key="Kind">crAreaSectionKindDetail</Value>
+          <Value key="Name">DetailSection1</Value>
+          <Value key="Height">280</Value>
+          <Object key="Format">
+            <Value key="EnableSuppress">true</Value>
+            <Value key="EnablePrintAtBottomOfPage">false</Value>
+            <Value key="EnableNewPageAfter">false</Value>
+            <Value key="EnableNewPageBefore">false</Value>
+            <Value key="EnableKeepTogether">false</Value>
+            <Value key="EnableSuppressIfBlank">false</Value>
+            <Value key="EnableResetPageNumberAfter">false</Value>
+            <Value key="EnableUnderlaySection">false</Value>
+            <Value key="BackgroundColor">4294967295</Value>
+            <Value key="PageOrientation">crPaperOrientationDefault</Value>
+          </Object>
+          <Value key="Width">11520</Value>
+        </Section>
+      </Area>
+      <Area name="OrderDateFooter" kind="crAreaSectionKindGroupFooter">
+        <Object key="Format">
+          <Value key="EnableHideForDrillDown">false</Value>
+          <Value key="EnableSuppress">false</Value>
+          <Value key="EnableNewPageAfter">false</Value>
+          <Value key="EnableNewPageBefore">false</Value>
+          <Value key="EnableKeepTogether">false</Value>
+          <Value key="EnablePrintAtBottomOfPage">false</Value>
+          <Value key="EnableResetPageNumberAfter">false</Value>
+          <Value key="VisibleRecordNumberPerPage">0</Value>
+          <Value key="EnableClampPageFooter">false</Value>
+          <Value key="EnableRepeatGroupHeader">false</Value>
+          <Value key="EnableKeepGroupTogether">false</Value>
+          <Value key="VisibleGroupNumberPerPage">0</Value>
+        </Object>
+        <Value key="Name">OrderDateFooter</Value>
+        <Value key="Kind">crAreaSectionKindGroupFooter</Value>
+        <Section name="OrderDateFooterSection1" kind="crAreaSectionKindGroupFooter">
+          <Value key="SectionCode">30001</Value>
+          <Value key="Kind">crAreaSectionKindGroupFooter</Value>
+          <Value key="Name">OrderDateFooterSection1</Value>
+          <Value key="Height">394</Value>
+          <Object key="Format">
+            <Value key="EnableSuppress">false</Value>
+            <Value key="EnablePrintAtBottomOfPage">false</Value>
+            <Value key="EnableNewPageAfter">false</Value>
+            <Value key="EnableNewPageBefore">false</Value>
+            <Value key="EnableKeepTogether">true</Value>
+            <Value key="EnableSuppressIfBlank">false</Value>
+            <Value key="EnableResetPageNumberAfter">false</Value>
+            <Value key="EnableUnderlaySection">false</Value>
+            <Value key="BackgroundColor">4294967295</Value>
+            <Value key="PageOrientation">crPaperOrientationDefault</Value>
+          </Object>
+          <Value key="Width">11520</Value>
+          <ReportItem name="SumofFreightOrderDateAnnually1" kind="crReportObjectKindField">
+            <Value key="SectionCode">30001</Value>
+            <Value key="Kind">crReportObjectKindField</Value>
+            <Value key="Name">SumofFreightOrderDateAnnually1</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">true</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">0</Value>
+            <Value key="Top">0</Value>
+            <Value key="Width">400</Value>
+            <Value key="Height">100</Value>
+            <Value key="SectionName">OrderDateFooterSection1</Value>
+            <Value key="DataSource">Sum ({Orders.Freight}, {Orders.OrderDate}, "annually")</Value>
+            <Object key="FontColor">
+              <Object key="Font">
+                <Value key="Name">Arial</Value>
+                <Value key="Size">10</Value>
+                <Value key="Bold">false</Value>
+                <Value key="Italic">false</Value>
+                <Value key="Underline">false</Value>
+                <Value key="Strikethrough">false</Value>
+                <Value key="Weight">400</Value>
+                <Value key="Charset">1</Value>
+              </Object>
+              <Value key="Color">0</Value>
+            </Object>
+            <Object key="FieldFormat">
+              <Object key="CommonFormat">
+                <Value key="EnableSuppressIfDuplicated">false</Value>
+                <Value key="EnableSystemDefault">true</Value>
+              </Object>
+              <Object key="BooleanFormat">
+                <Value key="OutputFormat">crBooleanOutputFormatTrueOrFalse</Value>
+              </Object>
+              <Object key="NumericFormat">
+                <Value key="NDecimalPlaces">2</Value>
+                <Value key="RoundingFormat">crRoundingTypeRoundToHundredth</Value>
+                <Value key="EnableUseLeadZero">true</Value>
+                <Value key="NegativeFormat">crNegativeTypeLeadingMinus</Value>
+                <Value key="CurrencySymbolFormat">crCurrencySymbolTypeNoSymbol</Value>
+                <Value key="EnableSuppressIfZero">false</Value>
+                <Value key="ThousandsSeparator">true</Value>
+                <Value key="ThousandSymbol">,</Value>
+                <Value key="DecimalSymbol">.</Value>
+                <Value key="OneCurrencySymbolPerPage">false</Value>
+                <Value key="CurrencyPosition">crCurrencyPositionFormatLeadingCurrencyInsideNegative</Value>
+                <Value key="DisplayReverseSign">false</Value>
+                <Value key="ZeroValueString">&lt;Default Format&gt;</Value>
+              </Object>
+              <Object key="DateFormat">
+                <Value key="YearFormat">crYearFormatShortYear</Value>
+                <Value key="MonthFormat">crMonthFormatLeadingZeroNumericMonth</Value>
+                <Value key="DayFormat">crDayFormatLeadingZeroNumericDay</Value>
+                <Value key="SystemDefaultType">crDateSystemDefaultTypeUseShortDate</Value>
+                <Value key="DateOrder">crDateOrderMonthDayYear</Value>
+                <Value key="DayOfWeekType">crDayOfWeekTypeNoDayOfWeek</Value>
+                <Value key="DayOfWeekPosition">crDayOfWeekPositionLeading</Value>
+                <Value key="DateFirstSeparator">/</Value>
+                <Value key="DateSecondSeparator">/</Value>
+                <Value key="EraType">crDateEraTypeNoEra</Value>
+                <Value key="CalendarType">crDateCalendarTypeGregorianCalendar</Value>
+              </Object>
+              <Object key="TimeFormat">
+                <Value key="TimeBase">crTimeBase12Hour</Value>
+                <Value key="AMPMFormat">crAMPMFormatAfter</Value>
+                <Value key="HourFormat">crHourFormatNumericHour</Value>
+                <Value key="MinuteFormat">crMinuteFormatNumericMinute</Value>
+                <Value key="SecondFormat">crSecondFormatNumericSecond</Value>
+                <Value key="PMString"> PM</Value>
+                <Value key="AMString"> AM</Value>
+                <Value key="MinuteSecondSeparator">:</Value>
+                <Value key="HourMinuteSeparator">:</Value>
+              </Object>
+              <Object key="DateTimeFormat">
+                <Value key="DateTimeOrder">crDateTimeOrderDateThenTime</Value>
+                <Value key="DateTimeSeparator">  </Value>
+              </Object>
+              <Object key="StringFormat">
+                <Object key="IndentAndSpacingFormat">
+                  <Value key="FirstLineIndent">0</Value>
+                  <Value key="LeftIndent">0</Value>
+                  <Value key="RightIndent">0</Value>
+                  <Value key="LineSpacingType">crLineSpacingTypeMultiple</Value>
+                  <Value key="LineSpacing">1</Value>
+                </Object>
+                <Value key="CharacterSpacing">0</Value>
+                <Value key="MaxNumberOfLines">0</Value>
+                <Value key="TextFormat">crTextFormatStandardText</Value>
+                <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+                <Value key="EnableWordWrap">true</Value>
+              </Object>
+            </Object>
+            <Value key="FieldValueType">crFieldValueTypeNumberField</Value>
+            <Value key="DataSourceName">Sum ({Orders.Freight}, {Orders.OrderDate}, "annually")</Value>
+          </ReportItem>
+          <ReportItem name="Field6" kind="crReportObjectKindField">
+            <Value key="SectionCode">30001</Value>
+            <Value key="Kind">crReportObjectKindField</Value>
+            <Value key="Name">Field6</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">400</Value>
+            <Value key="Top">0</Value>
+            <Value key="Width">1500</Value>
+            <Value key="Height">240</Value>
+            <Value key="SectionName">OrderDateFooterSection1</Value>
+            <Value key="DataSource">{Orders.OrderDate}</Value>
+            <Object key="FontColor">
+              <Object key="Font">
+                <Value key="Name">Arial</Value>
+                <Value key="Size">9</Value>
+                <Value key="Bold">false</Value>
+                <Value key="Italic">false</Value>
+                <Value key="Underline">false</Value>
+                <Value key="Strikethrough">false</Value>
+                <Value key="Weight">400</Value>
+                <Value key="Charset">1</Value>
+              </Object>
+              <Value key="Color">0</Value>
+            </Object>
+            <Object key="FieldFormat">
+              <Object key="CommonFormat">
+                <Value key="EnableSuppressIfDuplicated">false</Value>
+                <Value key="EnableSystemDefault">false</Value>
+              </Object>
+              <Object key="BooleanFormat">
+                <Value key="OutputFormat">crBooleanOutputFormatTrueOrFalse</Value>
+              </Object>
+              <Object key="NumericFormat">
+                <Value key="NDecimalPlaces">2</Value>
+                <Value key="RoundingFormat">crRoundingTypeRoundToHundredth</Value>
+                <Value key="EnableUseLeadZero">false</Value>
+                <Value key="NegativeFormat">crNegativeTypeLeadingMinus</Value>
+                <Value key="CurrencySymbolFormat">crCurrencySymbolTypeNoSymbol</Value>
+                <Value key="EnableSuppressIfZero">false</Value>
+                <Value key="ThousandsSeparator">true</Value>
+                <Value key="OneCurrencySymbolPerPage">false</Value>
+                <Value key="CurrencyPosition">crCurrencyPositionFormatLeadingCurrencyInsideNegative</Value>
+                <Value key="DisplayReverseSign">false</Value>
+              </Object>
+              <Object key="DateFormat">
+                <Value key="YearFormat">crYearFormatLongYear</Value>
+                <Value key="MonthFormat">crMonthFormatNoMonth</Value>
+                <Value key="DayFormat">crDayFormatNoDay</Value>
+                <Value key="SystemDefaultType">crDateSystemDefaultTypeNotUsingDefaults</Value>
+                <Value key="DateOrder">crDateOrderYearMonthDay</Value>
+                <Value key="DayOfWeekType">crDayOfWeekTypeNoDayOfWeek</Value>
+                <Value key="DayOfWeekPosition">crDayOfWeekPositionLeading</Value>
+                <Value key="EraType">crDateEraTypeNoEra</Value>
+                <Value key="CalendarType">crDateCalendarTypeGregorianCalendar</Value>
+              </Object>
+              <Object key="TimeFormat">
+                <Value key="TimeBase">crTimeBase12Hour</Value>
+                <Value key="AMPMFormat">crAMPMFormatAfter</Value>
+                <Value key="HourFormat">crHourFormatNumericHour</Value>
+                <Value key="MinuteFormat">crMinuteFormatNumericMinute</Value>
+                <Value key="SecondFormat">crSecondFormatNumericSecond</Value>
+                <Value key="PMString"> PM</Value>
+                <Value key="AMString"> AM</Value>
+                <Value key="MinuteSecondSeparator">:</Value>
+                <Value key="HourMinuteSeparator">:</Value>
+              </Object>
+              <Object key="DateTimeFormat">
+                <Value key="DateTimeOrder">crDateTimeOrderDateThenTime</Value>
+                <Value key="DateTimeSeparator">  </Value>
+              </Object>
+              <Object key="StringFormat">
+                <Object key="IndentAndSpacingFormat">
+                  <Value key="FirstLineIndent">0</Value>
+                  <Value key="LeftIndent">0</Value>
+                  <Value key="RightIndent">0</Value>
+                  <Value key="LineSpacingType">crLineSpacingTypeMultiple</Value>
+                  <Value key="LineSpacing">1</Value>
+                </Object>
+                <Value key="CharacterSpacing">0</Value>
+                <Value key="MaxNumberOfLines">0</Value>
+                <Value key="TextFormat">crTextFormatStandardText</Value>
+                <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+                <Value key="EnableWordWrap">true</Value>
+              </Object>
+            </Object>
+            <Value key="FieldValueType">crFieldValueTypeDateTimeField</Value>
+            <Value key="DataSourceName">{Orders.OrderDate}</Value>
+          </ReportItem>
+          <ReportItem name="Field7" kind="crReportObjectKindField">
+            <Value key="SectionCode">30001</Value>
+            <Value key="Kind">crReportObjectKindField</Value>
+            <Value key="Name">Field7</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentRight</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">2000</Value>
+            <Value key="Top">0</Value>
+            <Value key="Width">1500</Value>
+            <Value key="Height">240</Value>
+            <Value key="SectionName">OrderDateFooterSection1</Value>
+            <Value key="DataSource">Sum ({Orders.Freight}, {Orders.OrderDate}, "annually")</Value>
+            <Object key="FontColor">
+              <Object key="Font">
+                <Value key="Name">Arial</Value>
+                <Value key="Size">9</Value>
+                <Value key="Bold">false</Value>
+                <Value key="Italic">false</Value>
+                <Value key="Underline">false</Value>
+                <Value key="Strikethrough">false</Value>
+                <Value key="Weight">400</Value>
+                <Value key="Charset">1</Value>
+              </Object>
+              <Value key="Color">0</Value>
+            </Object>
+            <Object key="FieldFormat">
+              <Object key="CommonFormat">
+                <Value key="EnableSuppressIfDuplicated">false</Value>
+                <Value key="EnableSystemDefault">false</Value>
+              </Object>
+              <Object key="BooleanFormat">
+                <Value key="OutputFormat">crBooleanOutputFormatTrueOrFalse</Value>
+              </Object>
+              <Object key="NumericFormat">
+                <Value key="NDecimalPlaces">2</Value>
+                <Value key="RoundingFormat">crRoundingTypeRoundToHundredth</Value>
+                <Value key="EnableUseLeadZero">false</Value>
+                <Value key="NegativeFormat">crNegativeTypeLeadingMinus</Value>
+                <Value key="CurrencySymbolFormat">crCurrencySymbolTypeNoSymbol</Value>
+                <Value key="EnableSuppressIfZero">false</Value>
+                <Value key="ThousandsSeparator">true</Value>
+                <Value key="ThousandSymbol">,</Value>
+                <Value key="DecimalSymbol">.</Value>
+                <Value key="CurrencySymbol">$</Value>
+                <Value key="OneCurrencySymbolPerPage">false</Value>
+                <Value key="CurrencyPosition">crCurrencyPositionFormatLeadingCurrencyInsideNegative</Value>
+                <Value key="DisplayReverseSign">false</Value>
+              </Object>
+              <Object key="DateFormat">
+                <Value key="YearFormat">crYearFormatShortYear</Value>
+                <Value key="MonthFormat">crMonthFormatLeadingZeroNumericMonth</Value>
+                <Value key="DayFormat">crDayFormatLeadingZeroNumericDay</Value>
+                <Value key="SystemDefaultType">crDateSystemDefaultTypeUseShortDate</Value>
+                <Value key="DateOrder">crDateOrderMonthDayYear</Value>
+                <Value key="DayOfWeekType">crDayOfWeekTypeNoDayOfWeek</Value>
+                <Value key="DayOfWeekPosition">crDayOfWeekPositionLeading</Value>
+                <Value key="DateFirstSeparator">/</Value>
+                <Value key="DateSecondSeparator">/</Value>
+                <Value key="EraType">crDateEraTypeNoEra</Value>
+                <Value key="CalendarType">crDateCalendarTypeGregorianCalendar</Value>
+              </Object>
+              <Object key="TimeFormat">
+                <Value key="TimeBase">crTimeBase12Hour</Value>
+                <Value key="AMPMFormat">crAMPMFormatAfter</Value>
+                <Value key="HourFormat">crHourFormatNumericHour</Value>
+                <Value key="MinuteFormat">crMinuteFormatNumericMinute</Value>
+                <Value key="SecondFormat">crSecondFormatNumericSecond</Value>
+                <Value key="PMString"> PM</Value>
+                <Value key="AMString"> AM</Value>
+                <Value key="MinuteSecondSeparator">:</Value>
+                <Value key="HourMinuteSeparator">:</Value>
+              </Object>
+              <Object key="DateTimeFormat">
+                <Value key="DateTimeOrder">crDateTimeOrderDateThenTime</Value>
+                <Value key="DateTimeSeparator">  </Value>
+              </Object>
+              <Object key="StringFormat">
+                <Object key="IndentAndSpacingFormat">
+                  <Value key="FirstLineIndent">0</Value>
+                  <Value key="LeftIndent">0</Value>
+                  <Value key="RightIndent">0</Value>
+                  <Value key="LineSpacingType">crLineSpacingTypeMultiple</Value>
+                  <Value key="LineSpacing">1</Value>
+                </Object>
+                <Value key="CharacterSpacing">0</Value>
+                <Value key="MaxNumberOfLines">0</Value>
+                <Value key="TextFormat">crTextFormatStandardText</Value>
+                <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+                <Value key="EnableWordWrap">true</Value>
+              </Object>
+            </Object>
+            <Value key="FieldValueType">crFieldValueTypeNumberField</Value>
+            <Value key="DataSourceName">Sum ({Orders.Freight}, {Orders.OrderDate}, "annually")</Value>
+          </ReportItem>
+        </Section>
+      </Area>
+      <Area name="RegionFooter" kind="crAreaSectionKindGroupFooter">
+        <Object key="Format">
+          <Value key="EnableHideForDrillDown">false</Value>
+          <Value key="EnableSuppress">false</Value>
+          <Value key="EnableNewPageAfter">false</Value>
+          <Value key="EnableNewPageBefore">false</Value>
+          <Value key="EnableKeepTogether">false</Value>
+          <Value key="EnablePrintAtBottomOfPage">false</Value>
+          <Value key="EnableResetPageNumberAfter">false</Value>
+          <Value key="VisibleRecordNumberPerPage">0</Value>
+          <Value key="EnableClampPageFooter">false</Value>
+          <Value key="EnableRepeatGroupHeader">false</Value>
+          <Value key="EnableKeepGroupTogether">false</Value>
+          <Value key="VisibleGroupNumberPerPage">0</Value>
+        </Object>
+        <Value key="Name">RegionFooter</Value>
+        <Value key="Kind">crAreaSectionKindGroupFooter</Value>
+        <Section name="RegionFooterSection1" kind="crAreaSectionKindGroupFooter">
+          <Value key="SectionCode">30000</Value>
+          <Value key="Kind">crAreaSectionKindGroupFooter</Value>
+          <Value key="Name">RegionFooterSection1</Value>
+          <Value key="Height">300</Value>
+          <Object key="Format">
+            <Value key="EnableSuppress">false</Value>
+            <Value key="EnablePrintAtBottomOfPage">false</Value>
+            <Value key="EnableNewPageAfter">false</Value>
+            <Value key="EnableNewPageBefore">false</Value>
+            <Value key="EnableKeepTogether">true</Value>
+            <Value key="EnableSuppressIfBlank">false</Value>
+            <Value key="EnableResetPageNumberAfter">false</Value>
+            <Value key="EnableUnderlaySection">false</Value>
+            <Value key="BackgroundColor">4294967295</Value>
+            <Value key="PageOrientation">crPaperOrientationDefault</Value>
+          </Object>
+          <Value key="Width">11520</Value>
+          <ReportItem name="SumofFreightRegion1" kind="crReportObjectKindField">
+            <Value key="SectionCode">30000</Value>
+            <Value key="Kind">crReportObjectKindField</Value>
+            <Value key="Name">SumofFreightRegion1</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">true</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">0</Value>
+            <Value key="Top">0</Value>
+            <Value key="Width">400</Value>
+            <Value key="Height">100</Value>
+            <Value key="SectionName">RegionFooterSection1</Value>
+            <Value key="DataSource">Sum ({Orders.Freight}, {Customers.Region})</Value>
+            <Object key="FontColor">
+              <Object key="Font">
+                <Value key="Name">Arial</Value>
+                <Value key="Size">10</Value>
+                <Value key="Bold">false</Value>
+                <Value key="Italic">false</Value>
+                <Value key="Underline">false</Value>
+                <Value key="Strikethrough">false</Value>
+                <Value key="Weight">400</Value>
+                <Value key="Charset">1</Value>
+              </Object>
+              <Value key="Color">0</Value>
+            </Object>
+            <Object key="FieldFormat">
+              <Object key="CommonFormat">
+                <Value key="EnableSuppressIfDuplicated">false</Value>
+                <Value key="EnableSystemDefault">true</Value>
+              </Object>
+              <Object key="BooleanFormat">
+                <Value key="OutputFormat">crBooleanOutputFormatTrueOrFalse</Value>
+              </Object>
+              <Object key="NumericFormat">
+                <Value key="NDecimalPlaces">2</Value>
+                <Value key="RoundingFormat">crRoundingTypeRoundToHundredth</Value>
+                <Value key="EnableUseLeadZero">true</Value>
+                <Value key="NegativeFormat">crNegativeTypeLeadingMinus</Value>
+                <Value key="CurrencySymbolFormat">crCurrencySymbolTypeNoSymbol</Value>
+                <Value key="EnableSuppressIfZero">false</Value>
+                <Value key="ThousandsSeparator">true</Value>
+                <Value key="ThousandSymbol">,</Value>
+                <Value key="DecimalSymbol">.</Value>
+                <Value key="OneCurrencySymbolPerPage">false</Value>
+                <Value key="CurrencyPosition">crCurrencyPositionFormatLeadingCurrencyInsideNegative</Value>
+                <Value key="DisplayReverseSign">false</Value>
+                <Value key="ZeroValueString">&lt;Default Format&gt;</Value>
+              </Object>
+              <Object key="DateFormat">
+                <Value key="YearFormat">crYearFormatShortYear</Value>
+                <Value key="MonthFormat">crMonthFormatLeadingZeroNumericMonth</Value>
+                <Value key="DayFormat">crDayFormatLeadingZeroNumericDay</Value>
+                <Value key="SystemDefaultType">crDateSystemDefaultTypeUseShortDate</Value>
+                <Value key="DateOrder">crDateOrderMonthDayYear</Value>
+                <Value key="DayOfWeekType">crDayOfWeekTypeNoDayOfWeek</Value>
+                <Value key="DayOfWeekPosition">crDayOfWeekPositionLeading</Value>
+                <Value key="DateFirstSeparator">/</Value>
+                <Value key="DateSecondSeparator">/</Value>
+                <Value key="EraType">crDateEraTypeNoEra</Value>
+                <Value key="CalendarType">crDateCalendarTypeGregorianCalendar</Value>
+              </Object>
+              <Object key="TimeFormat">
+                <Value key="TimeBase">crTimeBase12Hour</Value>
+                <Value key="AMPMFormat">crAMPMFormatAfter</Value>
+                <Value key="HourFormat">crHourFormatNumericHour</Value>
+                <Value key="MinuteFormat">crMinuteFormatNumericMinute</Value>
+                <Value key="SecondFormat">crSecondFormatNumericSecond</Value>
+                <Value key="PMString"> PM</Value>
+                <Value key="AMString"> AM</Value>
+                <Value key="MinuteSecondSeparator">:</Value>
+                <Value key="HourMinuteSeparator">:</Value>
+              </Object>
+              <Object key="DateTimeFormat">
+                <Value key="DateTimeOrder">crDateTimeOrderDateThenTime</Value>
+                <Value key="DateTimeSeparator">  </Value>
+              </Object>
+              <Object key="StringFormat">
+                <Object key="IndentAndSpacingFormat">
+                  <Value key="FirstLineIndent">0</Value>
+                  <Value key="LeftIndent">0</Value>
+                  <Value key="RightIndent">0</Value>
+                  <Value key="LineSpacingType">crLineSpacingTypeMultiple</Value>
+                  <Value key="LineSpacing">1</Value>
+                </Object>
+                <Value key="CharacterSpacing">0</Value>
+                <Value key="MaxNumberOfLines">0</Value>
+                <Value key="TextFormat">crTextFormatStandardText</Value>
+                <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+                <Value key="EnableWordWrap">true</Value>
+              </Object>
+            </Object>
+            <Value key="FieldValueType">crFieldValueTypeNumberField</Value>
+            <Value key="DataSourceName">Sum ({Orders.Freight}, {Customers.Region})</Value>
+          </ReportItem>
+          <ReportItem name="CountOrderIDRegion1" kind="crReportObjectKindField">
+            <Value key="SectionCode">30000</Value>
+            <Value key="Kind">crReportObjectKindField</Value>
+            <Value key="Name">CountOrderIDRegion1</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">true</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">0</Value>
+            <Value key="Top">0</Value>
+            <Value key="Width">400</Value>
+            <Value key="Height">100</Value>
+            <Value key="SectionName">RegionFooterSection1</Value>
+            <Value key="DataSource">Count ({Orders.OrderID}, {Customers.Region})</Value>
+            <Object key="FontColor">
+              <Object key="Font">
+                <Value key="Name">Arial</Value>
+                <Value key="Size">10</Value>
+                <Value key="Bold">false</Value>
+                <Value key="Italic">false</Value>
+                <Value key="Underline">false</Value>
+                <Value key="Strikethrough">false</Value>
+                <Value key="Weight">400</Value>
+                <Value key="Charset">1</Value>
+              </Object>
+              <Value key="Color">0</Value>
+            </Object>
+            <Object key="FieldFormat">
+              <Object key="CommonFormat">
+                <Value key="EnableSuppressIfDuplicated">false</Value>
+                <Value key="EnableSystemDefault">true</Value>
+              </Object>
+              <Object key="BooleanFormat">
+                <Value key="OutputFormat">crBooleanOutputFormatTrueOrFalse</Value>
+              </Object>
+              <Object key="NumericFormat">
+                <Value key="NDecimalPlaces">0</Value>
+                <Value key="RoundingFormat">crRoundingTypeRoundToUnit</Value>
+                <Value key="EnableUseLeadZero">true</Value>
+                <Value key="NegativeFormat">crNegativeTypeLeadingMinus</Value>
+                <Value key="CurrencySymbolFormat">crCurrencySymbolTypeNoSymbol</Value>
+                <Value key="EnableSuppressIfZero">false</Value>
+                <Value key="ThousandsSeparator">true</Value>
+                <Value key="ThousandSymbol">,</Value>
+                <Value key="DecimalSymbol">.</Value>
+                <Value key="OneCurrencySymbolPerPage">false</Value>
+                <Value key="CurrencyPosition">crCurrencyPositionFormatLeadingCurrencyInsideNegative</Value>
+                <Value key="DisplayReverseSign">false</Value>
+                <Value key="ZeroValueString">&lt;Default Format&gt;</Value>
+              </Object>
+              <Object key="DateFormat">
+                <Value key="YearFormat">crYearFormatShortYear</Value>
+                <Value key="MonthFormat">crMonthFormatLeadingZeroNumericMonth</Value>
+                <Value key="DayFormat">crDayFormatLeadingZeroNumericDay</Value>
+                <Value key="SystemDefaultType">crDateSystemDefaultTypeUseShortDate</Value>
+                <Value key="DateOrder">crDateOrderMonthDayYear</Value>
+                <Value key="DayOfWeekType">crDayOfWeekTypeNoDayOfWeek</Value>
+                <Value key="DayOfWeekPosition">crDayOfWeekPositionLeading</Value>
+                <Value key="DateFirstSeparator">/</Value>
+                <Value key="DateSecondSeparator">/</Value>
+                <Value key="EraType">crDateEraTypeNoEra</Value>
+                <Value key="CalendarType">crDateCalendarTypeGregorianCalendar</Value>
+              </Object>
+              <Object key="TimeFormat">
+                <Value key="TimeBase">crTimeBase12Hour</Value>
+                <Value key="AMPMFormat">crAMPMFormatAfter</Value>
+                <Value key="HourFormat">crHourFormatNumericHour</Value>
+                <Value key="MinuteFormat">crMinuteFormatNumericMinute</Value>
+                <Value key="SecondFormat">crSecondFormatNumericSecond</Value>
+                <Value key="PMString"> PM</Value>
+                <Value key="AMString"> AM</Value>
+                <Value key="MinuteSecondSeparator">:</Value>
+                <Value key="HourMinuteSeparator">:</Value>
+              </Object>
+              <Object key="DateTimeFormat">
+                <Value key="DateTimeOrder">crDateTimeOrderDateThenTime</Value>
+                <Value key="DateTimeSeparator">  </Value>
+              </Object>
+              <Object key="StringFormat">
+                <Object key="IndentAndSpacingFormat">
+                  <Value key="FirstLineIndent">0</Value>
+                  <Value key="LeftIndent">0</Value>
+                  <Value key="RightIndent">0</Value>
+                  <Value key="LineSpacingType">crLineSpacingTypeMultiple</Value>
+                  <Value key="LineSpacing">1</Value>
+                </Object>
+                <Value key="CharacterSpacing">0</Value>
+                <Value key="MaxNumberOfLines">0</Value>
+                <Value key="TextFormat">crTextFormatStandardText</Value>
+                <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+                <Value key="EnableWordWrap">true</Value>
+              </Object>
+            </Object>
+            <Value key="FieldValueType">crFieldValueTypeInt32sField</Value>
+            <Value key="DataSourceName">Count ({Orders.OrderID}, {Customers.Region})</Value>
+          </ReportItem>
+          <ReportItem name="Text8" kind="crReportObjectKindText">
+            <Value key="SectionCode">30000</Value>
+            <Value key="Kind">crReportObjectKindText</Value>
+            <Value key="Name">Text8</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentLeft</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">400</Value>
+            <Value key="Top">30</Value>
+            <Value key="Width">1500</Value>
+            <Value key="Height">240</Value>
+            <Value key="SectionName">RegionFooterSection1</Value>
+            <Object key="FontColor">
+              <Object key="Font">
+                <Value key="Name">Arial</Value>
+                <Value key="Size">9</Value>
+                <Value key="Bold">true</Value>
+                <Value key="Italic">false</Value>
+                <Value key="Underline">false</Value>
+                <Value key="Strikethrough">false</Value>
+                <Value key="Weight">700</Value>
+                <Value key="Charset">1</Value>
+              </Object>
+              <Value key="Color">0</Value>
+            </Object>
+            <List key="Paragraphs">
+              <Item>
+                <Object key="IndentAndSpacingFormat">
+                  <Value key="FirstLineIndent">0</Value>
+                  <Value key="LeftIndent">0</Value>
+                  <Value key="RightIndent">0</Value>
+                  <Value key="LineSpacingType">crLineSpacingTypeMultiple</Value>
+                  <Value key="LineSpacing">1</Value>
+                </Object>
+                <List key="ParagraphElements">
+                  <Item>
+                    <Object key="FontColor">
+                      <Object key="Font">
+                        <Value key="Name">Arial</Value>
+                        <Value key="Size">9</Value>
+                        <Value key="Bold">true</Value>
+                        <Value key="Italic">false</Value>
+                        <Value key="Underline">false</Value>
+                        <Value key="Strikethrough">false</Value>
+                        <Value key="Weight">700</Value>
+                        <Value key="Charset">1</Value>
+                      </Object>
+                      <Value key="Color">0</Value>
+                    </Object>
+                    <Value key="Kind">crParagraphElementKindText</Value>
+                    <Value key="Text">Region freight</Value>
+                    <Value key="CharacterSpacing">0</Value>
+                  </Item>
+                </List>
+                <Value key="Alignment">crAlignmentLeft</Value>
+                <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+                <Object key="FontColor">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">9</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+              </Item>
+            </List>
+            <Value key="MaxNumberOfLines">0</Value>
+            <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+            <Value key="Text">Region freight</Value>
+            <Object key="TextObjectFormat">
+              <Value key="EnableSuppressIfDuplicated">false</Value>
+              <Value key="EnableSuppressEmbedBlankLines">false</Value>
+            </Object>
+          </ReportItem>
+          <ReportItem name="Field9" kind="crReportObjectKindField">
+            <Value key="SectionCode">30000</Value>
+            <Value key="Kind">crReportObjectKindField</Value>
+            <Value key="Name">Field9</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentRight</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">2000</Value>
+            <Value key="Top">30</Value>
+            <Value key="Width">1500</Value>
+            <Value key="Height">240</Value>
+            <Value key="SectionName">RegionFooterSection1</Value>
+            <Value key="DataSource">Sum ({Orders.Freight}, {Customers.Region})</Value>
+            <Object key="FontColor">
+              <Object key="Font">
+                <Value key="Name">Arial</Value>
+                <Value key="Size">9</Value>
+                <Value key="Bold">true</Value>
+                <Value key="Italic">false</Value>
+                <Value key="Underline">false</Value>
+                <Value key="Strikethrough">false</Value>
+                <Value key="Weight">700</Value>
+                <Value key="Charset">1</Value>
+              </Object>
+              <Value key="Color">0</Value>
+            </Object>
+            <Object key="FieldFormat">
+              <Object key="CommonFormat">
+                <Value key="EnableSuppressIfDuplicated">false</Value>
+                <Value key="EnableSystemDefault">false</Value>
+              </Object>
+              <Object key="BooleanFormat">
+                <Value key="OutputFormat">crBooleanOutputFormatTrueOrFalse</Value>
+              </Object>
+              <Object key="NumericFormat">
+                <Value key="NDecimalPlaces">2</Value>
+                <Value key="RoundingFormat">crRoundingTypeRoundToHundredth</Value>
+                <Value key="EnableUseLeadZero">false</Value>
+                <Value key="NegativeFormat">crNegativeTypeLeadingMinus</Value>
+                <Value key="CurrencySymbolFormat">crCurrencySymbolTypeNoSymbol</Value>
+                <Value key="EnableSuppressIfZero">false</Value>
+                <Value key="ThousandsSeparator">true</Value>
+                <Value key="ThousandSymbol">,</Value>
+                <Value key="DecimalSymbol">.</Value>
+                <Value key="CurrencySymbol">$</Value>
+                <Value key="OneCurrencySymbolPerPage">false</Value>
+                <Value key="CurrencyPosition">crCurrencyPositionFormatLeadingCurrencyInsideNegative</Value>
+                <Value key="DisplayReverseSign">false</Value>
+              </Object>
+              <Object key="DateFormat">
+                <Value key="YearFormat">crYearFormatShortYear</Value>
+                <Value key="MonthFormat">crMonthFormatLeadingZeroNumericMonth</Value>
+                <Value key="DayFormat">crDayFormatLeadingZeroNumericDay</Value>
+                <Value key="SystemDefaultType">crDateSystemDefaultTypeUseShortDate</Value>
+                <Value key="DateOrder">crDateOrderMonthDayYear</Value>
+                <Value key="DayOfWeekType">crDayOfWeekTypeNoDayOfWeek</Value>
+                <Value key="DayOfWeekPosition">crDayOfWeekPositionLeading</Value>
+                <Value key="DateFirstSeparator">/</Value>
+                <Value key="DateSecondSeparator">/</Value>
+                <Value key="EraType">crDateEraTypeNoEra</Value>
+                <Value key="CalendarType">crDateCalendarTypeGregorianCalendar</Value>
+              </Object>
+              <Object key="TimeFormat">
+                <Value key="TimeBase">crTimeBase12Hour</Value>
+                <Value key="AMPMFormat">crAMPMFormatAfter</Value>
+                <Value key="HourFormat">crHourFormatNumericHour</Value>
+                <Value key="MinuteFormat">crMinuteFormatNumericMinute</Value>
+                <Value key="SecondFormat">crSecondFormatNumericSecond</Value>
+                <Value key="PMString"> PM</Value>
+                <Value key="AMString"> AM</Value>
+                <Value key="MinuteSecondSeparator">:</Value>
+                <Value key="HourMinuteSeparator">:</Value>
+              </Object>
+              <Object key="DateTimeFormat">
+                <Value key="DateTimeOrder">crDateTimeOrderDateThenTime</Value>
+                <Value key="DateTimeSeparator">  </Value>
+              </Object>
+              <Object key="StringFormat">
+                <Object key="IndentAndSpacingFormat">
+                  <Value key="FirstLineIndent">0</Value>
+                  <Value key="LeftIndent">0</Value>
+                  <Value key="RightIndent">0</Value>
+                  <Value key="LineSpacingType">crLineSpacingTypeMultiple</Value>
+                  <Value key="LineSpacing">1</Value>
+                </Object>
+                <Value key="CharacterSpacing">0</Value>
+                <Value key="MaxNumberOfLines">0</Value>
+                <Value key="TextFormat">crTextFormatStandardText</Value>
+                <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+                <Value key="EnableWordWrap">true</Value>
+              </Object>
+            </Object>
+            <Value key="FieldValueType">crFieldValueTypeNumberField</Value>
+            <Value key="DataSourceName">Sum ({Orders.Freight}, {Customers.Region})</Value>
+          </ReportItem>
+        </Section>
+      </Area>
+      <Area name="PageFooterArea1" kind="crAreaSectionKindPageFooter">
+        <Object key="Format">
+          <Value key="EnableHideForDrillDown">false</Value>
+          <Value key="EnableSuppress">false</Value>
+          <Value key="EnableNewPageAfter">true</Value>
+          <Value key="EnableNewPageBefore">false</Value>
+          <Value key="EnableKeepTogether">true</Value>
+          <Value key="EnablePrintAtBottomOfPage">true</Value>
+          <Value key="EnableResetPageNumberAfter">false</Value>
+          <Value key="VisibleRecordNumberPerPage">0</Value>
+          <Value key="EnableClampPageFooter">false</Value>
+        </Object>
+        <Value key="Name">PageFooterArea1</Value>
+        <Value key="Kind">crAreaSectionKindPageFooter</Value>
+        <Section name="PageFooterSection1" kind="crAreaSectionKindPageFooter">
+          <Value key="SectionCode">42000</Value>
+          <Value key="Kind">crAreaSectionKindPageFooter</Value>
+          <Value key="Name">PageFooterSection1</Value>
+          <Value key="Height">360</Value>
+          <Object key="Format">
+            <Value key="EnableSuppress">false</Value>
+            <Value key="EnablePrintAtBottomOfPage">false</Value>
+            <Value key="EnableNewPageAfter">false</Value>
+            <Value key="EnableNewPageBefore">false</Value>
+            <Value key="EnableKeepTogether">true</Value>
+            <Value key="EnableSuppressIfBlank">false</Value>
+            <Value key="EnableResetPageNumberAfter">false</Value>
+            <Value key="EnableUnderlaySection">false</Value>
+            <Value key="BackgroundColor">4294967295</Value>
+            <Value key="PageOrientation">crPaperOrientationDefault</Value>
+          </Object>
+          <Value key="Width">11520</Value>
+          <ReportItem name="Line12" kind="crReportObjectKindLine">
+            <Value key="SectionCode">42000</Value>
+            <Value key="Kind">crReportObjectKindLine</Value>
+            <Value key="Name">Line12</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleSingle</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">5921370</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">0</Value>
+            <Value key="Top">30</Value>
+            <Value key="Width">11520</Value>
+            <Value key="Height">0</Value>
+            <Value key="SectionName">PageFooterSection1</Value>
+            <Value key="LineThickness">10</Value>
+            <Value key="EnableExtendToBottomOfSection">false</Value>
+            <Value key="LineStyle">crLineStyleSingle</Value>
+            <Value key="LineColor">5921370</Value>
+            <Value key="EndSectionName">PageFooterSection1</Value>
+            <Value key="Right">11520</Value>
+            <Value key="Bottom">30</Value>
+          </ReportItem>
+          <ReportItem name="Field13" kind="crReportObjectKindField">
+            <Value key="SectionCode">42000</Value>
+            <Value key="Kind">crReportObjectKindField</Value>
+            <Value key="Name">Field13</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">0</Value>
+            <Value key="Top">80</Value>
+            <Value key="Width">5000</Value>
+            <Value key="Height">220</Value>
+            <Value key="SectionName">PageFooterSection1</Value>
+            <Value key="DataSource">ReportTitle</Value>
+            <Object key="FontColor">
+              <Object key="Font">
+                <Value key="Name">Arial</Value>
+                <Value key="Size">7</Value>
+                <Value key="Bold">false</Value>
+                <Value key="Italic">true</Value>
+                <Value key="Underline">false</Value>
+                <Value key="Strikethrough">false</Value>
+                <Value key="Weight">400</Value>
+                <Value key="Charset">1</Value>
+              </Object>
+              <Value key="Color">5921370</Value>
+            </Object>
+            <Object key="FieldFormat">
+              <Object key="CommonFormat">
+                <Value key="EnableSuppressIfDuplicated">false</Value>
+                <Value key="EnableSystemDefault">true</Value>
+              </Object>
+              <Object key="BooleanFormat">
+                <Value key="OutputFormat">crBooleanOutputFormatTrueOrFalse</Value>
+              </Object>
+              <Object key="NumericFormat">
+                <Value key="NDecimalPlaces">2</Value>
+                <Value key="RoundingFormat">crRoundingTypeRoundToHundredth</Value>
+                <Value key="EnableUseLeadZero">false</Value>
+                <Value key="NegativeFormat">crNegativeTypeLeadingMinus</Value>
+                <Value key="CurrencySymbolFormat">crCurrencySymbolTypeNoSymbol</Value>
+                <Value key="EnableSuppressIfZero">false</Value>
+                <Value key="ThousandsSeparator">true</Value>
+                <Value key="OneCurrencySymbolPerPage">false</Value>
+                <Value key="CurrencyPosition">crCurrencyPositionFormatLeadingCurrencyInsideNegative</Value>
+                <Value key="DisplayReverseSign">false</Value>
+              </Object>
+              <Object key="DateFormat">
+                <Value key="YearFormat">crYearFormatShortYear</Value>
+                <Value key="MonthFormat">crMonthFormatLeadingZeroNumericMonth</Value>
+                <Value key="DayFormat">crDayFormatLeadingZeroNumericDay</Value>
+                <Value key="SystemDefaultType">crDateSystemDefaultTypeUseShortDate</Value>
+                <Value key="DateOrder">crDateOrderMonthDayYear</Value>
+                <Value key="DayOfWeekType">crDayOfWeekTypeNoDayOfWeek</Value>
+                <Value key="DayOfWeekPosition">crDayOfWeekPositionLeading</Value>
+                <Value key="DateFirstSeparator">/</Value>
+                <Value key="DateSecondSeparator">/</Value>
+                <Value key="EraType">crDateEraTypeNoEra</Value>
+                <Value key="CalendarType">crDateCalendarTypeGregorianCalendar</Value>
+              </Object>
+              <Object key="TimeFormat">
+                <Value key="TimeBase">crTimeBase12Hour</Value>
+                <Value key="AMPMFormat">crAMPMFormatAfter</Value>
+                <Value key="HourFormat">crHourFormatNumericHour</Value>
+                <Value key="MinuteFormat">crMinuteFormatNumericMinute</Value>
+                <Value key="SecondFormat">crSecondFormatNumericSecond</Value>
+                <Value key="PMString"> PM</Value>
+                <Value key="AMString"> AM</Value>
+                <Value key="MinuteSecondSeparator">:</Value>
+                <Value key="HourMinuteSeparator">:</Value>
+              </Object>
+              <Object key="DateTimeFormat">
+                <Value key="DateTimeOrder">crDateTimeOrderDateThenTime</Value>
+                <Value key="DateTimeSeparator">  </Value>
+              </Object>
+              <Object key="StringFormat">
+                <Object key="IndentAndSpacingFormat">
+                  <Value key="FirstLineIndent">0</Value>
+                  <Value key="LeftIndent">0</Value>
+                  <Value key="RightIndent">0</Value>
+                  <Value key="LineSpacingType">crLineSpacingTypeMultiple</Value>
+                  <Value key="LineSpacing">1</Value>
+                </Object>
+                <Value key="CharacterSpacing">0</Value>
+                <Value key="MaxNumberOfLines">0</Value>
+                <Value key="TextFormat">crTextFormatStandardText</Value>
+                <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+                <Value key="EnableWordWrap">true</Value>
+              </Object>
+            </Object>
+            <Value key="FieldValueType">crFieldValueTypeStringField</Value>
+            <Value key="DataSourceName">ReportTitle</Value>
+          </ReportItem>
+          <ReportItem name="Field14" kind="crReportObjectKindField">
+            <Value key="SectionCode">42000</Value>
+            <Value key="Kind">crReportObjectKindField</Value>
+            <Value key="Name">Field14</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentRight</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">9020</Value>
+            <Value key="Top">80</Value>
+            <Value key="Width">2500</Value>
+            <Value key="Height">220</Value>
+            <Value key="SectionName">PageFooterSection1</Value>
+            <Value key="DataSource">PageNofM</Value>
+            <Object key="FontColor">
+              <Object key="Font">
+                <Value key="Name">Arial</Value>
+                <Value key="Size">7</Value>
+                <Value key="Bold">false</Value>
+                <Value key="Italic">false</Value>
+                <Value key="Underline">false</Value>
+                <Value key="Strikethrough">false</Value>
+                <Value key="Weight">400</Value>
+                <Value key="Charset">1</Value>
+              </Object>
+              <Value key="Color">5921370</Value>
+            </Object>
+            <Object key="FieldFormat">
+              <Object key="CommonFormat">
+                <Value key="EnableSuppressIfDuplicated">false</Value>
+                <Value key="EnableSystemDefault">true</Value>
+              </Object>
+              <Object key="BooleanFormat">
+                <Value key="OutputFormat">crBooleanOutputFormatTrueOrFalse</Value>
+              </Object>
+              <Object key="NumericFormat">
+                <Value key="NDecimalPlaces">2</Value>
+                <Value key="RoundingFormat">crRoundingTypeRoundToHundredth</Value>
+                <Value key="EnableUseLeadZero">false</Value>
+                <Value key="NegativeFormat">crNegativeTypeLeadingMinus</Value>
+                <Value key="CurrencySymbolFormat">crCurrencySymbolTypeNoSymbol</Value>
+                <Value key="EnableSuppressIfZero">false</Value>
+                <Value key="ThousandsSeparator">true</Value>
+                <Value key="OneCurrencySymbolPerPage">false</Value>
+                <Value key="CurrencyPosition">crCurrencyPositionFormatLeadingCurrencyInsideNegative</Value>
+                <Value key="DisplayReverseSign">false</Value>
+              </Object>
+              <Object key="DateFormat">
+                <Value key="YearFormat">crYearFormatShortYear</Value>
+                <Value key="MonthFormat">crMonthFormatLeadingZeroNumericMonth</Value>
+                <Value key="DayFormat">crDayFormatLeadingZeroNumericDay</Value>
+                <Value key="SystemDefaultType">crDateSystemDefaultTypeUseShortDate</Value>
+                <Value key="DateOrder">crDateOrderMonthDayYear</Value>
+                <Value key="DayOfWeekType">crDayOfWeekTypeNoDayOfWeek</Value>
+                <Value key="DayOfWeekPosition">crDayOfWeekPositionLeading</Value>
+                <Value key="DateFirstSeparator">/</Value>
+                <Value key="DateSecondSeparator">/</Value>
+                <Value key="EraType">crDateEraTypeNoEra</Value>
+                <Value key="CalendarType">crDateCalendarTypeGregorianCalendar</Value>
+              </Object>
+              <Object key="TimeFormat">
+                <Value key="TimeBase">crTimeBase12Hour</Value>
+                <Value key="AMPMFormat">crAMPMFormatAfter</Value>
+                <Value key="HourFormat">crHourFormatNumericHour</Value>
+                <Value key="MinuteFormat">crMinuteFormatNumericMinute</Value>
+                <Value key="SecondFormat">crSecondFormatNumericSecond</Value>
+                <Value key="PMString"> PM</Value>
+                <Value key="AMString"> AM</Value>
+                <Value key="MinuteSecondSeparator">:</Value>
+                <Value key="HourMinuteSeparator">:</Value>
+              </Object>
+              <Object key="DateTimeFormat">
+                <Value key="DateTimeOrder">crDateTimeOrderDateThenTime</Value>
+                <Value key="DateTimeSeparator">  </Value>
+              </Object>
+              <Object key="StringFormat">
+                <Object key="IndentAndSpacingFormat">
+                  <Value key="FirstLineIndent">0</Value>
+                  <Value key="LeftIndent">0</Value>
+                  <Value key="RightIndent">0</Value>
+                  <Value key="LineSpacingType">crLineSpacingTypeMultiple</Value>
+                  <Value key="LineSpacing">1</Value>
+                </Object>
+                <Value key="CharacterSpacing">0</Value>
+                <Value key="MaxNumberOfLines">0</Value>
+                <Value key="TextFormat">crTextFormatStandardText</Value>
+                <Value key="ReadingOrder">crReadingOrderLeftToRight</Value>
+                <Value key="EnableWordWrap">true</Value>
+              </Object>
+            </Object>
+            <Value key="FieldValueType">crFieldValueTypeStringField</Value>
+            <Value key="DataSourceName">PageNofM</Value>
+          </ReportItem>
+        </Section>
+      </Area>
+      <Area name="ReportFooterArea1" kind="crAreaSectionKindReportFooter">
+        <Object key="Format">
+          <Value key="EnableHideForDrillDown">false</Value>
+          <Value key="EnableSuppress">false</Value>
+          <Value key="EnableNewPageAfter">true</Value>
+          <Value key="EnableNewPageBefore">false</Value>
+          <Value key="EnableKeepTogether">false</Value>
+          <Value key="EnablePrintAtBottomOfPage">false</Value>
+          <Value key="EnableResetPageNumberAfter">false</Value>
+          <Value key="VisibleRecordNumberPerPage">0</Value>
+          <Value key="EnableClampPageFooter">false</Value>
+        </Object>
+        <Value key="Name">ReportFooterArea1</Value>
+        <Value key="Kind">crAreaSectionKindReportFooter</Value>
+        <Section name="ReportFooterSection1" kind="crAreaSectionKindReportFooter">
+          <Value key="SectionCode">48000</Value>
+          <Value key="Kind">crAreaSectionKindReportFooter</Value>
+          <Value key="Name">ReportFooterSection1</Value>
+          <Value key="Height">3800</Value>
+          <Object key="Format">
+            <Value key="EnableSuppress">false</Value>
+            <Value key="EnablePrintAtBottomOfPage">false</Value>
+            <Value key="EnableNewPageAfter">false</Value>
+            <Value key="EnableNewPageBefore">false</Value>
+            <Value key="EnableKeepTogether">false</Value>
+            <Value key="EnableSuppressIfBlank">false</Value>
+            <Value key="EnableResetPageNumberAfter">false</Value>
+            <Value key="EnableUnderlaySection">false</Value>
+            <Value key="BackgroundColor">4294967295</Value>
+            <Value key="PageOrientation">crPaperOrientationDefault</Value>
+          </Object>
+          <Value key="Width">11520</Value>
+          <ReportItem name="Chart10" kind="crReportObjectKindChart">
+            <Value key="SectionCode">48000</Value>
+            <Value key="Kind">crReportObjectKindChart</Value>
+            <Value key="Name">Chart10</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">0</Value>
+            <Value key="Top">100</Value>
+            <Value key="Width">5600</Value>
+            <Value key="Height">3600</Value>
+            <Value key="SectionName">ReportFooterSection1</Value>
+            <Value key="ChartReportArea">crAreaSectionKindReportFooter</Value>
+            <Value key="ChartGroupIndex">0</Value>
+            <Object key="ChartDefinition">
+              <Value key="ChartType">crChartTypeGroup</Value>
+              <List key="ConditionFields">
+                <Item>
+                  <Value key="Name">Region</Value>
+                  <Value key="Type">crFieldValueTypeStringField</Value>
+                  <Value key="Length">62</Value>
+                  <Value key="IsRecurring">true</Value>
+                  <Value key="FormulaForm">{Customers.Region}</Value>
+                  <Value key="Kind">crFieldKindDBField</Value>
+                  <Value key="UseCount">0</Value>
+                  <Value key="TableAlias">Customers</Value>
+                </Item>
+              </List>
+              <List key="DataFields">
+                <Item>
+                  <Value key="Name">Freight</Value>
+                  <Value key="Type">crFieldValueTypeNumberField</Value>
+                  <Value key="Length">8</Value>
+                  <Value key="IsRecurring">true</Value>
+                  <Value key="FormulaForm">Sum ({Orders.Freight}, {Customers.Region})</Value>
+                  <Value key="Kind">crFieldKindSummaryField</Value>
+                  <Value key="UseCount">0</Value>
+                  <Object key="Group">
+                    <Object key="ConditionField">
+                      <Value key="Name">Region</Value>
+                      <Value key="Type">crFieldValueTypeStringField</Value>
+                      <Value key="Length">62</Value>
+                      <Value key="IsRecurring">true</Value>
+                      <Value key="FormulaForm">{Customers.Region}</Value>
+                      <Value key="Kind">crFieldKindDBField</Value>
+                      <Value key="UseCount">0</Value>
+                      <Value key="TableAlias">Customers</Value>
+                    </Object>
+                  </Object>
+                  <Object key="SummarizedField">
+                    <Value key="Name">Freight</Value>
+                    <Value key="Type">crFieldValueTypeNumberField</Value>
+                    <Value key="Length">8</Value>
+                    <Value key="IsRecurring">true</Value>
+                    <Value key="FormulaForm">{Orders.Freight}</Value>
+                    <Value key="Kind">crFieldKindDBField</Value>
+                    <Value key="UseCount">0</Value>
+                    <Value key="TableAlias">Orders</Value>
+                  </Object>
+                  <Value key="Operation">crSummaryOperationSum</Value>
+                  <Value key="OperationParameter">0</Value>
+                  <Value key="IsPercentageSummary">false</Value>
+                </Item>
+              </List>
+            </Object>
+            <Object key="ChartStyle">
+              <Value key="Type">crChartStyleTypeArea</Value>
+              <Value key="Subtype">21</Value>
+              <Value key="TextDefaultOption">false</Value>
+              <Value key="ChartColor">crChartColorColor</Value>
+              <Value key="ShowLegend">true</Value>
+              <Value key="LegendPosition">crLegendPositionRight</Value>
+              <Value key="IsVerticalBar">true</Value>
+              <Value key="BarSize">crBarSizeLarge</Value>
+              <Value key="PieSize">crPieSizeLarge</Value>
+              <Value key="SliceDetachment">crSliceDetachmentNoDetachment</Value>
+              <Value key="MarkerSize">crMarkerSizeSmall</Value>
+              <Value key="MarkerShape">crMarkerShapeRectangle</Value>
+              <Value key="GroupAxisXGridLine">crGridTypeNone</Value>
+              <Value key="SeriesAxisGridLine">crGridTypeNone</Value>
+              <Value key="AxisYGridLine">crGridTypeMajor</Value>
+              <Value key="AxisY2GridLine">crGridTypeMajor</Value>
+              <Value key="YMinValue">0</Value>
+              <Value key="YMaxValue">0</Value>
+              <Value key="Y2MinValue">0</Value>
+              <Value key="Y2MaxValue">0</Value>
+              <Value key="SeriesMinValue">0</Value>
+              <Value key="SeriesMaxValue">0</Value>
+              <Value key="YNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="Y2NumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="SeriesNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="YAutoRange">true</Value>
+              <Value key="Y2AutoRange">true</Value>
+              <Value key="SeriesAutoRange">false</Value>
+              <Value key="YAutoScale">false</Value>
+              <Value key="Y2AutoScale">false</Value>
+              <Value key="SeriesAutoScale">false</Value>
+              <Value key="YDivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="Y2DivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="SeriesDivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="YManualDivision">1</Value>
+              <Value key="Y2ManualDivision">1</Value>
+              <Value key="SeriesManualDivision">0</Value>
+              <Value key="ChartDataPoint">crChartDataPointNone</Value>
+              <Value key="DataValueNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="ViewingAngle">crViewingAngleStandard</Value>
+              <Value key="LegendLayout">crLegendLayoutPercentage</Value>
+              <Object key="TextOptions">
+                <Value key="Title">Freight (area)</Value>
+                <Object key="TitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">14</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SubtitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">10</Value>
+                    <Value key="Bold">false</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">400</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="FootnoteFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="GroupTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SeriesTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="DataTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="GroupLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="DataLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SeriesLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">7</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="LegendFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+              </Object>
+            </Object>
+            <Object key="ChartTemplate">
+              <Value key="EngineGraphType">17</Value>
+              <List key="SeriesColors">
+                <Item>
+                  <Value key="Color">#3a6598</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#efa252</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#009470</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#dd581f</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#a22d62</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#fece60</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#27758b</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#da7062</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#447711</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#c82759</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#5d079c</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#e3d63c</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#daa4c8</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#3381cc</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#f1c283</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#a47734</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#92bae3</Value>
+                </Item>
+              </List>
+            </Object>
+          </ReportItem>
+          <ReportItem name="Chart11" kind="crReportObjectKindChart">
+            <Value key="SectionCode">48000</Value>
+            <Value key="Kind">crReportObjectKindChart</Value>
+            <Value key="Name">Chart11</Value>
+            <Object key="Format">
+              <Value key="EnableSuppress">false</Value>
+              <Value key="EnableKeepTogether">true</Value>
+              <Value key="EnableCloseAtPageBreak">true</Value>
+              <Value key="HorizontalAlignment">crAlignmentDefault</Value>
+              <Value key="VerticalAlignment">crAlignmentTop</Value>
+              <Value key="EnableCanGrow">false</Value>
+              <Value key="HyperlinkType">crHyperlinkTypeUndefined</Value>
+              <Value key="TextRotationAngle">crRotationAngleRotate0</Value>
+            </Object>
+            <Object key="Border">
+              <Value key="LeftLineStyle">crLineStyleNoLine</Value>
+              <Value key="RightLineStyle">crLineStyleNoLine</Value>
+              <Value key="TopLineStyle">crLineStyleNoLine</Value>
+              <Value key="BottomLineStyle">crLineStyleNoLine</Value>
+              <Value key="HasDropShadow">false</Value>
+              <Value key="BackgroundColor">4294967295</Value>
+              <Value key="BorderColor">0</Value>
+              <Value key="EnableTightHorizontal">false</Value>
+            </Object>
+            <Value key="Left">5900</Value>
+            <Value key="Top">100</Value>
+            <Value key="Width">5600</Value>
+            <Value key="Height">3600</Value>
+            <Value key="SectionName">ReportFooterSection1</Value>
+            <Value key="ChartReportArea">crAreaSectionKindReportFooter</Value>
+            <Value key="ChartGroupIndex">0</Value>
+            <Object key="ChartDefinition">
+              <Value key="ChartType">crChartTypeGroup</Value>
+              <List key="ConditionFields">
+                <Item>
+                  <Value key="Name">Region</Value>
+                  <Value key="Type">crFieldValueTypeStringField</Value>
+                  <Value key="Length">62</Value>
+                  <Value key="IsRecurring">true</Value>
+                  <Value key="FormulaForm">{Customers.Region}</Value>
+                  <Value key="Kind">crFieldKindDBField</Value>
+                  <Value key="UseCount">0</Value>
+                  <Value key="TableAlias">Customers</Value>
+                </Item>
+              </List>
+              <List key="DataFields">
+                <Item>
+                  <Value key="Name">OrderID</Value>
+                  <Value key="Type">crFieldValueTypeInt32sField</Value>
+                  <Value key="Length">4</Value>
+                  <Value key="IsRecurring">true</Value>
+                  <Value key="FormulaForm">Count ({Orders.OrderID}, {Customers.Region})</Value>
+                  <Value key="Kind">crFieldKindSummaryField</Value>
+                  <Value key="UseCount">0</Value>
+                  <Object key="Group">
+                    <Object key="ConditionField">
+                      <Value key="Name">Region</Value>
+                      <Value key="Type">crFieldValueTypeStringField</Value>
+                      <Value key="Length">62</Value>
+                      <Value key="IsRecurring">true</Value>
+                      <Value key="FormulaForm">{Customers.Region}</Value>
+                      <Value key="Kind">crFieldKindDBField</Value>
+                      <Value key="UseCount">0</Value>
+                      <Value key="TableAlias">Customers</Value>
+                    </Object>
+                  </Object>
+                  <Object key="SummarizedField">
+                    <Value key="Name">OrderID</Value>
+                    <Value key="Type">crFieldValueTypeInt32sField</Value>
+                    <Value key="Length">4</Value>
+                    <Value key="IsRecurring">true</Value>
+                    <Value key="FormulaForm">{Orders.OrderID}</Value>
+                    <Value key="Kind">crFieldKindDBField</Value>
+                    <Value key="UseCount">0</Value>
+                    <Value key="TableAlias">Orders</Value>
+                  </Object>
+                  <Value key="Operation">crSummaryOperationCount</Value>
+                  <Value key="OperationParameter">0</Value>
+                  <Value key="IsPercentageSummary">false</Value>
+                </Item>
+              </List>
+            </Object>
+            <Object key="ChartStyle">
+              <Value key="Type">crChartStyleTypeDoughnut</Value>
+              <Value key="Subtype">40</Value>
+              <Value key="TextDefaultOption">false</Value>
+              <Value key="ChartColor">crChartColorColor</Value>
+              <Value key="ShowLegend">true</Value>
+              <Value key="LegendPosition">crLegendPositionRight</Value>
+              <Value key="IsVerticalBar">true</Value>
+              <Value key="BarSize">crBarSizeLarge</Value>
+              <Value key="PieSize">crPieSizeLarge</Value>
+              <Value key="SliceDetachment">crSliceDetachmentNoDetachment</Value>
+              <Value key="MarkerSize">crMarkerSizeSmall</Value>
+              <Value key="MarkerShape">crMarkerShapeRectangle</Value>
+              <Value key="GroupAxisXGridLine">crGridTypeNone</Value>
+              <Value key="SeriesAxisGridLine">crGridTypeNone</Value>
+              <Value key="AxisYGridLine">crGridTypeMajor</Value>
+              <Value key="AxisY2GridLine">crGridTypeMajor</Value>
+              <Value key="YMinValue">0</Value>
+              <Value key="YMaxValue">0</Value>
+              <Value key="Y2MinValue">0</Value>
+              <Value key="Y2MaxValue">0</Value>
+              <Value key="SeriesMinValue">0</Value>
+              <Value key="SeriesMaxValue">0</Value>
+              <Value key="YNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="Y2NumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="SeriesNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="YAutoRange">true</Value>
+              <Value key="Y2AutoRange">true</Value>
+              <Value key="SeriesAutoRange">false</Value>
+              <Value key="YAutoScale">false</Value>
+              <Value key="Y2AutoScale">false</Value>
+              <Value key="SeriesAutoScale">false</Value>
+              <Value key="YDivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="Y2DivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="SeriesDivisionMethod">crDivisionMethodAutomatic</Value>
+              <Value key="YManualDivision">1</Value>
+              <Value key="Y2ManualDivision">1</Value>
+              <Value key="SeriesManualDivision">0</Value>
+              <Value key="ChartDataPoint">crChartDataPointNone</Value>
+              <Value key="DataValueNumberFormat">crNumberFormatNoDecimal</Value>
+              <Value key="ViewingAngle">crViewingAngleStandard</Value>
+              <Value key="LegendLayout">crLegendLayoutPercentage</Value>
+              <Object key="TextOptions">
+                <Value key="Title">Orders (doughnut)</Value>
+                <Object key="TitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">14</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SubtitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">10</Value>
+                    <Value key="Bold">false</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">400</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="FootnoteFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="GroupTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="SeriesTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="DataTitleFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="GroupLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+                <Object key="DataLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">7</Value>
+                    <Value key="Bold">false</Value>
+                    <Value key="Italic">false</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">400</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="SeriesLabelFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">7</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">4294967294</Value>
+                </Object>
+                <Object key="LegendFont">
+                  <Object key="Font">
+                    <Value key="Name">Arial</Value>
+                    <Value key="Size">8</Value>
+                    <Value key="Bold">true</Value>
+                    <Value key="Italic">true</Value>
+                    <Value key="Underline">false</Value>
+                    <Value key="Strikethrough">false</Value>
+                    <Value key="Weight">700</Value>
+                    <Value key="Charset">1</Value>
+                  </Object>
+                  <Value key="Color">0</Value>
+                </Object>
+              </Object>
+            </Object>
+            <Object key="ChartTemplate">
+              <Value key="EngineGraphType">38</Value>
+              <List key="SeriesColors">
+                <Item>
+                  <Value key="Color">#3a6598</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#efa252</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#009470</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#dd581f</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#a22d62</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#fece60</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#27758b</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#da7062</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#447711</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#c82759</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#5d079c</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#e3d63c</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#daa4c8</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#3381cc</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#f1c283</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#a47734</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#92bae3</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#b63d32</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#34ce91</Value>
+                </Item>
+                <Item>
+                  <Value key="Color">#ff7a59</Value>
+                </Item>
+              </List>
+            </Object>
+          </ReportItem>
+        </Section>
+      </Area>
+    </ReportItems>
+    <DataConnections>
+      <Table name="Orders">
+        <Value key="TableType">Table</Value>
+        <List key="DataFields">
+          <Item>
+            <Value key="Name">OrderID</Value>
+            <Value key="Type">crFieldValueTypeInt32sField</Value>
+            <Value key="Length">4</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Orders.OrderID}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">1</Value>
+            <Value key="TableAlias">Orders</Value>
+          </Item>
+          <Item>
+            <Value key="Name">CustomerID</Value>
+            <Value key="Type">crFieldValueTypeInt32sField</Value>
+            <Value key="Length">4</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Orders.CustomerID}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Orders</Value>
+          </Item>
+          <Item>
+            <Value key="Name">EmployeeID</Value>
+            <Value key="Type">crFieldValueTypeInt32sField</Value>
+            <Value key="Length">4</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Orders.EmployeeID}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Orders</Value>
+          </Item>
+          <Item>
+            <Value key="Name">OrderDate</Value>
+            <Value key="Type">crFieldValueTypeDateTimeField</Value>
+            <Value key="Length">8</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Orders.OrderDate}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">4</Value>
+            <Value key="TableAlias">Orders</Value>
+          </Item>
+          <Item>
+            <Value key="Name">RequiredDate</Value>
+            <Value key="Type">crFieldValueTypeDateField</Value>
+            <Value key="Length">4</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Orders.RequiredDate}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Orders</Value>
+          </Item>
+          <Item>
+            <Value key="Name">ShippedDate</Value>
+            <Value key="Type">crFieldValueTypeDateTimeField</Value>
+            <Value key="Length">8</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Orders.ShippedDate}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Orders</Value>
+          </Item>
+          <Item>
+            <Value key="Name">ShipVia</Value>
+            <Value key="Type">crFieldValueTypeStringField</Value>
+            <Value key="Length">22</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Orders.ShipVia}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Orders</Value>
+          </Item>
+          <Item>
+            <Value key="Name">Freight</Value>
+            <Value key="Type">crFieldValueTypeNumberField</Value>
+            <Value key="Length">8</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Orders.Freight}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">2</Value>
+            <Value key="TableAlias">Orders</Value>
+          </Item>
+          <Item>
+            <Value key="Name">Status</Value>
+            <Value key="Type">crFieldValueTypeStringField</Value>
+            <Value key="Length">26</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Orders.Status}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Orders</Value>
+          </Item>
+          <Item>
+            <Value key="Name">Priority</Value>
+            <Value key="Type">crFieldValueTypeInt32sField</Value>
+            <Value key="Length">4</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Orders.Priority}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Orders</Value>
+          </Item>
+        </List>
+        <Value key="Name">Orders</Value>
+        <Object key="ConnectionInfo">
+          <Object key="Attributes">
+            <Value key="Database DLL">crdb_ado.dll</Value>
+            <Value key="QE_DatabaseName">RptToRdlSamples</Value>
+            <Value key="QE_DatabaseType">OLE DB (ADO)</Value>
+            <Object key="QE_LogonProperties">
+              <Value key="Application Intent">READWRITE</Value>
+              <Value key="Auto Translate">-1</Value>
+              <Value key="Connect Retry Count">1</Value>
+              <Value key="Connect Retry Interval">10</Value>
+              <Value key="Connect Timeout">15</Value>
+              <Value key="Data Source">(localdb)\MSSQLLocalDB</Value>
+              <Value key="DataTypeCompatibility">0</Value>
+              <Value key="General Timeout">0</Value>
+              <Value key="Initial Catalog">RptToRdlSamples</Value>
+              <Value key="Integrated Security">true</Value>
+              <Value key="Locale Identifier">1033</Value>
+              <Value key="MARS Connection">0</Value>
+              <Value key="MultiSubnetFailover">0</Value>
+              <Value key="OLE DB Services">-5</Value>
+              <Value key="Provider">MSOLEDBSQL</Value>
+              <Value key="Tag with column collation when possible">0</Value>
+              <Value key="TransparentNetworkIPResolution">-1</Value>
+              <Value key="Trust Server Certificate">0</Value>
+              <Value key="Use DSN Default Properties">false</Value>
+              <Value key="Use Encryption for Data">0</Value>
+              <Value key="Use FMTONLY">0</Value>
+            </Object>
+            <Value key="QE_ServerDescription">(localdb)\MSSQLLocalDB</Value>
+            <Value key="QE_SQLDB">true</Value>
+            <Value key="SSO Enabled">false</Value>
+          </Object>
+          <Value key="Kind">crConnectionInfoKindCRQE</Value>
+        </Object>
+        <Value key="Alias">Orders</Value>
+        <Value key="QualifiedName">RptToRdlSamples.dbo.Orders</Value>
+      </Table>
+      <Table name="Customers">
+        <Value key="TableType">Table</Value>
+        <List key="DataFields">
+          <Item>
+            <Value key="Name">CustomerID</Value>
+            <Value key="Type">crFieldValueTypeInt32sField</Value>
+            <Value key="Length">4</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.CustomerID}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">CompanyName</Value>
+            <Value key="Type">crFieldValueTypeStringField</Value>
+            <Value key="Length">122</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.CompanyName}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">ContactName</Value>
+            <Value key="Type">crFieldValueTypeStringField</Value>
+            <Value key="Length">122</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.ContactName}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">ContactTitle</Value>
+            <Value key="Type">crFieldValueTypeStringField</Value>
+            <Value key="Length">82</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.ContactTitle}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">Region</Value>
+            <Value key="Type">crFieldValueTypeStringField</Value>
+            <Value key="Length">62</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.Region}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">7</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">Country</Value>
+            <Value key="Type">crFieldValueTypeStringField</Value>
+            <Value key="Length">62</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.Country}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">City</Value>
+            <Value key="Type">crFieldValueTypeStringField</Value>
+            <Value key="Length">62</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.City}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">Phone</Value>
+            <Value key="Type">crFieldValueTypeStringField</Value>
+            <Value key="Length">50</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.Phone}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">CreditLimit</Value>
+            <Value key="Type">crFieldValueTypeNumberField</Value>
+            <Value key="Length">8</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.CreditLimit}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">Balance</Value>
+            <Value key="Type">crFieldValueTypeNumberField</Value>
+            <Value key="Length">8</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.Balance}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">CustomerSince</Value>
+            <Value key="Type">crFieldValueTypeDateField</Value>
+            <Value key="Length">4</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.CustomerSince}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">IsPreferred</Value>
+            <Value key="Type">crFieldValueTypeBooleanField</Value>
+            <Value key="Length">2</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.IsPreferred}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+          <Item>
+            <Value key="Name">Notes</Value>
+            <Value key="Type">crFieldValueTypePersistentMemoField</Value>
+            <Value key="Length">-1</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.Notes}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">0</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Item>
+        </List>
+        <Value key="Name">Customers</Value>
+        <Object key="ConnectionInfo">
+          <Object key="Attributes">
+            <Value key="Database DLL">crdb_ado.dll</Value>
+            <Value key="QE_DatabaseName">RptToRdlSamples</Value>
+            <Value key="QE_DatabaseType">OLE DB (ADO)</Value>
+            <Object key="QE_LogonProperties">
+              <Value key="Application Intent">READWRITE</Value>
+              <Value key="Auto Translate">-1</Value>
+              <Value key="Connect Retry Count">1</Value>
+              <Value key="Connect Retry Interval">10</Value>
+              <Value key="Connect Timeout">15</Value>
+              <Value key="Data Source">(localdb)\MSSQLLocalDB</Value>
+              <Value key="DataTypeCompatibility">0</Value>
+              <Value key="General Timeout">0</Value>
+              <Value key="Initial Catalog">RptToRdlSamples</Value>
+              <Value key="Integrated Security">true</Value>
+              <Value key="Locale Identifier">1033</Value>
+              <Value key="MARS Connection">0</Value>
+              <Value key="MultiSubnetFailover">0</Value>
+              <Value key="OLE DB Services">-5</Value>
+              <Value key="Provider">MSOLEDBSQL</Value>
+              <Value key="Tag with column collation when possible">0</Value>
+              <Value key="TransparentNetworkIPResolution">-1</Value>
+              <Value key="Trust Server Certificate">0</Value>
+              <Value key="Use DSN Default Properties">false</Value>
+              <Value key="Use Encryption for Data">0</Value>
+              <Value key="Use FMTONLY">0</Value>
+            </Object>
+            <Value key="QE_ServerDescription">(localdb)\MSSQLLocalDB</Value>
+            <Value key="QE_SQLDB">true</Value>
+            <Value key="SSO Enabled">false</Value>
+          </Object>
+          <Value key="Kind">crConnectionInfoKindCRQE</Value>
+        </Object>
+        <Value key="Alias">Customers</Value>
+        <Value key="QualifiedName">RptToRdlSamples.dbo.Customers</Value>
+      </Table>
+    </DataConnections>
+    <TableLinks>
+      <TableLink>
+        <Value key="SourceTableAlias">Orders</Value>
+        <Value key="TargetTableAlias">Customers</Value>
+        <List key="SourceFieldNames">
+          <Value>CustomerID</Value>
+        </List>
+        <List key="TargetFieldNames">
+          <Value>CustomerID</Value>
+        </List>
+        <Value key="JoinType">crTableJoinTypeEqualJoin</Value>
+      </TableLink>
+    </TableLinks>
+    <Formulas>
+      <SummaryField name="Freight">
+        <Value key="Name">Freight</Value>
+        <Value key="Type">crFieldValueTypeNumberField</Value>
+        <Value key="Length">8</Value>
+        <Value key="IsRecurring">true</Value>
+        <Value key="FormulaForm">Sum ({Orders.Freight}, {Orders.OrderDate}, "annually")</Value>
+        <Value key="Kind">crFieldKindSummaryField</Value>
+        <Value key="UseCount">3</Value>
+        <Object key="Group">
+          <Object key="ConditionField">
+            <Value key="Name">OrderDate</Value>
+            <Value key="Type">crFieldValueTypeDateTimeField</Value>
+            <Value key="Length">8</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Orders.OrderDate}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">4</Value>
+            <Value key="TableAlias">Orders</Value>
+          </Object>
+          <Object key="Options">
+            <Value key="DateCondition">crDateConditionAnnually</Value>
+          </Object>
+        </Object>
+        <Object key="SummarizedField">
+          <Value key="Name">Freight</Value>
+          <Value key="Type">crFieldValueTypeNumberField</Value>
+          <Value key="Length">8</Value>
+          <Value key="IsRecurring">true</Value>
+          <Value key="FormulaForm">{Orders.Freight}</Value>
+          <Value key="Kind">crFieldKindDBField</Value>
+          <Value key="UseCount">2</Value>
+          <Value key="TableAlias">Orders</Value>
+        </Object>
+        <Value key="Operation">crSummaryOperationSum</Value>
+        <Value key="OperationParameter">0</Value>
+        <Value key="IsPercentageSummary">false</Value>
+      </SummaryField>
+      <SummaryField name="Freight">
+        <Value key="Name">Freight</Value>
+        <Value key="Type">crFieldValueTypeNumberField</Value>
+        <Value key="Length">8</Value>
+        <Value key="IsRecurring">true</Value>
+        <Value key="FormulaForm">Sum ({Orders.Freight}, {Customers.Region})</Value>
+        <Value key="Kind">crFieldKindSummaryField</Value>
+        <Value key="UseCount">4</Value>
+        <Object key="Group">
+          <Object key="ConditionField">
+            <Value key="Name">Region</Value>
+            <Value key="Type">crFieldValueTypeStringField</Value>
+            <Value key="Length">62</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.Region}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">7</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Object>
+        </Object>
+        <Object key="SummarizedField">
+          <Value key="Name">Freight</Value>
+          <Value key="Type">crFieldValueTypeNumberField</Value>
+          <Value key="Length">8</Value>
+          <Value key="IsRecurring">true</Value>
+          <Value key="FormulaForm">{Orders.Freight}</Value>
+          <Value key="Kind">crFieldKindDBField</Value>
+          <Value key="UseCount">2</Value>
+          <Value key="TableAlias">Orders</Value>
+        </Object>
+        <Value key="Operation">crSummaryOperationSum</Value>
+        <Value key="OperationParameter">0</Value>
+        <Value key="IsPercentageSummary">false</Value>
+      </SummaryField>
+      <SummaryField name="OrderID">
+        <Value key="Name">OrderID</Value>
+        <Value key="Type">crFieldValueTypeInt32sField</Value>
+        <Value key="Length">4</Value>
+        <Value key="IsRecurring">true</Value>
+        <Value key="FormulaForm">Count ({Orders.OrderID}, {Customers.Region})</Value>
+        <Value key="Kind">crFieldKindSummaryField</Value>
+        <Value key="UseCount">3</Value>
+        <Object key="Group">
+          <Object key="ConditionField">
+            <Value key="Name">Region</Value>
+            <Value key="Type">crFieldValueTypeStringField</Value>
+            <Value key="Length">62</Value>
+            <Value key="IsRecurring">true</Value>
+            <Value key="FormulaForm">{Customers.Region}</Value>
+            <Value key="Kind">crFieldKindDBField</Value>
+            <Value key="UseCount">7</Value>
+            <Value key="TableAlias">Customers</Value>
+          </Object>
+        </Object>
+        <Object key="SummarizedField">
+          <Value key="Name">OrderID</Value>
+          <Value key="Type">crFieldValueTypeInt32sField</Value>
+          <Value key="Length">4</Value>
+          <Value key="IsRecurring">true</Value>
+          <Value key="FormulaForm">{Orders.OrderID}</Value>
+          <Value key="Kind">crFieldKindDBField</Value>
+          <Value key="UseCount">1</Value>
+          <Value key="TableAlias">Orders</Value>
+        </Object>
+        <Value key="Operation">crSummaryOperationCount</Value>
+        <Value key="OperationParameter">0</Value>
+        <Value key="IsPercentageSummary">false</Value>
+      </SummaryField>
+    </Formulas>
+    <Groups>
+      <Group>
+        <Object key="ConditionField">
+          <Value key="Name">Region</Value>
+          <Value key="Type">crFieldValueTypeStringField</Value>
+          <Value key="Length">62</Value>
+          <Value key="IsRecurring">true</Value>
+          <Value key="FormulaForm">{Customers.Region}</Value>
+          <Value key="Kind">crFieldKindDBField</Value>
+          <Value key="UseCount">7</Value>
+          <Value key="TableAlias">Customers</Value>
+        </Object>
+      </Group>
+      <Group>
+        <Object key="ConditionField">
+          <Value key="Name">OrderDate</Value>
+          <Value key="Type">crFieldValueTypeDateTimeField</Value>
+          <Value key="Length">8</Value>
+          <Value key="IsRecurring">true</Value>
+          <Value key="FormulaForm">{Orders.OrderDate}</Value>
+          <Value key="Kind">crFieldKindDBField</Value>
+          <Value key="UseCount">4</Value>
+          <Value key="TableAlias">Orders</Value>
+        </Object>
+        <Object key="Options">
+          <Value key="DateCondition">crDateConditionAnnually</Value>
+        </Object>
+      </Group>
+    </Groups>
+    <Sorts>
+      <Sort>
+        <Object key="SortField">
+          <Value key="Name">Region</Value>
+          <Value key="Type">crFieldValueTypeStringField</Value>
+          <Value key="Length">62</Value>
+          <Value key="IsRecurring">true</Value>
+          <Value key="FormulaForm">{Customers.Region}</Value>
+          <Value key="Kind">crFieldKindDBField</Value>
+          <Value key="UseCount">7</Value>
+          <Value key="TableAlias">Customers</Value>
+        </Object>
+        <Value key="Direction">crSortDirectionAscendingOrder</Value>
+      </Sort>
+      <Sort>
+        <Object key="SortField">
+          <Value key="Name">OrderDate</Value>
+          <Value key="Type">crFieldValueTypeDateTimeField</Value>
+          <Value key="Length">8</Value>
+          <Value key="IsRecurring">true</Value>
+          <Value key="FormulaForm">{Orders.OrderDate}</Value>
+          <Value key="Kind">crFieldKindDBField</Value>
+          <Value key="UseCount">4</Value>
+          <Value key="TableAlias">Orders</Value>
+        </Object>
+        <Value key="Direction">crSortDirectionAscendingOrder</Value>
+      </Sort>
+    </Sorts>
+  </MainReport>
+</CrystalReport>

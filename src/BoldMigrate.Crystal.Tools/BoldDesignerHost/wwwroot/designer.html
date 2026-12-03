@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Bold Report Designer</title>
+    <link href="https://cdn.boldreports.com/15.1.12/content/v2.0/tailwind-light/bold.report-designer.min.css" rel="stylesheet" />
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" rel="stylesheet" />
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/@boldreports/javascript-reporting-extensions@15.1.12/barcode.reportitem.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/@boldreports/javascript-reporting-extensions@15.1.12/shape.reportitem.css" rel="stylesheet" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/vb/vb.min.js"></script>
+    <script src="https://cdn.boldreports.com/external/jquery-1.10.2.min.js"></script>
+    <script src="https://cdn.boldreports.com/15.1.12/scripts/v2.0/common/bold.reports.common.min.js"></script>
+    <script src="https://cdn.boldreports.com/15.1.12/scripts/v2.0/common/bold.reports.widgets.min.js"></script>
+    <script src="https://cdn.boldreports.com/15.1.12/scripts/v2.0/bold.report-viewer.min.js"></script>
+    <script src="https://cdn.boldreports.com/15.1.12/scripts/v2.0/bold.report-designer.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@boldreports/javascript-reporting-extensions@15.1.12/barcode.reportitem.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@boldreports/javascript-reporting-extensions@15.1.12/qrbarcode.reportitem.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@boldreports/javascript-reporting-extensions@15.1.12/shape.reportitem.js"></script>
+    <style>html, body { margin: 0; height: 100%; } #designer { height: 100%; width: 100%; }</style>
+</head>
+<body>
+    <div id="designer"></div>
+    <script>
+        // State read by the automated check (Studio\RptToRdlStudio (HostedDesigner.cs)).
+        window.__state = { errors: [], opened: false };
+        window.addEventListener('error', e => __state.errors.push('script: ' + e.message));
+        const report = new URLSearchParams(location.search).get('report');
+        $('#designer').boldReportDesigner({
+            serviceUrl: '/api/ReportDesigner',
+            reportItemExtensions: [
+                { name: 'barcode', className: 'EJBarcode', imageClass: 'customitem-barcode', displayName: '1D Barcode', category: 'Barcodes' },
+                { name: 'matrixbarcode', className: 'EJQRBarcode', imageClass: 'customitem-qrbarcode', displayName: '2D Barcode', category: 'Barcodes' },
+                { name: 'Shape', className: 'EJShape', imageClass: 'customitem-shape', displayName: 'Shape', category: 'Shapes' }
+            ],
+            ajaxBeforeLoad: args => { args.data = JSON.stringify({ reportType: 'RDL' }); },
+            ajaxError: args => __state.errors.push('service: ' + (args.errorMessage || args.message || args.responseText || JSON.stringify(args)).toString().slice(0, 500)),
+            reportOpened: () => { __state.opened = true; },
+            create: () => { if (report) $('#designer').data('boldReportDesigner').openReport(report); }
+        });
+    </script>
+</body>
+</html>

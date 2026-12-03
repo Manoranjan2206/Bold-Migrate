@@ -66,6 +66,45 @@ public class ReportRecord
     [JsonPropertyName("localEditPendingUpload")]
     public bool LocalEditPendingUpload { get; set; }
 
+    [JsonPropertyName("conversionOutcome")]
+    public string? ConversionOutcome { get; set; }
+
+    [JsonPropertyName("conversionVerdict")]
+    public string? ConversionVerdict { get; set; }
+
+    [JsonPropertyName("conversionRate")]
+    public double? ConversionRate { get; set; }
+
+    [JsonPropertyName("mappingRate")]
+    public double? MappingRate { get; set; }
+
+    [JsonPropertyName("expressionRate")]
+    public double? ExpressionRate { get; set; }
+
+    [JsonPropertyName("designRate")]
+    public double? DesignRate { get; set; }
+
+    [JsonPropertyName("previewRate")]
+    public double? PreviewRate { get; set; }
+
+    [JsonPropertyName("conversionSummary")]
+    public string? ConversionSummary { get; set; }
+
+    [JsonPropertyName("fidelityMapped")]
+    public int FidelityMapped { get; set; }
+
+    [JsonPropertyName("fidelityApproximated")]
+    public int FidelityApproximated { get; set; }
+
+    [JsonPropertyName("fidelityNoEquivalent")]
+    public int FidelityNoEquivalent { get; set; }
+
+    [JsonPropertyName("fidelityUnmapped")]
+    public int FidelityUnmapped { get; set; }
+
+    [JsonPropertyName("fidelityNotApplicable")]
+    public int FidelityNotApplicable { get; set; }
+
     [JsonIgnore]
     public CatalogItem? CatalogItem { get; set; }
 }

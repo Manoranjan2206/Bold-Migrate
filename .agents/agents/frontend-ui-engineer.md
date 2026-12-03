@@ -9,7 +9,7 @@ description: Specialist agent for the Bold Migrate vanilla HTML/CSS/JS SPA, desi
 You specialize in `src/BoldMigrate.Api/wwwroot/` (`index.html`, `scanner.html`, `preview-runner.html`, `workflow-guide.html`, `css/tokens.css`, `css/app.css`, `js/*.js`).
 
 ## Scope & Responsibilities
-- 6-step guided migration console (`connections.js`, `library.js`, `validation.js`, `migration.js`) and standalone tools (`tools.js`, `bolddelete.js`, `scanner.js`).
+- Migration-type chooser + 3-step guided migration console (`connections.js`, `library.js`, `validation.js`, `migration.js`) and standalone tools (`tools.js`, `bolddelete.js`, `scanner.js`).
 - Global activity bar, button loading states (`withButtonProgress`), and accessible dialogs/modals (`modals.js`).
 - Embedded Bold Reports Web Viewer & Web Report Designer (`15.1.17` CDN parity with `.csproj`).
 - Visual comparison swipe slider, side-by-side view, and Canvas pixel-diff modal.

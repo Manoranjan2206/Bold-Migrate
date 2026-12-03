@@ -56,4 +56,23 @@ public class RedactorTests
 
         Assert.Equal("Basic", result);
     }
+
+    [Fact]
+    public void RedactSecrets_MasksCrystalKeysEnvVarsAndJsonFields()
+    {
+        var input =
+            "BOLD_LICENSE_KEY=BOLD-SECRET-999; ANTHROPIC_API_KEY=sk-ant-api03-supersecret987654; " +
+            "RPTTORDL_DB_LOGONS=sqluserpw; " +
+            "{\"licenseKey\":\"LIC-ABC-123\",\"anthropicApiKey\":\"sk-ant-api03-jsonsecret1111\",\"databaseLogonsJson\":\"[{\\\"password\\\":\\\"DbPass!\\\"}]\"}";
+
+        var redacted = Redactor.RedactSecrets(input);
+
+        Assert.DoesNotContain("BOLD-SECRET-999", redacted);
+        Assert.DoesNotContain("sk-ant-api03-supersecret987654", redacted);
+        Assert.DoesNotContain("sqluserpw", redacted);
+        Assert.DoesNotContain("LIC-ABC-123", redacted);
+        Assert.DoesNotContain("sk-ant-api03-jsonsecret1111", redacted);
+        Assert.DoesNotContain("DbPass!", redacted);
+        Assert.Contains("[redacted]", redacted);
+    }
 }

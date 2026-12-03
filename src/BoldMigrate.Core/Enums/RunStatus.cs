@@ -17,5 +17,6 @@ public enum RunStatus
     Validating,
     Validated,
     CutOver,
-    Abandoned
+    Abandoned,
+    Converting
 }

@@ -280,7 +280,7 @@ async function loadSectionsForDeleteModal() {
       </label>
     `).join("");
   } catch (err) {
-    listEl.innerHTML = `<div style="color:var(--br-danger);font-size:12px;padding:6px;">Failed to load sections: ${err.message}</div>`;
+    listEl.innerHTML = `<div style="color:var(--br-danger);font-size:12px;padding:6px;">Failed to load sections: ${escapeHtml(err.message)}</div>`;
   }
 }
 
@@ -351,7 +351,7 @@ async function executeDeleteReports() {
         statusEl.style.background = "var(--br-success-bg)";
         statusEl.style.color = "var(--br-success-text)";
         statusEl.style.border = "1px solid var(--br-success-border)";
-        statusEl.innerHTML = `<strong>Success:</strong> ${res.message}`;
+        statusEl.innerHTML = `<strong>Success:</strong> ${escapeHtml(res.message)}`;
       }
       showToast(res.message);
 
@@ -374,7 +374,7 @@ async function executeDeleteReports() {
       statusEl.style.background = "var(--br-danger-bg)";
       statusEl.style.color = "var(--br-danger-text)";
       statusEl.style.border = "1px solid var(--br-danger-border)";
-      statusEl.innerHTML = `<strong>Error:</strong> ${err.message}`;
+      statusEl.innerHTML = `<strong>Error:</strong> ${escapeHtml(err.message)}`;
     }
     showToast("Delete failed: " + err.message);
     if (btnConfirm) btnConfirm.disabled = false;
@@ -430,18 +430,42 @@ function showWidgetUnavailable(host, kind) {
     </div>`;
 }
 
-async function openInteractiveViewer(reportId, reportPath, mode = "staged") {
-  window.__activeInspectReport = { reportId, reportPath, mode };
+async function openInteractiveViewer(reportId, reportPath, mode = "staged", useSampleData = null) {
+  const valRec = validationSummaryCache?.reports?.find(x => x.reportId === reportId);
+  const libRec = (reportsCache || []).find(x => x.id === reportId);
+  const offlineCrystal = typeof isCrystalRun === "function" && isCrystalRun() && valRec?.status !== "Passed";
+  const hasLegacyFileDb = typeof libRec?.dataSourceRefs === "string" && /\.mdb|\.accdb|dbf/i.test(libRec.dataSourceRefs);
+  const autoSample = mode === "staged" && useSampleData === null && (valRec?.status === "DataSourceOffline" || offlineCrystal || hasLegacyFileDb);
+  const effectiveSample = mode === "staged" && Boolean(useSampleData ?? autoSample);
+
+  window.__activeInspectReport = { reportId, reportPath, mode, useSampleData: effectiveSample };
   const modal = document.getElementById("modal-interactive-viewer");
   const host = document.getElementById("interactive-viewer-host");
   const title = document.getElementById("interactive-viewer-title");
   const pill = document.getElementById("interactive-viewer-mode-pill");
+  const toggleWrap = document.getElementById("viewer-data-mode-toggle");
+  const btnLive = document.getElementById("btn-viewer-mode-live");
+  const btnSample = document.getElementById("btn-viewer-mode-sample");
+  const offlineBanner = document.getElementById("interactive-viewer-offline-banner");
 
   if (!modal || !host) return;
 
   title.innerText = `Report Viewer — ${reportPath || reportId}`;
-  pill.innerText = mode === "staged" ? "Local Staged Engine" : "Bold Reports Server";
-  pill.className = mode === "staged" ? "pill ok" : "pill warn";
+  if (mode !== "staged") {
+    pill.innerText = "Bold Reports Server";
+    pill.className = "pill warn";
+  } else if (effectiveSample) {
+    pill.innerText = "Sample Data (No DB)";
+    pill.className = "pill run";
+  } else {
+    pill.innerText = "Local Staged Engine";
+    pill.className = "pill ok";
+  }
+
+  if (toggleWrap) toggleWrap.style.display = mode === "staged" ? "inline-flex" : "none";
+  if (btnLive) btnLive.classList.toggle("active", !effectiveSample);
+  if (btnSample) btnSample.classList.toggle("active", effectiveSample);
+  if (offlineBanner) offlineBanner.style.display = "none";
 
   modal.style.display = "flex";
 
@@ -455,10 +479,21 @@ async function openInteractiveViewer(reportId, reportPath, mode = "staged") {
   }
 
   if (mode === "staged") {
+    const serviceUrl = "/api/preview/runs/" + currentRun.id + (effectiveSample ? "/viewer-sample" : "/viewer");
     $(host).boldReportViewer({
-      reportServiceUrl: "/api/preview/runs/" + currentRun.id + "/viewer",
+      reportServiceUrl: serviceUrl,
       printMode: true,
-      reportPath: reportPath || reportId
+      reportPath: reportPath || reportId,
+      reportError: function () {
+        if (!effectiveSample && offlineBanner) {
+          offlineBanner.style.display = "flex";
+        }
+      },
+      ajaxError: function () {
+        if (!effectiveSample && offlineBanner) {
+          offlineBanner.style.display = "flex";
+        }
+      }
     });
     return;
   }
@@ -485,6 +520,12 @@ async function openInteractiveViewer(reportId, reportPath, mode = "staged") {
     serviceAuthorizationToken: cfg.serviceAuthorizationToken,
     reportPath: reportPath
   });
+}
+
+function setInteractiveViewerDataMode(useSample) {
+  const active = window.__activeInspectReport;
+  if (!active || active.mode !== "staged") return;
+  openInteractiveViewer(active.reportId, active.reportPath, "staged", Boolean(useSample));
 }
 
 function closeInteractiveViewer() {
@@ -582,7 +623,8 @@ function closeInteractiveDesigner() {
     try { $(host).boldReportDesigner("destroy"); } catch {}
     host.innerHTML = "";
   }
-  loadValidationSummary(true);
+  if (typeof refreshLibraryState === "function") refreshLibraryState();
+  else loadValidationSummary(true);
 }
 
 async function openRenderLogs(reportPath) {
@@ -643,7 +685,7 @@ function closeSnapshotZoom() {
 }
 
 // -----------------------------------------------------------------------------
-// Destination Uploaded Reports: Server-Integration Actions (Step 5)
+// Destination Uploaded Reports: Server-Integration Actions (Step 3)
 // -----------------------------------------------------------------------------
 async function loadServerUploadedReports() {
   if (!currentRun) return;
@@ -729,9 +771,18 @@ async function openRdlDiffModal(reportId) {
   const origEl = document.getElementById("rdl-code-original");
   const xfrmEl = document.getElementById("rdl-code-transformed");
 
+  const crystalRun = isCrystalRun();
   const rep = validationSummaryCache?.reports?.find(x => x.reportId === reportId)
     || (reportsCache || []).find(x => x.id === reportId);
-  if (titleEl) titleEl.innerText = `RDL Source vs Transformed — ${rep?.name || reportId}`;
+  if (titleEl) {
+    titleEl.innerText = crystalRun
+      ? `Converted RDL Preview — ${rep?.name || reportId}`
+      : `RDL Source vs Transformed — ${rep?.name || reportId}`;
+  }
+  const leftPaneTitle = document.getElementById("rdl-pane-left-title");
+  const rightPaneTitle = document.getElementById("rdl-pane-right-title");
+  if (leftPaneTitle) leftPaneTitle.innerText = crystalRun ? "Source Crystal (.rpt)" : "Original Source RDL";
+  if (rightPaneTitle) rightPaneTitle.innerText = crystalRun ? "Converted Bold Reports RDL" : "Transformed / Staged RDL";
   if (origEl) origEl.innerText = "Loading RDL...";
   if (xfrmEl) xfrmEl.innerText = "Loading RDL...";
   if (modal) modal.style.display = "flex";
@@ -749,34 +800,247 @@ function closeRdlDiffModal() {
 }
 
 // -----------------------------------------------------------------------------
-// Visual Comparison Slider & Pixel-Diff Engine (Step 4)
+// Visual Comparison Slider & Pixel-Diff Engine (Step 2 & Crystal Proofing)
 // -----------------------------------------------------------------------------
 let __cmpActiveReportId = null;
 let __cmpAfterSrc = "";
 let __cmpBeforeSrc = "";
+let __cmpArtifactsByReport = {};
+let __cmpFidelityByReport = {};
+let __cmpFidelityFilter = "all";
+let __cmpFidelitySearch = "";
+let __cmpPreviewPageIdx = 0;
+let __cmpVisualPairs = [];
+let __cmpActivePairId = "";
 
-function openVisualCompareModal(reportId, refreshSource = false) {
-  if (!currentRun || !reportId) return;
-  const r = validationSummaryCache?.reports?.find(x => x.reportId === reportId);
-  if (!r || !r.screenshotUrl) {
-    showToast("Run Step 4 render validation on this report first to capture its snapshot.");
+function bindVisualCompareDelegation() {
+  const modal = document.getElementById("modal-visual-compare");
+  if (!modal || modal.dataset.cmpBound === "1") return;
+  modal.dataset.cmpBound = "1";
+
+  modal.addEventListener("click", (ev) => {
+    const pairBtn = ev.target.closest("[data-cmp-pair-id]");
+    if (pairBtn) {
+      selectCompareVisualPair(pairBtn.dataset.cmpPairId);
+      return;
+    }
+    const zoomEl = ev.target.closest("[data-cmp-zoom-url]");
+    if (zoomEl) {
+      openSnapshotZoom(zoomEl.dataset.cmpZoomUrl, zoomEl.dataset.cmpZoomTitle || "Snapshot");
+      return;
+    }
+    const pageBtn = ev.target.closest("[data-cmp-preview-page]");
+    if (pageBtn) {
+      __cmpPreviewPageIdx = parseInt(pageBtn.dataset.cmpPreviewPage, 10) || 0;
+      renderCrystalPreviewComparison();
+      return;
+    }
+    const fBtn = ev.target.closest("[data-cmp-fidelity-filter]");
+    if (fBtn) {
+      __cmpFidelityFilter = fBtn.dataset.cmpFidelityFilter || "all";
+      renderReportFidelityLedger();
+    }
+  });
+
+  modal.addEventListener("input", (ev) => {
+    if (ev.target && ev.target.id === "cmp-fidelity-search") {
+      __cmpFidelitySearch = (ev.target.value || "").trim().toLowerCase();
+      renderReportFidelityLedger();
+    }
+  });
+}
+
+function setComparePairLabels(leftText, rightText) {
+  const swL = document.getElementById("cmp-swipe-left-label");
+  const swR = document.getElementById("cmp-swipe-right-label");
+  const sdL = document.getElementById("cmp-side-left-label");
+  const sdR = document.getElementById("cmp-side-right-label");
+  if (swL) swL.textContent = `Left: ${leftText}`;
+  if (swR) swR.textContent = `Right: ${rightText}`;
+  if (sdL) sdL.textContent = leftText;
+  if (sdR) sdR.textContent = rightText;
+}
+
+function renderCompareLayerBar() {
+  const bar = document.getElementById("cmp-crystal-layer-bar");
+  const pills = document.getElementById("cmp-layer-pills");
+  if (!bar || !pills) return;
+
+  const isVisualTab = ["swipe", "side", "diff"].includes(document.querySelector("#cmp-mode-chips .chip.active")?.id?.replace("cmp-mode-", "") || "swipe");
+  if (!isVisualTab || !isCrystalRun() || __cmpVisualPairs.length === 0) {
+    bar.style.display = "none";
     return;
   }
 
+  bar.style.display = "flex";
+  pills.innerHTML = __cmpVisualPairs.map(p =>
+    `<button type="button" class="seg-btn ${p.id === __cmpActivePairId ? "active" : ""}" data-cmp-pair-id="${escapeHtml(p.id)}" style="padding:4px 10px;font-size:12px;">${escapeHtml(p.label)}</button>`
+  ).join("");
+}
+
+function selectCompareVisualPair(pairId) {
+  const pair = __cmpVisualPairs.find(p => p.id === pairId) || __cmpVisualPairs[0];
+  if (!pair) return;
+  __cmpActivePairId = pair.id;
+  __cmpBeforeSrc = pair.beforeSrc || "";
+  __cmpAfterSrc = pair.afterSrc || "";
+  setComparePairLabels(pair.leftLabel, pair.rightLabel);
+  renderCompareLayerBar();
+  if (__cmpBeforeSrc && __cmpAfterSrc) {
+    loadCompareImages(__cmpBeforeSrc, __cmpAfterSrc, pair.id !== "playwright");
+  }
+}
+
+async function openVisualCompareModal(reportId, refreshSource = false, initialMode = null, initialFidelityFilter = null) {
+  if (!currentRun || !reportId) return;
+  bindVisualCompareDelegation();
+
+  const valRec = validationSummaryCache?.reports?.find(x => x.reportId === reportId);
+  const libRec = (reportsCache || []).find(x => x.id === reportId);
+  const crystalRun = isCrystalRun();
+  const r = valRec || (libRec ? { reportId: libRec.id, name: libRec.name, path: libRec.path, screenshotUrl: null } : null);
+
+  if (!crystalRun && (!r || !r.screenshotUrl)) {
+    showToast("Run Step 2 visual verification on this report first to capture its snapshot.");
+    return;
+  }
+  if (!r) {
+    showToast("Report metadata not loaded yet.", true);
+    return;
+  }
+
+  const reportChanged = __cmpActiveReportId !== reportId;
   __cmpActiveReportId = reportId;
-  __cmpAfterSrc = `${r.screenshotUrl}?t=${valRenderVersion}`;
-  __cmpBeforeSrc = `/api/migration/runs/${currentRun.id}/screenshots/${reportId}/source.png${refreshSource ? `?refresh=true&t=${Date.now()}` : `?t=${valRenderVersion}`}`;
+  if (reportChanged) {
+    __cmpFidelityFilter = initialFidelityFilter || "all";
+    __cmpFidelitySearch = "";
+    __cmpPreviewPageIdx = 0;
+  } else if (initialFidelityFilter) {
+    __cmpFidelityFilter = initialFidelityFilter;
+  }
+
+  document.querySelectorAll("#modal-visual-compare .cmp-crystal-only").forEach(el => {
+    el.style.display = crystalRun ? "inline-flex" : "none";
+  });
+  document.querySelectorAll("#modal-visual-compare .cmp-ssrs-only").forEach(el => {
+    el.style.display = crystalRun ? "none" : "inline-flex";
+  });
+  const ssrsSnapBtn = document.getElementById("btn-cmp-ssrs-snap");
+  if (ssrsSnapBtn) ssrsSnapBtn.style.display = crystalRun ? "none" : "inline-flex";
 
   const modal = document.getElementById("modal-visual-compare");
   const titleEl = document.getElementById("cmp-modal-title");
   if (titleEl) titleEl.innerText = `Visual Comparison — ${r.name}`;
 
-  setCompareMode("swipe");
+  __cmpVisualPairs = [];
+  let crystalHasPreviewPair = false;
+  let crystalHasDesignerPair = false;
+
+  if (crystalRun) {
+    try {
+      const arts = await ensureCrystalArtifactsLoaded(reportId, false);
+      const cPrev = filterCrystalArtifacts(arts, "CrystalPreviewPng")[0];
+      const bPrev = filterCrystalArtifacts(arts, "BoldPreviewPng")[0];
+      if (cPrev && bPrev) {
+        crystalHasPreviewPair = true;
+        __cmpVisualPairs.push({
+          id: "crystal-preview",
+          label: "Preview (Page 1)",
+          leftLabel: "Crystal Preview",
+          rightLabel: "Bold Reports Preview",
+          beforeSrc: resolveCrystalArtifactUrl(currentRun.id, reportId, cPrev),
+          afterSrc: resolveCrystalArtifactUrl(currentRun.id, reportId, bPrev)
+        });
+      }
+      const cDes = findCrystalArtifact(arts, "CrystalDesignPng", "1-crystal-design.png");
+      const bDes = findCrystalArtifact(arts, "BoldDesignerPng", "7-bold-designer.png");
+      if (cDes && bDes) {
+        crystalHasDesignerPair = true;
+        __cmpVisualPairs.push({
+          id: "bold-designer",
+          label: "Bold Designer vs Crystal",
+          leftLabel: "Crystal Design (.RPT)",
+          rightLabel: "Bold Reports Designer",
+          beforeSrc: resolveCrystalArtifactUrl(currentRun.id, reportId, cDes),
+          afterSrc: resolveCrystalArtifactUrl(currentRun.id, reportId, bDes)
+        });
+      }
+      if (r.screenshotUrl) {
+        __cmpVisualPairs.push({
+          id: "playwright",
+          label: "Rendered Preview",
+          leftLabel: cPrev ? "Crystal Preview (.RPT)" : "Crystal Design (No DB Preview)",
+          rightLabel: "Bold Reports Preview",
+          beforeSrc: `/api/migration/runs/${currentRun.id}/screenshots/${reportId}/source.png${refreshSource ? `?refresh=true&t=${Date.now()}` : `?t=${valRenderVersion}`}`,
+          afterSrc: `${r.screenshotUrl}?t=${valRenderVersion}`
+        });
+      }
+      const rDes = findCrystalArtifact(arts, "RdlDesignPng", "7-rdl-design.png");
+      if (cDes && rDes) {
+        __cmpVisualPairs.push({
+          id: "crystal-design",
+          label: "Structural Diagram",
+          leftLabel: "Crystal Structure Diagram",
+          rightLabel: "RDL Structure Diagram",
+          beforeSrc: resolveCrystalArtifactUrl(currentRun.id, reportId, cDes),
+          afterSrc: resolveCrystalArtifactUrl(currentRun.id, reportId, rDes)
+        });
+      }
+    } catch { }
+  } else if (r.screenshotUrl) {
+    __cmpVisualPairs.push({
+      id: "playwright",
+      label: "Browser Render",
+      leftLabel: "Source (SSRS)",
+      rightLabel: "Migrated (Bold Reports)",
+      beforeSrc: `/api/migration/runs/${currentRun.id}/screenshots/${reportId}/source.png${refreshSource ? `?refresh=true&t=${Date.now()}` : `?t=${valRenderVersion}`}`,
+      afterSrc: `${r.screenshotUrl}?t=${valRenderVersion}`
+    });
+  }
+
+  const defaultMode = initialMode || (__cmpVisualPairs.length > 0 ? (crystalRun && !crystalHasPreviewPair && crystalHasDesignerPair ? "crystal-design" : "swipe") : "crystal-design");
+
+  if (__cmpVisualPairs.length > 0) {
+    selectCompareVisualPair(__cmpVisualPairs[0].id);
+  } else {
+    __cmpAfterSrc = "";
+    __cmpBeforeSrc = "";
+    __cmpActivePairId = "";
+    setComparePairLabels("Source", "Migrated (Bold Reports)");
+    renderCompareLayerBar();
+    const afterImg = document.getElementById("cmp-after-img");
+    const beforeImg = document.getElementById("cmp-before-img");
+    const sideAfter = document.getElementById("cmp-side-after");
+    const sideBefore = document.getElementById("cmp-side-before");
+    const noticeEl = document.getElementById("cmp-source-notice");
+    const pillEl = document.getElementById("cmp-similarity-pill");
+    if (afterImg) afterImg.removeAttribute("src");
+    if (beforeImg) beforeImg.removeAttribute("src");
+    if (sideAfter) sideAfter.removeAttribute("src");
+    if (sideBefore) sideBefore.removeAttribute("src");
+    if (noticeEl) {
+      noticeEl.style.display = "block";
+      noticeEl.innerHTML = "No side-by-side preview images captured for this report yet. Inspect <strong>Design vs RDL</strong>, <strong>Preview Pages</strong>, <strong>Fidelity Ledger</strong>, and <strong>Evidence</strong> tabs above.";
+    }
+    if (pillEl) {
+      if (libRec?.conversionVerdict) {
+        const vUp = String(libRec.conversionVerdict).toUpperCase();
+        pillEl.className = (vUp.includes("CONVERTED") || vUp === "ACCEPTED") ? "pill ok" : vUp.includes("REVIEW") ? "pill warn" : "pill fail";
+        pillEl.innerText = libRec.conversionRate != null && !vUp.includes("%")
+          ? `${libRec.conversionVerdict} · ${Number(libRec.conversionRate).toFixed(1).replace(/\.0$/, "")}%`
+          : libRec.conversionVerdict;
+      } else {
+        pillEl.className = "pill";
+        pillEl.innerText = "Crystal Report";
+      }
+    }
+  }
+
+  setCompareMode(defaultMode);
   onCompareSliderInput(50);
   const rangeEl = document.getElementById("cmp-swipe-range");
   if (rangeEl) rangeEl.value = "50";
 
-  loadCompareImages(__cmpBeforeSrc, __cmpAfterSrc);
   if (modal) modal.style.display = "flex";
 }
 
@@ -785,15 +1049,47 @@ function closeVisualCompareModal() {
   if (modal) modal.style.display = "none";
 }
 
+function openActiveCompareInViewer() {
+  if (!__cmpActiveReportId) return;
+  const r = (reportsCache || []).find(x => x.id === __cmpActiveReportId)
+    || validationSummaryCache?.reports?.find(x => x.reportId === __cmpActiveReportId);
+  if (!r) return;
+  const reportId = __cmpActiveReportId;
+  closeVisualCompareModal();
+  openInteractiveViewer(reportId, r.path || `/${r.name}`, "staged");
+}
+
+function openActiveCompareInDesigner() {
+  if (!__cmpActiveReportId) return;
+  const r = (reportsCache || []).find(x => x.id === __cmpActiveReportId)
+    || validationSummaryCache?.reports?.find(x => x.reportId === __cmpActiveReportId);
+  if (!r) return;
+  const reportId = __cmpActiveReportId;
+  closeVisualCompareModal();
+  openInteractiveDesigner(reportId, r.path || `/${r.name}`, "staged");
+}
+
 function setCompareMode(mode) {
-  const modes = ["swipe", "side", "diff", "data"];
+  const modes = ["swipe", "side", "diff", "data", "crystal-design", "crystal-preview", "fidelity", "evidence"];
   for (const m of modes) {
     const pane = document.getElementById(`cmp-pane-${m}`);
     const btn = document.getElementById(`cmp-mode-${m}`);
     if (pane) pane.style.display = m === mode ? "block" : "none";
     if (btn) btn.classList.toggle("active", m === mode);
   }
+  renderCompareLayerBar();
+  const noticeEl = document.getElementById("cmp-source-notice");
+  if (noticeEl && ["crystal-design", "crystal-preview", "fidelity", "evidence"].includes(mode)) {
+    noticeEl.style.display = "none";
+  } else if (noticeEl && !__cmpAfterSrc && !["data"].includes(mode)) {
+    noticeEl.style.display = "block";
+  }
+
   if (mode === "data") loadDataDiff();
+  else if (mode === "crystal-design") loadCrystalDesignComparison();
+  else if (mode === "crystal-preview") loadCrystalPreviewComparison();
+  else if (mode === "fidelity") loadReportFidelityLedger();
+  else if (mode === "evidence") loadCrystalEvidenceTab();
 }
 
 /// Answers the question the pixel diff cannot: is this visual delta layout, or real data?
@@ -1054,6 +1350,503 @@ function recomputeVisualPixelDiff() {
   }
   if (statsEl) {
     statsEl.innerText = `${similarity}% pixel match • ${diffPixels.toLocaleString()} of ${totalPixels.toLocaleString()} pixels differ (tolerance: ±${tol})`;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Crystal Reports Visual Compare, Design Checks, Fidelity Ledger & Evidence
+// -----------------------------------------------------------------------------
+
+function resolveCrystalArtifactUrl(runId, reportId, artifact) {
+  if (!artifact) return "";
+  const direct = sanitizeAppUrl(artifact.url || artifact.downloadUrl || "");
+  if (direct) return direct;
+  if (artifact.id) {
+    return `/api/migration/runs/${runId}/reports/${reportId}/crystal-artifacts/${encodeURIComponent(artifact.id)}`;
+  }
+  if (artifact.relativePath) {
+    return `/api/migration/runs/${runId}/reports/${reportId}/crystal-artifacts/file?path=${encodeURIComponent(artifact.relativePath)}`;
+  }
+  return "";
+}
+
+let __cmpArtifactPayloadsByReport = {};
+
+function resetCrystalCompareCaches() {
+  __cmpActiveReportId = null;
+  __cmpVisualPairs = [];
+  __cmpActivePairId = "";
+  __cmpArtifactsByReport = {};
+  __cmpArtifactPayloadsByReport = {};
+  __cmpFidelityByReport = {};
+  __cmpFidelityFilter = "all";
+  __cmpFidelitySearch = "";
+  __cmpPreviewPageIdx = 0;
+  ["cmp-data-body", "cmp-crystal-design-body", "cmp-crystal-preview-body", "cmp-evidence-body"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) delete el.dataset.loadedFor;
+  });
+}
+
+async function ensureCrystalArtifactsLoaded(reportId, force = false) {
+  if (!currentRun || !reportId) return [];
+  if (__cmpArtifactsByReport[reportId] && !force) return __cmpArtifactsByReport[reportId];
+  const res = await Api.getCrystalArtifacts(currentRun.id, reportId);
+  const list = Array.isArray(res) ? res : (res?.artifacts || res?.items || []);
+  __cmpArtifactsByReport[reportId] = list;
+  __cmpArtifactPayloadsByReport[reportId] = Array.isArray(res) ? { artifacts: list } : (res || { artifacts: list });
+  return list;
+}
+
+function findCrystalArtifact(artifacts, kind, fallbackName = null) {
+  const kLow = kind.toLowerCase();
+  let hit = artifacts.find(a => String(a.kind || "").toLowerCase() === kLow);
+  if (!hit && fallbackName) {
+    const fLow = fallbackName.toLowerCase();
+    hit = artifacts.find(a => String(a.relativePath || "").toLowerCase().endsWith(fLow));
+  }
+  return hit || null;
+}
+
+function filterCrystalArtifacts(artifacts, kind) {
+  const kLow = kind.toLowerCase();
+  return artifacts
+    .filter(a => String(a.kind || "").toLowerCase() === kLow)
+    .sort((a, b) => String(a.relativePath || "").localeCompare(String(b.relativePath || ""), undefined, { numeric: true }));
+}
+
+function parseCsvText(text) {
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let inQuotes = false;
+  const s = String(text || "");
+
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    const next = s[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\r" && next === "\n") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+      i++;
+    } else if (ch === "\n" || ch === "\r") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.filter(r => r.some(c => c.trim() !== ""));
+}
+
+async function fetchArtifactText(artifact) {
+  if (!artifact) return null;
+  if (typeof artifact.content === "string") return artifact.content;
+  const url = resolveCrystalArtifactUrl(currentRun.id, __cmpActiveReportId, artifact);
+  if (!url) return null;
+  const res = await Api.request(url);
+  if (!res.ok) return null;
+  return await res.text();
+}
+
+function renderArtifactImageStage(label, artifact, emptyText) {
+  if (!artifact) {
+    return `
+      <div class="cmp-stage" style="padding:14px;text-align:center;min-height:180px;display:flex;flex-direction:column;justify-content:center;">
+        <span class="cmp-label-badge">${escapeHtml(label)}</span>
+        <div style="font-size:12.5px;color:var(--br-text-muted);margin-top:8px;">${escapeHtml(emptyText)}</div>
+      </div>`;
+  }
+  const url = resolveCrystalArtifactUrl(currentRun.id, __cmpActiveReportId, artifact);
+  return `
+    <div class="cmp-stage" style="padding:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px;">
+        <span class="cmp-label-badge" style="margin-bottom:0;">${escapeHtml(label)}</span>
+        <button type="button" class="btn-ghost btn-sm" style="height:24px;padding:0 8px;font-size:11px;" data-cmp-zoom-url="${escapeHtml(url)}" data-cmp-zoom-title="${escapeHtml(label)}">Expand</button>
+      </div>
+      <img src="${escapeHtml(url)}" alt="${escapeHtml(label)}" data-cmp-zoom-url="${escapeHtml(url)}" data-cmp-zoom-title="${escapeHtml(label)}" style="width:100%;height:auto;display:block;border-radius:4px;cursor:pointer;">
+    </div>`;
+}
+
+function renderStructuredLedgerTable({ headers, rows, downloadUrl, downloadLabel, titleHtml, highlightStatusCol = false, maxRows = 200, tableId = "" }) {
+  if (!headers || headers.length === 0 || !rows || rows.length === 0) return "";
+  const statusIdx = highlightStatusCol ? headers.findIndex(h => /status|result|match|pass/i.test(h)) : -1;
+  const shown = rows.slice(0, maxRows);
+  return `
+    <div style="margin-top:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">
+        <strong style="font-size:13px;">${titleHtml} (${rows.length} rows)</strong>
+        ${downloadUrl ? `<a class="btn-ghost btn-sm" href="${escapeHtml(downloadUrl)}" target="_blank" rel="noopener noreferrer">⬇ ${escapeHtml(downloadLabel || "Download CSV")}</a>` : ""}
+      </div>
+      <div class="table-scroll" style="max-height:240px;border:1px solid var(--br-border);border-radius:10px;">
+        <table ${tableId ? `id="${escapeHtml(tableId)}"` : ""}>
+          <thead><tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead>
+          <tbody>
+            ${shown.map(r => `<tr>${headers.map((_, ci) => {
+              const val = r[ci] ?? "";
+              if (ci === statusIdx) {
+                const low = String(val).toLowerCase();
+                const cls = (low.includes("pass") || low.includes("ok") || low.includes("match") || low === "true")
+                  ? "pill ok"
+                  : (low.includes("warn") || low.includes("approx"))
+                    ? "pill warn"
+                    : (low.includes("fail") || low.includes("miss") || low === "false")
+                      ? "pill fail"
+                      : "pill";
+                return `<td><span class="${cls}" style="font-size:11px;">${escapeHtml(val)}</span></td>`;
+              }
+              return `<td class="mono" style="font-size:11.5px;">${escapeHtml(val)}</td>`;
+            }).join("")}</tr>`).join("")}
+          </tbody>
+        </table>
+      </div>
+      ${rows.length > maxRows ? `<div style="font-size:11.5px;color:var(--br-text-muted);margin-top:4px;">Showing first ${maxRows} of ${rows.length} rows — download CSV for complete ledger.</div>` : ""}
+    </div>`;
+}
+
+async function resolveTableDataFromPayloadOrArtifact(dictRows, artifact) {
+  if (Array.isArray(dictRows) && dictRows.length > 0) {
+    const headers = Object.keys(dictRows[0]);
+    const rows = dictRows.map(obj => headers.map(h => obj[h] ?? ""));
+    return { headers, rows };
+  }
+  if (artifact) {
+    const csvText = await fetchArtifactText(artifact).catch(() => null);
+    if (csvText) {
+      const parsed = parseCsvText(csvText);
+      if (parsed.length > 1) {
+        return { headers: parsed[0], rows: parsed.slice(1) };
+      }
+    }
+  }
+  return null;
+}
+
+async function loadCrystalDesignComparison(force = false) {
+  const host = document.getElementById("cmp-crystal-design-body");
+  if (!host || !currentRun || !__cmpActiveReportId) return;
+  if (host.dataset.loadedFor === __cmpActiveReportId && !force) return;
+
+  host.innerHTML = `<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;"><span class="bm-spin"></span> Loading Crystal vs Bold design comparison...</div>`;
+  try {
+    const artifacts = await ensureCrystalArtifactsLoaded(__cmpActiveReportId, force);
+    const payload = __cmpArtifactPayloadsByReport[__cmpActiveReportId] || {};
+    const crystalDesign = findCrystalArtifact(artifacts, "CrystalDesignPng", "1-crystal-design.png");
+    const boldDesigner = findCrystalArtifact(artifacts, "BoldDesignerPng", "7-bold-designer.png");
+    const rdlDesign = findCrystalArtifact(artifacts, "RdlDesignPng", "7-rdl-design.png");
+    const designDiff = findCrystalArtifact(artifacts, "DesignDiffPng", "8-design-diff.png");
+    const designChecks = findCrystalArtifact(artifacts, "DesignChecksCsv", "8-design-checks.csv");
+
+    const tableData = await resolveTableDataFromPayloadOrArtifact(payload.designChecks, designChecks);
+    const checksHtml = tableData
+      ? renderStructuredLedgerTable({
+          headers: tableData.headers,
+          rows: tableData.rows,
+          downloadUrl: designChecks ? resolveCrystalArtifactUrl(currentRun.id, __cmpActiveReportId, designChecks) : "",
+          downloadLabel: "Download CSV",
+          titleHtml: "Design Attribute Checks (<code>8-design-checks.csv</code>)",
+          highlightStatusCol: true,
+          tableId: "cmp-design-checks-table"
+        })
+      : `<div style="font-size:12.5px;color:var(--br-text-muted);margin-top:10px;">No <code>8-design-checks.csv</code> attribute check ledger was recorded for this report.</div>`;
+
+    host.dataset.loadedFor = __cmpActiveReportId;
+    host.innerHTML = `
+      <div style="margin-bottom:8px;">
+        <strong style="font-size:13px;color:var(--br-text);">Visual Design Surface Comparison (Crystal Layout vs Bold Reports Web Designer)</strong>
+      </div>
+      <div class="cmp-side-grid">
+        ${renderArtifactImageStage("Crystal Design (Source .RPT)", crystalDesign, "Crystal design snapshot not captured.")}
+        ${renderArtifactImageStage("Bold Reports Web Designer (Converted RDL)", boldDesigner, "Bold Reports Designer snapshot (7-bold-designer.png) was not captured. Ensure Designer Snapshot Mode is set to Auto or Host in Crystal Setup.")}
+      </div>
+      <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--br-border);">
+        <div style="margin-bottom:8px;">
+          <strong style="font-size:13px;color:var(--br-text);">Structural Coordinate Parity Diagrams (<code>DesignRenderer</code> XML Check)</strong>
+          <div style="font-size:12px;color:var(--br-text-muted);margin-top:2px;">Both diagrams are rendered by the same 96-dpi layout checker from extracted <code>.report.xml</code> vs converted <code>.rdl</code> XML — identical drawings confirm ~100% element coordinate, border, and font fidelity.</div>
+        </div>
+        <div class="cmp-side-grid">
+          ${renderArtifactImageStage("Crystal Structure Diagram (1-crystal-design.png)", crystalDesign, "Crystal diagram not captured.")}
+          ${renderArtifactImageStage("RDL Structure Diagram (7-rdl-design.png)", rdlDesign, "RDL structure diagram not captured.")}
+        </div>
+        ${designDiff ? `<div style="margin-top:12px;">${renderArtifactImageStage("Structural Diff Overlay (8-design-diff.png)", designDiff, "")}</div>` : ""}
+      </div>
+      ${checksHtml}`;
+  } catch (err) {
+    host.innerHTML = `<div class="note note-warn"><strong>Could not load design comparison.</strong><div style="margin-top:4px;font-size:12.5px;">${escapeHtml(err.message)}</div></div>`;
+  }
+}
+
+async function loadCrystalPreviewComparison(force = false) {
+  const host = document.getElementById("cmp-crystal-preview-body");
+  if (!host || !currentRun || !__cmpActiveReportId) return;
+  if (host.dataset.loadedFor === __cmpActiveReportId && !force) {
+    renderCrystalPreviewComparison();
+    return;
+  }
+
+  host.innerHTML = `<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;"><span class="bm-spin"></span> Loading Crystal vs Bold preview snapshots...</div>`;
+  try {
+    await ensureCrystalArtifactsLoaded(__cmpActiveReportId, force);
+    host.dataset.loadedFor = __cmpActiveReportId;
+    renderCrystalPreviewComparison();
+  } catch (err) {
+    host.innerHTML = `<div class="note note-warn"><strong>Could not load preview comparison.</strong><div style="margin-top:4px;font-size:12.5px;">${escapeHtml(err.message)}</div></div>`;
+  }
+}
+
+function renderCrystalPreviewComparison() {
+  const host = document.getElementById("cmp-crystal-preview-body");
+  if (!host || !currentRun || !__cmpActiveReportId) return;
+  const artifacts = __cmpArtifactsByReport[__cmpActiveReportId] || [];
+
+  const crystalPages = filterCrystalArtifacts(artifacts, "CrystalPreviewPng");
+  const boldPages = filterCrystalArtifacts(artifacts, "BoldPreviewPng");
+  const diffPages = filterCrystalArtifacts(artifacts, "PreviewDiffPng");
+  const crystalPdf = findCrystalArtifact(artifacts, "CrystalPreviewPdf", "2-crystal-preview.pdf");
+  const boldPdf = findCrystalArtifact(artifacts, "BoldPreviewPdf", "7-bold-preview.pdf");
+
+  const pageCount = Math.max(crystalPages.length, boldPages.length, diffPages.length);
+  if (pageCount === 0) {
+    host.innerHTML = `
+      <div class="note" style="margin:0;">
+        <strong>No Crystal vs Bold preview page PNGs available.</strong>
+        <div style="margin-top:4px;font-size:12.5px;">
+          Live preview renders require database logons or a CSV sample data folder during conversion. Check <strong>Crystal Design vs RDL</strong>, <strong>Fidelity Ledger</strong>, or launch the <strong>Interactive Viewer</strong>.
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (__cmpPreviewPageIdx >= pageCount) __cmpPreviewPageIdx = 0;
+
+  const pagerHtml = pageCount > 1
+    ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <span style="font-size:12px;font-weight:600;color:var(--br-text-secondary);">Page:</span>
+        <div class="chips" style="padding:2px;">
+          ${Array.from({ length: pageCount }, (_, i) => `<button type="button" class="chip ${i === __cmpPreviewPageIdx ? "active" : ""}" data-cmp-preview-page="${i}">Page ${i + 1}</button>`).join("")}
+        </div>
+      </div>`
+    : "";
+
+  const pdfLinks = (crystalPdf || boldPdf)
+    ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+        ${crystalPdf ? `<a class="btn2 btn-sm" href="${escapeHtml(resolveCrystalArtifactUrl(currentRun.id, __cmpActiveReportId, crystalPdf))}" target="_blank" rel="noopener noreferrer">📄 Crystal Preview PDF</a>` : ""}
+        ${boldPdf ? `<a class="btn2 btn-sm" href="${escapeHtml(resolveCrystalArtifactUrl(currentRun.id, __cmpActiveReportId, boldPdf))}" target="_blank" rel="noopener noreferrer">📄 Bold Preview PDF</a>` : ""}
+      </div>`
+    : "";
+
+  const cArt = crystalPages[__cmpPreviewPageIdx] || null;
+  const bArt = boldPages[__cmpPreviewPageIdx] || null;
+  const dArt = diffPages[__cmpPreviewPageIdx] || null;
+
+  host.innerHTML = `
+    ${pagerHtml}
+    <div class="cmp-side-grid">
+      ${renderArtifactImageStage(`Crystal Preview (Page ${__cmpPreviewPageIdx + 1})`, cArt, "Crystal preview PNG not available for this page.")}
+      ${renderArtifactImageStage(`Bold Reports Preview (Page ${__cmpPreviewPageIdx + 1})`, bArt, "Bold Reports preview PNG not available for this page.")}
+    </div>
+    ${dArt ? `<div style="margin-top:12px;">${renderArtifactImageStage(`Preview Diff Overlay (Page ${__cmpPreviewPageIdx + 1})`, dArt, "")}</div>` : ""}
+    ${pdfLinks}`;
+}
+
+async function loadReportFidelityLedger(force = false) {
+  const host = document.getElementById("cmp-fidelity-body");
+  if (!host || !currentRun || !__cmpActiveReportId) return;
+  if (__cmpFidelityByReport[__cmpActiveReportId] && !force) {
+    renderReportFidelityLedger();
+    return;
+  }
+
+  host.innerHTML = `<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;"><span class="bm-spin"></span> Loading report fidelity findings...</div>`;
+  try {
+    const res = await Api.getReportFidelity(currentRun.id, __cmpActiveReportId);
+    const findings = Array.isArray(res) ? res : (res?.findings || res?.items || []);
+    __cmpFidelityByReport[__cmpActiveReportId] = findings;
+    renderReportFidelityLedger();
+  } catch (err) {
+    host.innerHTML = `<div class="note note-warn"><strong>Failed to load fidelity findings.</strong><div style="margin-top:4px;font-size:12.5px;">${escapeHtml(err.message)}</div></div>`;
+  }
+}
+
+function renderReportFidelityLedger() {
+  const host = document.getElementById("cmp-fidelity-body");
+  if (!host || !__cmpActiveReportId) return;
+  const findings = __cmpFidelityByReport[__cmpActiveReportId] || [];
+
+  const counts = { Mapped: 0, Approximated: 0, NoEquivalent: 0, Unmapped: 0, NotApplicable: 0 };
+  for (const f of findings) {
+    const st = String(f.status || "Unmapped");
+    if (counts[st] !== undefined) counts[st]++;
+    else counts.Unmapped++;
+  }
+
+  const filtered = findings.filter(f => {
+    const st = String(f.status || "Unmapped").toLowerCase();
+    if (__cmpFidelityFilter !== "all" && st !== __cmpFidelityFilter) return false;
+    if (__cmpFidelitySearch) {
+      const hay = `${f.path || ""} ${f.construct || ""} ${f.detail || ""} ${f.sourceExcerpt || ""}`.toLowerCase();
+      if (!hay.includes(__cmpFidelitySearch)) return false;
+    }
+    return true;
+  });
+
+  const filterBtn = (key, label) =>
+    `<button type="button" class="chip ${__cmpFidelityFilter === key ? "active" : ""}" data-cmp-fidelity-filter="${key}">${escapeHtml(label)}</button>`;
+
+  host.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      <div class="chips" role="group" aria-label="Filter fidelity findings">
+        ${filterBtn("all", `All (${findings.length})`)}
+        ${filterBtn("mapped", `Mapped (${counts.Mapped})`)}
+        ${filterBtn("approximated", `Approximated (${counts.Approximated})`)}
+        ${filterBtn("noequivalent", `NoEquivalent (${counts.NoEquivalent})`)}
+        ${filterBtn("unmapped", `Unmapped (${counts.Unmapped})`)}
+      </div>
+      <input type="text" id="cmp-fidelity-search" value="${escapeHtml(__cmpFidelitySearch)}" placeholder="Filter path, construct or excerpt..." style="height:32px;width:230px;padding:0 10px;border:1px solid var(--br-border-strong);border-radius:8px;font-size:12.5px;">
+    </div>
+    ${filtered.length === 0
+      ? `<div style="padding:20px;text-align:center;color:var(--br-text-muted);font-size:13px;">No fidelity findings match the active filter.</div>`
+      : `<div class="table-scroll" style="max-height:420px;border:1px solid var(--br-border);border-radius:10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Path</th>
+                <th>Construct</th>
+                <th>Status</th>
+                <th>Detail</th>
+                <th>Source Excerpt</th>
+                <th>Article</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.map(f => {
+                const meta = typeof getFidelityStatusMeta === "function"
+                  ? getFidelityStatusMeta(f.status)
+                  : { cls: "pill", label: f.status || "Unknown" };
+                const safeUrl = sanitizeExternalUrl(f.articleUrl);
+                return `
+                  <tr>
+                    <td class="mono" style="font-size:11.5px;max-width:200px;word-break:break-word;">${escapeHtml(f.path || "")}</td>
+                    <td><strong>${escapeHtml(f.construct || "")}</strong></td>
+                    <td><span class="${meta.cls}" style="font-size:11px;">${escapeHtml(meta.label)}</span></td>
+                    <td style="font-size:12px;">${escapeHtml(f.detail || "")}</td>
+                    <td class="mono" style="font-size:11px;max-width:220px;white-space:pre-wrap;word-break:break-word;">${f.sourceExcerpt ? `<code>${escapeHtml(f.sourceExcerpt)}</code>` : `<span style="color:var(--br-text-subtle);">—</span>`}</td>
+                    <td>${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--br-accent);font-weight:600;font-size:12px;white-space:nowrap;">Docs ↗</a>` : `<span style="color:var(--br-text-subtle);">—</span>`}</td>
+                  </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>`}`;
+}
+
+async function loadCrystalEvidenceTab(force = false) {
+  const host = document.getElementById("cmp-evidence-body");
+  if (!host || !currentRun || !__cmpActiveReportId) return;
+  if (host.dataset.loadedFor === __cmpActiveReportId && !force) return;
+
+  host.innerHTML = `<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;"><span class="bm-spin"></span> Loading Crystal conversion evidence...</div>`;
+  try {
+    const artifacts = await ensureCrystalArtifactsLoaded(__cmpActiveReportId, force);
+    if (artifacts.length === 0) {
+      host.dataset.loadedFor = __cmpActiveReportId;
+      host.innerHTML = `<div class="note"><strong>No Crystal evidence artifacts stored.</strong><div style="margin-top:4px;font-size:12.5px;">Ensure <em>Keep conversion evidence</em> is enabled before running conversion.</div></div>`;
+      return;
+    }
+
+    const payload = __cmpArtifactPayloadsByReport[__cmpActiveReportId] || {};
+    const reportHtmlArt = findCrystalArtifact(artifacts, "ReportHtml", "report.html");
+    const exprCsvArt = findCrystalArtifact(artifacts, "ExpressionsCsv", "5-expressions.csv");
+    const boldDesignerArt = findCrystalArtifact(artifacts, "BoldDesignerPng", "7-bold-designer.png");
+    const boldViewerArt = findCrystalArtifact(artifacts, "BoldViewerPng", "7-bold-viewer.png");
+
+    let exprHtml = "";
+    const exprData = await resolveTableDataFromPayloadOrArtifact(payload.expressions, exprCsvArt);
+    if (exprData) {
+      exprHtml = renderStructuredLedgerTable({
+        headers: exprData.headers,
+        rows: exprData.rows,
+        downloadUrl: exprCsvArt ? resolveCrystalArtifactUrl(currentRun.id, __cmpActiveReportId, exprCsvArt) : "",
+        downloadLabel: "Download 5-expressions.csv",
+        titleHtml: "Translated Expressions Ledger (<code>5-expressions.csv</code>)",
+        highlightStatusCol: false,
+        maxRows: 100
+      });
+    } else if (exprCsvArt) {
+      const exprUrl = resolveCrystalArtifactUrl(currentRun.id, __cmpActiveReportId, exprCsvArt);
+      exprHtml = `
+        <div style="margin-top:14px;">
+          <a class="btn2 btn-sm" href="${escapeHtml(exprUrl)}" target="_blank" rel="noopener noreferrer">⬇ Download 5-expressions.csv</a>
+        </div>`;
+    }
+
+    const snapThumbs = [];
+    if (boldDesignerArt) snapThumbs.push(renderArtifactImageStage("Bold Designer Snapshot (7-bold-designer.png)", boldDesignerArt, ""));
+    if (boldViewerArt) snapThumbs.push(renderArtifactImageStage("Bold Viewer Snapshot (7-bold-viewer.png)", boldViewerArt, ""));
+    const designerViewerHtml = snapThumbs.length > 0
+      ? `<div class="cmp-side-grid" style="margin-top:14px;${snapThumbs.length === 1 ? "grid-template-columns:1fr;" : ""}">${snapThumbs.join("")}</div>`
+      : "";
+
+    let reportHtmlBlock = "";
+    if (reportHtmlArt) {
+      const rptUrl = resolveCrystalArtifactUrl(currentRun.id, __cmpActiveReportId, reportHtmlArt);
+      reportHtmlBlock = `
+        <div style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <strong style="font-size:13.5px;">Conversion Evidence Report (<code>report.html</code>)</strong>
+            <a class="btn2 btn-sm" href="${escapeHtml(rptUrl)}" target="_blank" rel="noopener noreferrer">Open report.html ↗</a>
+          </div>
+          <div class="crystal-iframe-wrap">
+            <iframe src="${escapeHtml(rptUrl)}" sandbox="allow-same-origin" title="Crystal Conversion Evidence Report"></iframe>
+          </div>
+        </div>`;
+    }
+
+    const fmtSize = (bytes) => bytes > 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : (bytes > 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${bytes || 0} B`);
+    const allCardsHtml = `
+      <div style="margin-top:14px;">
+        <strong style="font-size:13px;">All Stored Evidence Artifacts (${artifacts.length})</strong>
+        <div class="crystal-evidence-grid">
+          ${artifacts.map(a => {
+            const url = resolveCrystalArtifactUrl(currentRun.id, __cmpActiveReportId, a);
+            return `
+              <div class="crystal-artifact-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <span class="pill" style="font-size:11px;">${escapeHtml(a.kind || "Artifact")}</span>
+                  <small class="mono" style="color:var(--br-text-muted);">${fmtSize(a.sizeBytes)}</small>
+                </div>
+                <div class="mono" style="font-size:11.5px;color:var(--br-text-secondary);word-break:break-all;">${escapeHtml(a.relativePath || "")}</div>
+                ${url ? `<a class="btn-ghost btn-sm" style="align-self:flex-start;height:28px;padding:0 8px;font-size:11.5px;" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open / Download ↗</a>` : ""}
+              </div>`;
+          }).join("")}
+        </div>
+      </div>`;
+
+    host.dataset.loadedFor = __cmpActiveReportId;
+    host.innerHTML = `${reportHtmlBlock}${designerViewerHtml}${exprHtml}${allCardsHtml}`;
+  } catch (err) {
+    host.innerHTML = `<div class="note note-warn"><strong>Could not load Crystal evidence.</strong><div style="margin-top:4px;font-size:12.5px;">${escapeHtml(err.message)}</div></div>`;
   }
 }
 

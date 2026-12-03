@@ -30,13 +30,17 @@ const Api = {
     }
   },
 
-  async createOrGetRun(name, sourceUrl, forceNew = false) {
+  async createOrGetRun(name, sourceUrl, forceNew = false, sourceKind = null) {
+    const body = { name, sourceUrl, forceNew };
+    if (sourceKind !== null && sourceKind !== undefined) body.sourceKind = sourceKind;
     const res = await this.request(`${this.baseUrl}/runs`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, sourceUrl, forceNew })
+      body: JSON.stringify(body)
     });
-    return await res.json();
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to create run (HTTP ${res.status})`);
+    return data;
   },
 
   async setCredentialMode(runId, credentialMode) {
@@ -254,7 +258,7 @@ const Api = {
     return await res.json();
   },
 
-  // Step 4: staged reports with their resolved data sources / datasets, for local preview and edit.
+  // Step 2: staged reports with their resolved data sources / datasets, for local preview and edit.
   async getPreviewReports(runId) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/preview/reports`);
     if (!res.ok) throw new Error(`Failed to load staged reports (HTTP ${res.status})`);
@@ -408,5 +412,145 @@ const Api = {
       throw new Error(`Data comparison failed (HTTP ${res.status}).`);
     }
     return payload;
+  },
+
+  // ---------------------------------------------------------------------------
+  // Crystal Reports (.rpt) Preflight, Credentials, Discovery, Conversion & Fidelity
+  // ---------------------------------------------------------------------------
+
+  async getCrystalPreflight(folderPath = null) {
+    const res = await this.request("/api/sources/preflight", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sourceKind: "CrystalFolder",
+        folderPath: folderPath ? String(folderPath).trim() : null
+      })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Crystal preflight check failed (HTTP ${res.status}).`);
+    return data;
+  },
+
+  async getCrystalCredentialsStatus(runId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/credentials/status`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to check Crystal credential status (HTTP ${res.status}).`);
+    return data;
+  },
+
+  async saveCrystalCredentials(runId, payload = {}) {
+    const body = {
+      licenseKey: payload.licenseKey ?? null,
+      isOfflineKey: !!payload.isOfflineKey,
+      databaseLogonsJson: payload.databaseLogonsJson ?? null,
+      anthropicApiKey: payload.anthropicApiKey ?? null,
+      clearAnthropicKey: !!payload.clearAnthropicKey,
+      clearDatabaseLogons: !!payload.clearDatabaseLogons
+    };
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/credentials`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to save Crystal credentials (HTTP ${res.status}).`);
+    return data;
+  },
+
+  _normalizeDataFolders(dataFolders) {
+    if (Array.isArray(dataFolders)) {
+      const cleaned = dataFolders.map(s => String(s || "").trim()).filter(Boolean);
+      return cleaned.length > 0 ? cleaned : null;
+    }
+    if (typeof dataFolders === "string") {
+      const cleaned = dataFolders.split(/[;\r\n,]+/).map(s => s.trim()).filter(Boolean);
+      return cleaned.length > 0 ? cleaned : null;
+    }
+    return null;
+  },
+
+  async discoverCrystalFolder(runId, folderPath, recursive = true, dataFolders = null) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/discover-folder`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        folderPath: String(folderPath || "").trim(),
+        recursive: recursive !== false,
+        dataFolders: this._normalizeDataFolders(dataFolders)
+      })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to discover Crystal folder (HTTP ${res.status}).`);
+    return data;
+  },
+
+  async uploadCrystalFiles(runId, formData) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/upload`, {
+      method: "POST",
+      body: formData
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const reason = data?.message || data?.rejectedFiles?.[0]?.reason;
+      throw new Error(reason || `Failed to upload .rpt files (HTTP ${res.status}).`);
+    }
+    return data;
+  },
+
+  async convertCrystalReports(runId, options = {}) {
+    const body = {
+      reportIds: Array.isArray(options.reportIds) && options.reportIds.length > 0 ? options.reportIds : null,
+      designerMode: options.designerMode || "auto",
+      keepEvidence: options.keepEvidence !== undefined ? !!options.keepEvidence : true,
+      aiEnabled: !!options.aiEnabled,
+      dataFolders: this._normalizeDataFolders(options.dataFolders),
+      markerStyle: options.markerStyle ?? null,
+      repairExpressions: options.repairExpressions ?? null
+    };
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/convert`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to start Crystal conversion (HTTP ${res.status}).`);
+    return data;
+  },
+
+  async getRunFidelity(runId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/fidelity`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to load run fidelity summary (HTTP ${res.status}).`);
+    return data;
+  },
+
+  async getReportFidelity(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/fidelity`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to load report fidelity findings (HTTP ${res.status}).`);
+    return data;
+  },
+
+  async getCrystalArtifacts(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/crystal-artifacts`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to load Crystal artifacts (HTTP ${res.status}).`);
+    return data;
+  },
+
+  async reclassifyRun(runId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reclassify`, { method: "POST" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to reclassify run (HTTP ${res.status}).`);
+    return data;
+  },
+
+  getCrystalExportUrl(runId, exportKind) {
+    const allowed = ["fidelity.csv", "summary.html", "summary.csv", "converted-rdl.zip"];
+    if (!allowed.includes(exportKind)) {
+      throw new Error(`Unsupported export kind: ${exportKind}`);
+    }
+    return `${this.baseUrl}/runs/${runId}/exports/${exportKind}`;
   }
 };

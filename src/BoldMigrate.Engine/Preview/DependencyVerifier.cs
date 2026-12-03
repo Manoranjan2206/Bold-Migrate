@@ -226,7 +226,7 @@ public static class DependencyVerifier
         if (string.IsNullOrWhiteSpace(newReference)) return (false, rdlBytes);
 
         using var stream = new MemoryStream(rdlBytes);
-        using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+        using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         var doc = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
         var updated = false;
         var oldTrim = (oldReference ?? string.Empty).Trim();

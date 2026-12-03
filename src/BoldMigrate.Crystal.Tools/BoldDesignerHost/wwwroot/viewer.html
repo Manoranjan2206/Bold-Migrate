@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Bold Report Viewer</title>
+    <link href="https://cdn.boldreports.com/15.1.12/content/v2.0/tailwind-light/bold.report-viewer.min.css" rel="stylesheet" />
+    <script src="https://cdn.boldreports.com/external/jquery-1.10.2.min.js"></script>
+    <script src="https://cdn.boldreports.com/15.1.12/scripts/v2.0/common/bold.reports.common.min.js"></script>
+    <script src="https://cdn.boldreports.com/15.1.12/scripts/v2.0/common/bold.reports.widgets.min.js"></script>
+    <script src="https://cdn.boldreports.com/15.1.12/scripts/v2.0/bold.report-viewer.min.js"></script>
+    <style>html, body { margin: 0; height: 100%; } #viewer { height: 100%; width: 100%; }</style>
+</head>
+<body>
+    <div id="viewer"></div>
+    <script>
+        // State read by the automated check (Studio\RptToRdlStudio (HostedDesigner.cs)).
+        window.__state = { errors: [], loaded: false, rendered: false };
+        window.addEventListener('error', e => __state.errors.push('script: ' + e.message));
+        const query = new URLSearchParams(location.search);
+        const report = query.get('report');
+        // Optional parameter values ([{name, labels, values, nullable}]) so a report with required parameters renders without the panel.
+        let parameters;
+        try { parameters = query.get('params') ? JSON.parse(query.get('params')) : undefined; } catch (e) { __state.errors.push('params: ' + e.message); }
+        $('#viewer').boldReportViewer({
+            reportServiceUrl: '/api/ReportViewer',
+            reportPath: report,
+            parameters: parameters,
+            reportLoaded: () => { __state.loaded = true; },
+            renderingComplete: () => { __state.rendered = true; },
+            reportError: args => __state.errors.push('report: ' + (args.errmsg || args.message || JSON.stringify(args)).toString().slice(0, 500)),
+            ajaxError: args => __state.errors.push('service: ' + (args.errorMessage || args.message || args.responseText || JSON.stringify(args)).toString().slice(0, 500))
+        });
+    </script>
+</body>
+</html>

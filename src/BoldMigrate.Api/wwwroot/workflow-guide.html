@@ -462,10 +462,10 @@
     </a>
     <nav class="nav-links">
       <a href="#overview">Architecture</a>
-      <a href="#workflow">4-Step Workflow</a>
+      <a href="#workflow">3-Step Workflow</a>
       <a href="#matrix">Supported Features</a>
-      <a href="#designer">Web Designer</a>
-      <a href="#shim">URL Shim Proxy</a>
+      <a href="#designer">Assess &amp; Verify</a>
+      <a href="#shim">Publish &amp; Cutover</a>
       <a href="/" class="btn-console">Open Migration Console →</a>
     </nav>
   </header>
@@ -477,13 +477,13 @@
       <div class="hero-tag">Enterprise System Architecture & Workflow Reference</div>
       <h1>Complete Migration Workflow & <br><span>Supported Features Guide</span></h1>
       <p>
-        Bold Migrate delivers an automated, zero-downtime pipeline to migrate report catalogs from Microsoft SQL Server Reporting Services (SSRS) and Power BI Report Server (PBIRS) to Syncfusion Bold Reports Enterprise Server.
+        Bold Migrate delivers an automated, zero-downtime pipeline to convert and migrate report catalogs from Microsoft SQL Server Reporting Services (SSRS), Power BI Report Server (PBIRS), offline <code>.rdl</code> folders, and <strong>SAP Crystal Reports (<code>.rpt</code>)</strong> to Syncfusion Bold Reports Enterprise Server.
       </p>
 
       <!-- Stats Bar -->
       <div class="stats-row">
         <div class="stat-card">
-          <div class="stat-val" style="color:#60A5FA;">4 Steps</div>
+          <div class="stat-val" style="color:#60A5FA;">3 Steps</div>
           <div class="stat-label">Guided Studio Pipeline</div>
         </div>
         <div class="stat-card">
@@ -491,8 +491,8 @@
           <div class="stat-label">Dependency-Ordered Upload</div>
         </div>
         <div class="stat-card">
-          <div class="stat-val" style="color:#FBBF24;">RDL 2008–2016</div>
-          <div class="stat-label">Auto Schema &amp; XML Rewriting</div>
+          <div class="stat-val" style="color:#FBBF24;">RDL + .RPT</div>
+          <div class="stat-label">8-Phase Crystal Proving &amp; Rewriting</div>
         </div>
         <div class="stat-card">
           <div class="stat-val" style="color:#A78BFA;">Zero Downtime</div>
@@ -522,12 +522,16 @@
               REST API v2.0 &amp; SOAP <code>ReportingService2010</code>
             </li>
             <li class="diag-item">
-              <strong>Offline Local Folder</strong><br>
+              <strong>Crystal Reports (.rpt, Windows)</strong><br>
+              Browser upload or folder scan + CFBF OLE validation
+            </li>
+            <li class="diag-item">
+              <strong>Offline Local RDL Folder</strong><br>
               Recursive <code>.rdl</code>, <code>.rsds</code>, <code>.rds</code>, <code>.rsd</code>
             </li>
             <li class="diag-item">
               <strong>Auth &amp; Remapping</strong><br>
-              Windows Integrated, Explicit, Basic (HTTPS), Bulk Host/DB Remap
+              Windows SSO, Explicit, HTTPS Basic, Vault keys, Bulk Host/DB Remap
             </li>
           </ul>
         </div>
@@ -542,8 +546,12 @@
           </div>
           <ul class="diag-items">
             <li class="diag-item">
+              <strong>Out-of-Process Crystal Worker</strong><br>
+              Dual <code>x64</code>/<code>x86</code> <code>net48</code> worker: 8-phase proving &amp; Fidelity Ledger
+            </li>
+            <li class="diag-item">
               <strong>Transform &amp; Rules Engine</strong><br>
-              RDL 2008/2010 ➔ 2016, BOM strip, <code>compatibility-rules.json</code>
+              RDL 2008/2010 ➔ 2016, BOM strip, <code>compatibility-rules.json</code> (<code>CF-*</code> &amp; <code>CR-*</code>)
             </li>
             <li class="diag-item">
               <strong>Local Staged Preview</strong><br>
@@ -555,7 +563,7 @@
             </li>
             <li class="diag-item">
               <strong>SQLite WAL &amp; Vault</strong><br>
-              Run state cache + In-Memory / DPAPI / AES-GCM secrets
+              13-table run/fidelity cache + In-Memory / DPAPI / AES-GCM secrets
             </li>
           </ul>
         </div>
@@ -616,10 +624,10 @@
     </div>
 
 
-    <!-- 4-Step Guided Workflow Deep Dive -->
+    <!-- 3-Step Guided Workflow Deep Dive -->
     <div style="margin-bottom: 24px;" id="workflow">
-      <h2 class="section-title">The 4-Step Guided Migration Workflow</h2>
-      <p class="section-desc">Centered milestone walkthrough with contextual drawers, plus <strong>Settings &amp; Power Utilities</strong> in the top header for bulk remap, cleanup, and advanced tuning.</p>
+      <h2 class="section-title">The 3-Step Guided Migration Workflow</h2>
+      <p class="section-desc">Starts cleanly with a Migration Type Chooser, then reveals the 3-step milestone rail, unified Source | Target workspace with contextual drawers, and a single merged <strong>Assess &amp; Verify</strong> table/card stage.</p>
     </div>
 
     <div class="steps-container">
@@ -631,136 +639,100 @@
             <div class="step-badge">1</div>
             <div>
               <div class="step-title-text">Source &amp; Target</div>
-              <div class="step-sub-text">Live SSRS Server, Streamlined Local .RDL Folder, Quick Scan &amp; Slide-Over Data Source Vault</div>
+              <div class="step-sub-text">Migration Type Chooser ➔ Unified Source | Target Intake for SSRS, Crystal (.rpt), Local .RDL Folder &amp; Quick Scan</div>
             </div>
           </div>
           <div class="step-chips">
+            <span class="step-chip">Mode Chooser Gate</span>
+            <span class="step-chip">Shared Target Panel</span>
             <span class="step-chip">REST v2.0 / SOAP 2010</span>
-            <span class="step-chip">3 Entry Modes</span>
-            <span class="step-chip">Progressive Auth</span>
-            <span class="step-chip">Data Source Drawer</span>
+            <span class="step-chip">Crystal &amp; Data Source Drawers</span>
           </div>
         </div>
         <div class="step-content-grid">
           <div class="step-desc">
             <p>
-              Choose between <strong>Live SSRS Server</strong> migration, streamlined <strong>Local .RDL Folder</strong> import, or zero-login <strong>Quick Scan Only</strong>. Establishes read-only SSRS connectivity and Bold Reports authentication, stages the catalog, and flags any SQL credentials needed in a contextual slide-over drawer.
+              Fresh runs start with the focused <strong>Migration Type Chooser</strong> (or resume straight into active runs). Selecting a migration type reveals the 3-step workspace and contextual drawers across all three migration sources (<strong>SSRS Server</strong>, <strong>Crystal Reports (.rpt)</strong>, and <strong>Local .RDL Folder</strong>), plus zero-login <strong>Quick .RDL Scan</strong>.
             </p>
             <ul class="feature-list">
-              <li><strong>Source Auto-Detection:</strong> Probes SSRS 2017–2022 / PBIRS via REST API v2.0 and falls back to SOAP <code>ReportingService2010</code> for SSRS 2012–2016.</li>
-              <li><strong>Contextual Data Source Drawer:</strong> Opens automatically if discovered shared data sources use <code>Store</code> credentials, with live validation and SQL TLS trust toggle.</li>
-              <li><strong>Advanced Utilities in Settings:</strong> Bulk Host/Database/Credential Remapping (<code>.rsds</code>), Credential Vault mode, and Local Folder folder/auth overrides live under <strong>⚙ Settings &amp; Utilities</strong>.</li>
+              <li><strong>SSRS Source Auto-Detection:</strong> Probes SSRS 2017–2022 / PBIRS via REST API v2.0 and falls back to SOAP <code>ReportingService2010</code> for SSRS 2012–2016.</li>
+              <li><strong>Crystal Setup Drawer &amp; 8-Phase Proving (Windows):</strong> Environment preflight probes, Bold Reports license keys, database logons, CSV folders, Designer/Marker options, and opt-in AI repair live inside a contextual slide-over drawer matching SSRS's Data Sources vault.</li>
+              <li><strong>Contextual Secrets Isolation:</strong> SQL passwords, Bold license keys, Crystal DB logons, and optional Anthropic keys live strictly in <code>ICredentialStore</code> (never SQLite or <code>settings.json</code>).</li>
             </ul>
           </div>
           <div class="step-side-card">
             <h4>Technical Flow</h4>
             <div class="code-box">
-POST /api/migration/runs/{id}/connect
-POST /api/migration/runs/{id}/connect-destination
-POST /api/migration/runs/{id}/fetch
-POST /api/migration/runs/{id}/check
-POST /api/migration/runs/{id}/datasources/bulk-remap
+POST /api/sources/preflight
+POST /api/migration/runs/{id}/connect | connect-destination
+POST /api/migration/runs/{id}/crystal/credentials
+POST /api/migration/runs/{id}/crystal/upload | discover-folder
+POST /api/migration/runs/{id}/crystal/convert
+POST /api/migration/runs/{id}/fetch | check
             </div>
           </div>
         </div>
       </div>
 
       <!-- Step 2 -->
-      <div class="step-card">
+      <div class="step-card" id="designer">
         <div class="step-header">
           <div class="step-num-title">
             <div class="step-badge">2</div>
             <div>
-              <div class="step-title-text">Assess &amp; Resolve</div>
-              <div class="step-sub-text">Unified Compatibility Readiness, Catalog Selection, Dependency Audit &amp; Floating Multi-Select Bar</div>
+              <div class="step-title-text">Assess &amp; Verify</div>
+              <div class="step-sub-text">Unified Compatibility Readiness, Crystal Fidelity, Dependency Audit, Playwright Validation &amp; Local Designer</div>
             </div>
           </div>
           <div class="step-chips">
             <span class="step-chip">RDL 2008/2010 ➔ 2016</span>
-            <span class="step-chip">Compatibility Rules JSON</span>
-            <span class="step-chip">Link &amp; Cycle Audit</span>
+            <span class="step-chip">Fidelity Ledger &amp; Links</span>
+            <span class="step-chip">Playwright printMode</span>
+            <span class="step-chip">Local Viewer / Designer (15.1.17)</span>
           </div>
         </div>
         <div class="step-content-grid">
           <div class="step-desc">
             <p>
-              Combines compatibility scoring and report selection into a single workspace. Review readiness tiles against <code>data/compatibility-rules.json</code>, verify subreport/dataset/datasource links, rebind broken references in-place, and select reports for validation.
+              Unifies compatibility assessment, Crystal construct fidelity rollups, dependency verification, Playwright render validation, interactive editing, and visual/design comparisons into a single Table/Cards stage <strong>before</strong> publishing anything to Bold Reports Server:
             </p>
             <ul class="feature-list">
-              <li><strong>Semantic XML Rewriting:</strong> Strips UTF-8 BOMs, upgrades RDL <code>2008/01</code> and <code>2010/01</code> namespaces to <code>2016/01</code>, and normalizes subreport/drillthrough paths via <code>System.Xml.Linq</code>.</li>
-              <li><strong>Dependency &amp; Cycle Verification:</strong> Audits <code>DataSourceReference</code>, <code>SharedDataSetReference</code>, and <code>Subreport</code> targets, detecting broken links, circular subreport chains, and offering one-click XML rebinding.</li>
-              <li><strong>Selective Scoping &amp; Floating Action Bar:</strong> Persist selected reports via <code>select-reports</code> or run destination server cleanup directly from the bottom floating action bar.</li>
+              <li><strong>Semantic XML Rewriting &amp; Link Audit:</strong> Strips UTF-8 BOMs, upgrades RDL <code>2008/01</code> and <code>2010/01</code> namespaces to <code>2016/01</code>, checks rules in <code>data/compatibility-rules.json</code> (<code>CF-*</code> / <code>CR-*</code>), audits <code>DataSourceReference</code>/<code>SharedDataSetReference</code>/<code>Subreport</code> dependencies &amp; cycles, and supports one-click XML rebinding plus Crystal <code>reclassify</code>.</li>
+              <li><strong>Headless Playwright &amp; Local Staged Designer (15.1.17):</strong> Renders staged reports concurrently via <code>preview-runner.html</code> (<code>Passed</code>, <code>DataSourceOffline</code>, <code>NeedsManualCheck</code>, <code>Failed</code>), or lets you preview and edit staged SSRS / Crystal-converted RDLs in-browser via <code>StagedReportServer</code> (saving edits back to staging and marking <code>LocalEditPendingUpload</code> for Step 3).</li>
+              <li><strong>Unified Visual, Data &amp; Crystal Compare Modal:</strong> Combines Swipe, Side-by-Side, Canvas Pixel Diff (SSRS, Crystal Design/Preview, or Reference PNG), CSV Data Diff, RDL XML Diff, plus Crystal <strong>Design vs RDL</strong> (with <code>8-design-checks.csv</code>), <strong>Preview Pages</strong>, <strong>Fidelity Ledger</strong>, and <strong>Evidence</strong> (<code>report.html</code>, <code>5-expressions.csv</code>, Bold designer/viewer snapshots).</li>
             </ul>
           </div>
           <div class="step-side-card">
-            <h4>Assessment &amp; Library APIs</h4>
+            <h4>Assess &amp; Verify APIs</h4>
             <div class="code-box">
 GET  /api/migration/runs/{id}/poll
-GET  /api/migration/runs/{id}/reports
-POST /api/migration/runs/{id}/select-reports
+GET  /api/migration/runs/{id}/reports | fidelity
+POST /api/migration/runs/{id}/reclassify | select-reports
 GET  /api/migration/runs/{id}/dependencies/verify
-POST /api/migration/runs/{id}/reports/{reportId}/rebind-reference
+POST /api/migration/runs/{id}/validate-render?concurrency=5
+GET  /api/migration/runs/{id}/validation-summary
+GET  /api/migration/runs/{id}/reports/{reportId}/rdl | crystal-artifacts
+POST /api/preview/runs/{id}/viewer|designer/...
             </div>
           </div>
         </div>
       </div>
 
       <!-- Step 3 -->
-      <div class="step-card" id="designer">
+      <div class="step-card" id="shim">
         <div class="step-header">
           <div class="step-num-title">
             <div class="step-badge">3</div>
             <div>
-              <div class="step-title-text">Visual Verify</div>
-              <div class="step-sub-text">Headless Playwright (printMode Body-Only), Local Viewer/Designer &amp; Swipe/Pixel Diff</div>
-            </div>
-          </div>
-          <div class="step-chips">
-            <span class="step-chip">Playwright printMode</span>
-            <span class="step-chip">Local Staged Designer</span>
-            <span class="step-chip">XML Diff</span>
-            <span class="step-chip">Swipe &amp; Pixel Diff</span>
-          </div>
-        </div>
-        <div class="step-content-grid">
-          <div class="step-desc">
-            <p>
-              Validates staged reports locally <strong>before</strong> uploading anything to Bold Reports Server, using body-only <code>printMode: true</code> snapshots so parameter/toolbar chrome never skews SSRS comparisons:
-            </p>
-            <ul class="feature-list">
-              <li><strong>Headless Playwright Validation:</strong> Renders staged reports concurrently via <code>preview-runner.html</code>, classifying <code>Passed</code>, <code>DataSourceOffline</code> (valid RDL, DB offline), <code>NeedsManualCheck</code> (prompt parameters), and <code>Failed</code> (with server render logs).</li>
-              <li><strong>Local Staged Viewer &amp; Web Report Designer (15.1.17):</strong> Preview and edit staged reports in-browser via <code>StagedReportServer</code>. Saving writes edits back to staging and marks <code>LocalEditPendingUpload</code> for Step 4.</li>
-              <li><strong>RDL XML Diff &amp; Visual Comparison:</strong> Inspect original vs. transformed RDL XML, or compare the local Playwright snapshot against live SSRS PNG output (or a Reference PNG) using Swipe Slider, Side-by-Side, and Canvas Pixel-Diff.</li>
-            </ul>
-          </div>
-          <div class="step-side-card">
-            <h4>Local Preview &amp; Validation APIs</h4>
-            <div class="code-box">
-POST /api/migration/runs/{id}/validate-render?concurrency=5
-GET  /api/migration/runs/{id}/validation-summary
-GET  /api/migration/runs/{id}/reports/{reportId}/rdl
-POST /api/preview/runs/{id}/viewer/PostReportAction
-POST /api/preview/runs/{id}/designer/PostDesignerAction
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Step 4 -->
-      <div class="step-card" id="shim">
-        <div class="step-header">
-          <div class="step-num-title">
-            <div class="step-badge">4</div>
-            <div>
               <div class="step-title-text">Publish &amp; Cutover</div>
-              <div class="step-sub-text">4-Stage Dependency Upload, Pre-Flight Gates, Delta Sync, URL Shim &amp; Audit Package</div>
+              <div class="step-sub-text">4-Stage Dependency Upload, Exports, Pre-Flight Gates, Delta Sync &amp; URL Shim</div>
             </div>
           </div>
           <div class="step-chips">
             <span class="step-chip">Skip / Overwrite / Rename</span>
             <span class="step-chip">Dry-Run Plan</span>
             <span class="step-chip">5 Blocking Gates</span>
-            <span class="step-chip">URL Shim &amp; Bundle</span>
+            <span class="step-chip">Exports &amp; Support Bundle</span>
           </div>
         </div>
         <div class="step-content-grid">
@@ -769,7 +741,7 @@ POST /api/preview/runs/{id}/designer/PostDesignerAction
               Executes the strict 4-stage dependency upload into Bold Reports Server (<code>Folders ➔ Data Sources ➔ Shared Datasets ➔ Reports</code>), validates pre-flight cutover gates, syncs late source changes, activates legacy SSRS URL redirection, and exports compliance artifacts:
             </p>
             <ul class="feature-list">
-              <li><strong>Upload Pipeline &amp; Conflict Policies:</strong> Preview with <code>Dry-Run Plan</code>, choose <code>Skip</code>/<code>Overwrite</code>/<code>Rename</code>, monitor live execution logs, push Step 3 local edits automatically via <code>PUT /v1.0/reports</code>, or inspect/launch uploaded reports directly on Bold Reports Server.</li>
+              <li><strong>Upload Pipeline &amp; Conflict Policies:</strong> Preview with <code>Dry-Run Plan</code>, choose <code>Skip</code>/<code>Overwrite</code>/<code>Rename</code>, monitor live execution logs, push Step 2 local edits automatically via <code>PUT /v1.0/reports</code>, or inspect/launch uploaded reports directly on Bold Reports Server.</li>
               <li><strong>Pre-Flight Cutover Gates &amp; Delta Sync:</strong> Verifies uploaded reports, measured validations, zero pending manual reviews, zero failed items, and zero unprocessed selected reports; runs incremental SHA-256 Delta Sync while preserving local edits.</li>
               <li><strong>Transparent URL Shim:</strong> Intercepts legacy SSRS URLs and redirects safely to Bold Reports:
                 <div class="code-box" style="margin-top:6px;margin-bottom:6px;">
@@ -777,7 +749,7 @@ POST /api/preview/runs/{id}/designer/PostDesignerAction
                   Shim ➔ /reports/{id}/MonthlySales?exportFormat=PDF
                 </div>
               </li>
-              <li><strong>Audit Artifacts:</strong> Download the Migration Run Report (<code>report-pdf</code>) and Support Bundle ZIP (<code>run.json</code>, <code>reports.json</code>, <code>audit-events.json</code>).</li>
+              <li><strong>Audit &amp; Crystal Exports:</strong> Download the Migration Run Report (<code>report-pdf</code>), redacted Support Bundle ZIP (including <code>fidelity-findings.json</code> &amp; <code>crystal-preflight.json</code> for Crystal runs), and Crystal exports (<code>converted-rdl.zip</code>, <code>fidelity.csv</code>, <code>summary.html</code>, <code>summary.csv</code>).</li>
             </ul>
           </div>
           <div class="step-side-card">
@@ -788,6 +760,7 @@ POST /api/migration/runs/{id}/upload?conflictPolicy=Skip
 GET  /api/migration/runs/{id}/cutover
 POST /api/migration/runs/{id}/delta-sync
 POST /api/migration/runs/{id}/cutover
+GET  /api/migration/runs/{id}/exports/converted-rdl.zip
 GET  /api/diagnostics/runs/{id}/support-bundle
             </div>
           </div>
@@ -819,10 +792,11 @@ GET  /api/diagnostics/runs/{id}/support-bundle
             <td>
               • SSRS 2017, 2019, 2022 &amp; Power BI Report Server (PBIRS)<br>
               • SSRS 2012, 2014, 2016 (via SOAP <code>ReportingService2010</code>)<br>
+              • SAP Crystal Reports (<code>.rpt</code>) via upload or folder scan (Windows)<br>
               • Offline Local Folder directory of <code>.rdl</code>, <code>.rsds</code>, <code>.rds</code>, <code>.rsd</code>
             </td>
             <td><span class="badge-ok">Full Support</span></td>
-            <td>Auto-detects REST v2.0 vs SOAP 2010 read-only, or ingests local export folders recursively.</td>
+            <td>Auto-detects REST/SOAP read-only, validates &amp; proves <code>.rpt</code> via out-of-process <code>x64</code>/<code>x86</code> worker, or ingests local RDL folders recursively.</td>
           </tr>
           <tr>
             <td><strong>Destination Platforms</strong></td>
@@ -860,7 +834,7 @@ GET  /api/diagnostics/runs/{id}/support-bundle
               • Bulk Host / Database / Credential Remapping &amp; SQL TLS trust toggle
             </td>
             <td><span class="badge-ok">Full Support</span></td>
-            <td>Live SQL connectivity check in the Step 1 Data Source drawer and dependency-bound upload in Step 4.</td>
+            <td>Live SQL connectivity check in the Step 1 Data Source drawer and dependency-bound upload in Step 3.</td>
           </tr>
           <tr>
             <td><strong>Web Report Viewer &amp; Designer</strong></td>
@@ -869,7 +843,7 @@ GET  /api/diagnostics/runs/{id}/support-bundle
               • 12 data extensions registered in <code>Program.cs</code>
             </td>
             <td><span class="badge-ok">Full Support</span></td>
-            <td>Local edits in Step 3 save back to staging and are pushed cleanly during Step 4 upload.</td>
+            <td>Local edits in Step 2 save back to staging and are pushed cleanly during Step 3 upload.</td>
           </tr>
           <tr>
             <td><strong>Standalone Tools &amp; Settings</strong></td>
@@ -879,7 +853,7 @@ GET  /api/diagnostics/runs/{id}/support-bundle
               • Offline Compatibility Scanner (<code>/scanner.html</code>)
             </td>
             <td><span class="badge-ok">Full Support</span></td>
-            <td>Keeps the 4-step guided workspace focused while exposing power utilities in a clean modal.</td>
+            <td>Keeps the 3-step guided workspace focused while exposing power utilities in a clean modal.</td>
           </tr>
           <tr>
             <td><strong>Cutover &amp; Redirection</strong></td>

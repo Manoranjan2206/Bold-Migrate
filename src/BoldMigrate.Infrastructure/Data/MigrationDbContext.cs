@@ -18,6 +18,8 @@ public class MigrationDbContext : DbContext
     public DbSet<SubscriptionRecord> SubscriptionRecords => Set<SubscriptionRecord>();
     public DbSet<UrlMapping> UrlMappings => Set<UrlMapping>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<FidelityFinding> FidelityFindings => Set<FidelityFinding>();
+    public DbSet<ConversionArtifact> ConversionArtifacts => Set<ConversionArtifact>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -29,6 +31,7 @@ public class MigrationDbContext : DbContext
             b.Property(r => r.Status).HasConversion<string>();
             b.Property(r => r.SourceApi).HasConversion<string>();
             b.Property(r => r.CredentialMode).HasConversion<string>();
+            b.Property(r => r.SourceKind).HasConversion<string>();
             b.HasMany(r => r.CatalogItems)
              .WithOne(c => c.MigrationRun)
              .HasForeignKey(c => c.RunId)
@@ -39,6 +42,7 @@ public class MigrationDbContext : DbContext
         {
             b.HasKey(c => c.Id);
             b.Property(c => c.ItemType).HasConversion<string>();
+            b.Property(c => c.SourceFormat).HasConversion<string>();
             b.HasIndex(c => new { c.RunId, c.SourcePath });
             b.HasOne(c => c.ReportRecord)
              .WithOne(r => r.CatalogItem)
@@ -102,6 +106,20 @@ public class MigrationDbContext : DbContext
         {
             b.HasKey(a => a.Id);
             b.HasIndex(a => a.RunId);
+        });
+
+        modelBuilder.Entity<FidelityFinding>(b =>
+        {
+            b.HasKey(f => f.Id);
+            b.Property(f => f.Status).HasConversion<string>();
+            b.HasIndex(f => new { f.RunId, f.CatalogItemId });
+            b.HasIndex(f => new { f.Construct, f.Status });
+        });
+
+        modelBuilder.Entity<ConversionArtifact>(b =>
+        {
+            b.HasKey(a => a.Id);
+            b.HasIndex(a => new { a.RunId, a.CatalogItemId });
         });
     }
 }

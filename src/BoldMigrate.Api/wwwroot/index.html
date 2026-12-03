@@ -4,12 +4,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bold Migrate — SSRS to Bold Reports Migration Studio</title>
+  <title>Bold Migrate — SSRS &amp; Crystal Reports Migration Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/css/tokens.css?v=5.2">
-  <link rel="stylesheet" href="/css/app.css?v=5.2">
+  <link rel="stylesheet" href="/css/tokens.css?v=5.9">
+  <link rel="stylesheet" href="/css/app.css?v=5.9">
   <!-- Bold Reports Designer Dependencies Styles -->
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/codemirror.min.css" rel="stylesheet" integrity="sha384-T6md2jYuokZmxpt4u/OxutZZs2NFnA/5oVdjrDkapBl/HHH3NfxhUMbFxEv5NTlh" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/addon/hint/show-hint.min.css" rel="stylesheet" integrity="sha384-v0iorViqQ20Pln37W34iDndUvqACK4iV/c59VYgs+n5WOAHoWSLULs41ILqFDLED" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -27,7 +27,7 @@
       <div class="bm-brand-mark">BM</div>
       <div>
         <div class="bm-brand-title">Bold Migrate</div>
-        <div class="bm-brand-sub">SSRS → Bold Reports Migration Studio</div>
+        <div class="bm-brand-sub">Unified Report Migration Studio</div>
       </div>
     </div>
 
@@ -37,9 +37,9 @@
     </div>
 
     <div class="bm-topbar-actions">
-      <button type="button" class="btn2 btn-sm" id="btn-open-settings" onclick="openSettingsModal('tuning')" title="Engine settings, Bulk Host Remap, Rules &amp; Bulk Server Cleanup">⚙ Settings</button>
-      <button type="button" class="btn2 btn-sm" id="btn-fresh-run" onclick="startFreshRun()" title="Start a fresh migration run">↻ New Run</button>
-      <a href="/workflow-guide.html" target="_blank" class="btn-ghost btn-sm" title="Open Workflow Guide">📘 Guide</a>
+      <button type="button" class="btn2 btn-sm" id="btn-open-settings" onclick="openSettingsModal('tuning')" title="Engine settings, Crystal defaults, Bulk Host Remap, Rules &amp; Cleanup">Settings</button>
+      <button type="button" class="btn2 btn-sm" id="btn-fresh-run" onclick="startFreshRun()" title="Start a fresh migration run">New Run</button>
+      <a href="/workflow-guide.html" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm" title="Open Workflow Guide">Guide</a>
     </div>
   </header>
 
@@ -61,169 +61,311 @@
   </div>
 
   <!-- =========================================================================
-       CENTERED 4-STEP GUIDED WORKSPACE
+       CENTERED 3-STEP GUIDED WORKSPACE
        ========================================================================= -->
   <main class="studio-wrap" id="main-viewport">
 
-    <!-- 4-Step Animated Milestone Rail -->
-    <nav class="milestone-rail" aria-label="Migration steps">
+    <!-- 3-Step Animated Milestone Rail (Revealed once migration type is selected) -->
+    <nav class="milestone-rail" id="milestone-rail" aria-label="Migration steps" style="display:none;">
       <button type="button" class="m-step active" id="mstep-connections" onclick="switchTab('connections')">
         <span class="m-num">1</span>
         <div>
           <span class="m-title">Source &amp; Target</span>
-          <span class="m-sub" id="mstep1-sub">Connect or Drop .RDL</span>
+          <span class="m-sub" id="mstep1-sub">Source Intake &amp; Options</span>
         </div>
       </button>
       <button type="button" class="m-step" id="mstep-assess" onclick="switchTab('assess')">
         <span class="m-num">2</span>
         <div>
-          <span class="m-title">Assess &amp; Resolve</span>
-          <span class="m-sub" id="mstep2-sub">Catalog &amp; Links</span>
-        </div>
-      </button>
-      <button type="button" class="m-step" id="mstep-validation" onclick="switchTab('validation')">
-        <span class="m-num">3</span>
-        <div>
-          <span class="m-title">Visual Verify</span>
-          <span class="m-sub" id="mstep3-sub">Playwright &amp; Diff</span>
+          <span class="m-title">Assess &amp; Verify</span>
+          <span class="m-sub" id="mstep2-sub">Readiness, Compare &amp; Edit</span>
         </div>
       </button>
       <button type="button" class="m-step" id="mstep-publish" onclick="switchTab('publish')">
-        <span class="m-num">4</span>
+        <span class="m-num">3</span>
         <div>
           <span class="m-title">Publish &amp; Cutover</span>
-          <span class="m-sub" id="mstep4-sub">4-Stage &amp; URL Shim</span>
+          <span class="m-sub" id="mstep4-sub">Upload, Export &amp; Cutover</span>
         </div>
       </button>
     </nav>
 
     <!-- =======================================================================
-         STEP 1: SOURCE & TARGET (Animated Bridge + 3 Modes + Progressive Auth)
+         STEP 1: MIGRATION TYPE CHOOSER -> UNIFIED SOURCE & TARGET INTAKE
          ======================================================================= -->
     <section id="tab-connections" class="tab-pane is-active">
-      <!-- Animated Live Migration Bridge -->
-      <div class="bridge-strip">
-        <div class="b-node">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <strong style="font-size:13.5px;">Source SSRS</strong>
+      <!-- Gate: Shown cleanly first before user picks migration type -->
+      <div class="card mode-chooser-card" id="s1-mode-chooser">
+        <div class="main-header" style="margin-bottom:4px;">
+          <div>
+            <h1>Select Migration Workflow</h1>
+            <p class="sub">Choose your report source to open the 3-step studio workspace tailored to that intake.</p>
+          </div>
+        </div>
+
+        <div id="s1-resume-banner" class="mode-chooser-resume" style="display:none;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;">
+            <span class="pill orange" id="s1-resume-pill">Crystal Reports (.rpt)</span>
+            <div style="min-width:0;">
+              <strong id="s1-resume-title" style="display:block;font-size:13px;color:var(--br-text);">Active Run In Progress</strong>
+              <span id="s1-resume-desc" style="display:block;font-size:12px;color:var(--br-text-muted);"></span>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            <button type="button" class="btn-subtle btn-sm" onclick="startFreshRun()">Start Fresh</button>
+            <button type="button" class="btn btn-sm" onclick="resumeConfiguredRun()">Resume Run →</button>
+          </div>
+        </div>
+
+        <div class="mode-chooser-grid" role="group" aria-label="Select migration type">
+          <button type="button" class="choice-card" id="choice-live" onclick="selectMigrationType('live')">
+            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+              <span class="pill">Live Server</span>
+              <span class="pill ok">3 Steps</span>
+            </div>
+            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">SSRS Server Migration</strong>
+            <small style="color:var(--br-text-muted);font-size:12.5px;">Read-only REST / SOAP discovery, compatibility check, visual verification &amp; Bold Reports cutover.</small>
+            <span class="mode-chooser-cta">Configure SSRS Source →</span>
+          </button>
+
+          <button type="button" class="choice-card" id="choice-crystal" onclick="selectMigrationType('crystal')">
+            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+              <span class="pill orange">Convert + Migrate</span>
+              <span class="pill ok">3 Steps</span>
+            </div>
+            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">Crystal Reports (.rpt)</strong>
+            <small style="color:var(--br-text-muted);font-size:12.5px;">Upload or scan .rpt files, convert formulas &amp; layouts to RDL 2016, prove fidelity &amp; publish.</small>
+            <span class="mode-chooser-cta">Configure Crystal Intake →</span>
+          </button>
+
+          <button type="button" class="choice-card" id="choice-folder" onclick="selectMigrationType('folder')">
+            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+              <span class="pill">Offline Export</span>
+              <span class="pill ok">Direct Publish</span>
+            </div>
+            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">Local .RDL Folder</strong>
+            <small style="color:var(--br-text-muted);font-size:12.5px;">Recursively scan an offline .rdl / .rsds / .rsd export folder and publish directly to Bold Reports.</small>
+            <span class="mode-chooser-cta">Configure Local Folder →</span>
+          </button>
+
+          <button type="button" class="choice-card" id="choice-scan" onclick="selectMigrationType('scan')">
+            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+              <span class="pill ok">Instant Check</span>
+              <span class="pill">Zero Login</span>
+            </div>
+            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">Quick .RDL Compatibility Scan</strong>
+            <small style="color:var(--br-text-muted);font-size:12.5px;">Check a single .rdl file immediately for schema version, custom assemblies &amp; compatibility blockers.</small>
+            <span class="mode-chooser-cta">Open Quick Scanner →</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Workspace (Shown only after a migration type is selected or resumed) -->
+      <div id="s1-active-shell" style="display:none;">
+        <!-- Slim 1-Row Pipeline Status Bar -->
+        <div class="pipeline-bar" id="s1-pipeline-bar" aria-label="Migration path overview">
+          <div class="pipeline-node">
+            <div class="pipeline-node-meta">
+              <strong class="pipeline-node-title" id="bridge-source-title">Source SSRS</strong>
+              <span class="pipeline-node-sub mono" id="bridge-ssrs-label">Read-only REST v2 / SOAP</span>
+            </div>
             <span class="pill" id="bridge-ssrs-pill">Standby</span>
           </div>
-          <div class="mono" style="font-size:11.5px;color:var(--br-text-muted);" id="bridge-ssrs-label">Read-only REST v2 / SOAP</div>
-        </div>
-        <svg viewBox="0 0 90 36" style="width:100%;height:36px;" aria-hidden="true">
-          <path class="flow-track" d="M4 18 H86" />
-          <path class="flow-stream" stroke="#FF4800" d="M4 18 H86" />
-          <circle r="3.8" fill="#FF4800"><animateMotion dur="1.7s" repeatCount="indefinite" path="M4 18 H86" /></circle>
-        </svg>
-        <div class="b-node core">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <strong style="font-size:13.5px;">Bold Migrate</strong>
+          <div class="pipeline-arrow" aria-hidden="true">→</div>
+          <div class="pipeline-node core">
+            <div class="pipeline-node-meta">
+              <strong class="pipeline-node-title">Bold Migrate</strong>
+              <span class="pipeline-node-sub mono" id="bridge-engine-label">RDL 2016 + Playwright</span>
+            </div>
             <span class="pill orange" id="bridge-engine-pill">Ready</span>
           </div>
-          <div class="mono" style="font-size:11.5px;color:var(--br-text-muted);" id="bridge-engine-label">RDL 2016 + Playwright</div>
-        </div>
-        <svg viewBox="0 0 90 36" style="width:100%;height:36px;" aria-hidden="true">
-          <path class="flow-track" d="M4 18 H86" />
-          <path class="flow-stream" stroke="#059669" d="M4 18 H86" />
-          <circle r="3.8" fill="#059669"><animateMotion dur="1.7s" begin="0.45s" repeatCount="indefinite" path="M4 18 H86" /></circle>
-        </svg>
-        <div class="b-node">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <strong style="font-size:13.5px;">Bold Reports</strong>
+          <div class="pipeline-arrow" aria-hidden="true">→</div>
+          <div class="pipeline-node">
+            <div class="pipeline-node-meta">
+              <strong class="pipeline-node-title">Bold Reports</strong>
+              <span class="pipeline-node-sub mono" id="bridge-dest-label">Target Server 15.1.17</span>
+            </div>
             <span class="pill" id="bridge-dest-pill">Standby</span>
           </div>
-          <div class="mono" style="font-size:11.5px;color:var(--br-text-muted);" id="bridge-dest-label">Target Server 15.1.17</div>
-        </div>
-      </div>
-
-      <!-- Active Estate Banner (Compact status bar; avoids duplicate Continue CTA) -->
-      <div class="discovery-banner" id="discovery-status-banner" style="display:none;padding:10px 16px;">
-        <div class="discovery-banner-content">
-          <div class="discovery-icon" style="width:26px;height:26px;font-size:13px;">✓</div>
-          <div>
-            <strong style="color:var(--br-text);font-size:13.5px;" id="discovery-banner-title">Active Estate Discovered</strong>
-            <span class="sub" style="margin:0 0 0 8px;display:inline;font-size:12.5px;" id="discovery-banner-desc">Catalog discovered from SSRS.</span>
-          </div>
-        </div>
-        <button type="button" class="btn2 btn-sm" onclick="saveAndDiscoverCatalog(true)">↻ Re-scan</button>
-      </div>
-
-      <div class="card">
-        <div class="main-header" style="margin-bottom:8px;">
-          <div>
-            <h1>Connect Source &amp; Destination</h1>
-            <p class="sub">Pick your import method — SSRS version probing and compatibility analysis run automatically.</p>
-          </div>
         </div>
 
-        <!-- 3-Mode Source Selector -->
-        <div class="choice-grid" role="tablist" aria-label="Import source mode">
-          <button type="button" class="choice-card selected" id="choice-live" onclick="setSourceEntryMode('live', this)">
-            <span class="pill orange">Recommended</span>
-            <strong style="display:block;margin:8px 0 3px;font-size:15px;">Live SSRS Server</strong>
-            <small style="color:var(--br-text-muted);">Read-only REST/SOAP discovery to Bold Reports</small>
-          </button>
-          <button type="button" class="choice-card" id="choice-folder" onclick="setSourceEntryMode('folder', this)">
-            <span class="pill">Offline Export</span>
-            <strong style="display:block;margin:8px 0 3px;font-size:15px;">Local .RDL Folder</strong>
-            <small style="color:var(--br-text-muted);">1 root export folder — datasets &amp; sources auto-detected</small>
-          </button>
-          <button type="button" class="choice-card" id="choice-scan" onclick="setSourceEntryMode('scan', this)">
-            <span class="pill ok">Zero Login</span>
-            <strong style="display:block;margin:8px 0 3px;font-size:15px;">Quick Scan Only</strong>
-            <small style="color:var(--br-text-muted);">Check a single .rdl file with no server credentials</small>
-          </button>
-        </div>
-
-        <!-- MODE A: LIVE SSRS -> BOLD REPORTS -->
-        <div id="src-mode-live" style="padding:18px;border-radius:14px;background:var(--br-surface-alt);border:1px solid var(--br-border);">
-          <div class="grid">
-            <!-- 1. Source SSRS -->
+        <!-- Compact Active Run Banner (Shown when catalog items exist) -->
+        <div class="discovery-banner" id="discovery-status-banner" style="display:none;padding:9px 14px;">
+          <div class="discovery-banner-content">
+            <div class="discovery-icon" style="width:24px;height:24px;font-size:12px;">✓</div>
             <div>
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                <strong style="font-size:13.5px;">Source SSRS Server</strong>
-                <span class="pill" id="conn-ssrs-status-pill">Not connected</span>
-              </div>
-              <label class="f" style="margin-bottom:10px;">
-                Report Server URL
-                <input type="text" id="conn-ssrs-url" class="mono" placeholder="https://ssrs.example.com/ReportServer">
-              </label>
+              <strong style="color:var(--br-text);font-size:13px;" id="discovery-banner-title">Active Batch Loaded</strong>
+              <span class="sub" style="margin:0 0 0 8px;display:inline;font-size:12.5px;" id="discovery-banner-desc">Catalog staged and ready.</span>
+            </div>
+          </div>
+          <button type="button" class="btn2 btn-sm" id="btn-banner-rerun" onclick="handleStep1PrimaryAction(true)">Re-run</button>
+        </div>
 
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <div class="segmented" id="ssrs-auth-pills">
-                  <button type="button" class="seg-btn active" data-auth="Integrated" onclick="setSsrsAuthPill('Integrated', this)">Windows SSO</button>
-                  <button type="button" class="seg-btn" data-auth="WindowsExplicit" onclick="setSsrsAuthPill('WindowsExplicit', this)">Account</button>
-                  <button type="button" class="seg-btn" data-auth="Basic" onclick="setSsrsAuthPill('Basic', this)">Basic</button>
+        <div class="card">
+          <div class="s1-selected-bar">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span class="pill orange" id="s1-active-mode-badge">Live Server</span>
+              <strong style="font-size:14.5px;color:var(--br-text);" id="s1-active-mode-title">Step 1: Source &amp; Target — SSRS Server</strong>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" id="btn-change-source-type" onclick="showMigrationModeChooser()">← Change Migration Type</button>
+          </div>
+
+        <!-- UNIFIED 2-COLUMN SOURCE | TARGET WORKSPACE (Shared across SSRS, Crystal, Local Folder) -->
+        <div id="s1-workspace-grid">
+          <div class="s1-workspace">
+            <!-- LEFT PANEL: 1. SOURCE CONFIGURATION -->
+            <div class="s1-panel" id="s1-source-card">
+              <!-- MODE A: LIVE SSRS SOURCE -->
+              <div id="src-mode-live">
+                <div class="s1-panel-head">
+                  <div class="s1-panel-title">
+                    <span class="s1-step-tag">1</span>
+                    <span>Source: SSRS Server</span>
+                  </div>
+                  <span class="pill" id="conn-ssrs-status-pill">Not connected</span>
                 </div>
-                <select id="conn-ssrs-auth" onchange="toggleSsrsAuthFields()" style="display:none;" aria-hidden="true">
-                  <option value="Integrated" selected>Integrated</option>
-                  <option value="WindowsExplicit">WindowsExplicit</option>
-                  <option value="Basic">Basic</option>
-                </select>
-                <button type="button" class="btn-ghost btn-sm" id="btn-test-ssrs" onclick="testSsrsConnection()">Test Connection</button>
+
+                <label class="f" style="margin-bottom:10px;">
+                  Report Server URL
+                  <input type="text" id="conn-ssrs-url" class="mono" placeholder="https://ssrs.example.com/ReportServer">
+                </label>
+
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div class="segmented" id="ssrs-auth-pills">
+                    <button type="button" class="seg-btn active" data-auth="Integrated" onclick="setSsrsAuthPill('Integrated', this)">Windows SSO</button>
+                    <button type="button" class="seg-btn" data-auth="WindowsExplicit" onclick="setSsrsAuthPill('WindowsExplicit', this)">Account</button>
+                    <button type="button" class="seg-btn" data-auth="Basic" onclick="setSsrsAuthPill('Basic', this)">Basic</button>
+                  </div>
+                  <select id="conn-ssrs-auth" onchange="toggleSsrsAuthFields()" style="display:none;" aria-hidden="true">
+                    <option value="Integrated" selected>Integrated</option>
+                    <option value="WindowsExplicit">WindowsExplicit</option>
+                    <option value="Basic">Basic</option>
+                  </select>
+                  <button type="button" class="btn2 btn-sm" id="btn-test-ssrs" onclick="testSsrsConnection()">Test Connection</button>
+                </div>
+
+                <div id="conn-ssrs-creds-row" class="row2" style="display:none;margin-top:10px;">
+                  <label class="f" style="margin:0;">
+                    Username
+                    <input type="text" id="conn-ssrs-user" placeholder="DOMAIN\admin">
+                  </label>
+                  <label class="f" style="margin:0;">
+                    Password
+                    <input type="password" id="conn-ssrs-pass" placeholder="••••••••">
+                  </label>
+                </div>
+                <div id="conn-ssrs-integrated-note" style="margin-top:8px;font-size:11.5px;color:var(--br-text-muted);">
+                  Uses current Windows session (SSPI / NTLM).
+                </div>
+
+                <!-- Contextual Data Source Summary Pill -->
+                <div class="ds-alert-pill" id="s1-ds-summary-banner" style="display:none;margin-top:14px;">
+                  <div>
+                    <strong style="font-size:12.5px;display:block;" id="s1-ds-summary-title">Discovered Data Sources</strong>
+                    <span style="font-size:11.5px;color:var(--br-text-muted);" id="s1-ds-summary-sub">Review discovered shared data sources or enter SQL credentials.</span>
+                  </div>
+                  <button type="button" class="btn2 btn-sm" id="btn-open-ds-drawer" onclick="openDataSourcesDrawer()">Configure →</button>
+                </div>
               </div>
 
-              <div id="conn-ssrs-creds-row" class="row2" style="display:none;margin-top:10px;">
-                <label class="f" style="margin:0;">
-                  Username
-                  <input type="text" id="conn-ssrs-user" placeholder="DOMAIN\admin">
-                </label>
-                <label class="f" style="margin:0;">
-                  Password
-                  <input type="password" id="conn-ssrs-pass" placeholder="••••••••">
-                </label>
+              <!-- MODE B: CRYSTAL REPORTS (.RPT) SOURCE -->
+              <div id="src-mode-crystal" class="crystal-pane" style="display:none;">
+                <div class="s1-panel-head">
+                  <div class="s1-panel-title">
+                    <span class="s1-step-tag">1</span>
+                    <span>Source: Crystal Reports (.rpt)</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="pill" id="crystal-preflight-pill">Not checked</span>
+                    <div class="segmented" id="crystal-input-pills" role="group" aria-label="Crystal report input method" style="padding:2px;">
+                      <button type="button" class="seg-btn active" data-crystal-input="upload" style="padding:4px 10px;font-size:12px;">Upload Files</button>
+                      <button type="button" class="seg-btn" data-crystal-input="folder" style="padding:4px 10px;font-size:12px;">Folder Path</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Input Method 1: Browser Upload -->
+                <div id="crystal-input-upload" style="margin-bottom:12px;">
+                  <div class="land-drop" id="crystal-dropzone" style="padding:18px 16px;background:var(--br-surface);">
+                    <input type="file" id="crystal-file-input" style="display:none;" accept=".rpt" multiple>
+                    <input type="file" id="crystal-folder-input" style="display:none;" webkitdirectory directory multiple>
+                    <strong style="font-size:13.5px;display:block;">Drop <code>.rpt</code> files here or choose files / folder</strong>
+                    <p class="sub" style="margin:4px 0 10px;font-size:12px;">Non-.rpt files are skipped automatically; uploads stay scoped to this run.</p>
+                    <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+                      <button type="button" class="btn2 btn-sm" id="btn-crystal-pick-files">Choose .RPT Files</button>
+                      <button type="button" class="btn2 btn-sm" id="btn-crystal-pick-folder">Choose Folder</button>
+                    </div>
+                  </div>
+                  <div id="crystal-queued-bar" style="display:none;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap;">
+                    <span style="font-size:12px;font-weight:600;color:var(--br-text);" id="crystal-queued-summary">0 .rpt files queued</span>
+                    <button type="button" class="btn-ghost btn-sm" id="btn-crystal-clear-queue">Clear Queue</button>
+                  </div>
+                  <div id="crystal-queued-list" class="crystal-queue-list" style="display:none;"></div>
+                </div>
+
+                <!-- Input Method 2: Local Folder Path -->
+                <div id="crystal-input-folder" style="display:none;margin-bottom:12px;">
+                  <label class="f" style="margin-bottom:8px;">
+                    Local Folder Containing .RPT Files
+                    <input type="text" id="crystal-folder-path" class="mono" placeholder="C:\CrystalReports\Finance">
+                  </label>
+                  <label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--br-text-secondary);cursor:pointer;">
+                    <input type="checkbox" id="crystal-folder-recursive" checked>
+                    <span>Scan subfolders recursively</span>
+                  </label>
+                </div>
+
+                <!-- Calm Contextual Setup & Preflight Summary Strip (Drawer holds all probes, keys & options) -->
+                <div class="ds-alert-pill" id="crystal-setup-banner" style="margin-top:auto;">
+                  <div style="min-width:0;flex:1;">
+                    <strong style="font-size:12.5px;display:block;color:var(--br-text);" id="crystal-setup-banner-title">Runtime, License &amp; Conversion Options</strong>
+                    <span class="crystal-summary-inline" id="crystal-setup-banner-sub" style="display:block;">Checking Crystal preflight &amp; license status...</span>
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+                    <button type="button" class="btn-ghost btn-sm" id="btn-crystal-preflight" title="Re-run preflight checks">↻ Re-check</button>
+                    <button type="button" class="btn2 btn-sm" id="btn-open-crystal-drawer" onclick="openCrystalSetupDrawer()">Setup &amp; Options →</button>
+                  </div>
+                </div>
               </div>
-              <div id="conn-ssrs-integrated-note" style="margin-top:6px;font-size:11.5px;color:var(--br-text-muted);">
-                Uses current Windows session (SSPI / NTLM).
+
+              <!-- MODE C: LOCAL .RDL FOLDER SOURCE -->
+              <div id="src-mode-folder" style="display:none;">
+                <div class="s1-panel-head">
+                  <div class="s1-panel-title">
+                    <span class="s1-step-tag">1</span>
+                    <span>Source: Local .RDL Folder</span>
+                  </div>
+                  <span class="pill" id="lf-status-pill">Ready</span>
+                </div>
+
+                <label class="f" style="margin-bottom:10px;">
+                  Root Export Folder (*.rdl scanned recursively)
+                  <input type="text" id="lf-report-folder" class="mono" placeholder="C:\SSRS_Export\Reports">
+                </label>
+
+                <div class="ds-alert-pill" style="margin-top:12px;">
+                  <div style="min-width:0;flex:1;">
+                    <strong style="font-size:12.5px;display:block;">Datasets, Data Sources &amp; Folder Layout</strong>
+                    <span style="font-size:11.5px;color:var(--br-text-muted);">Auto-detected alongside reports; optional folder &amp; auth overrides in Settings.</span>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-shrink:0;">
+                    <button type="button" class="btn-ghost btn-sm" onclick="prefillLocalFolderDemo()">Sample Paths</button>
+                    <button type="button" class="btn2 btn-sm" onclick="openSettingsModal('cleanup')">Overrides →</button>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <!-- 2. Destination Bold Reports -->
-            <div>
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-                <strong style="font-size:13.5px;">Destination Bold Reports Server</strong>
+            <!-- RIGHT PANEL: 2. SHARED TARGET BOLD REPORTS SERVER -->
+            <div class="s1-panel" id="s1-target-card">
+              <div class="s1-panel-head">
+                <div class="s1-panel-title">
+                  <span class="s1-step-tag">2</span>
+                  <span>Target: Bold Reports Server</span>
+                </div>
                 <span class="pill" id="conn-dest-status-pill">Not connected</span>
               </div>
+
               <label class="f" style="margin-bottom:10px;">
                 Site URL
                 <input type="text" id="conn-dest-url" class="mono" placeholder="https://reports.example.com/reporting/site/site1">
@@ -238,7 +380,7 @@
                   <option value="credentials" selected>credentials</option>
                   <option value="token">token</option>
                 </select>
-                <button type="button" class="btn-ghost btn-sm" id="btn-test-dest" onclick="testDestConnection()">Test Connection</button>
+                <button type="button" class="btn2 btn-sm" id="btn-test-dest" onclick="testDestConnection()">Test Connection</button>
               </div>
 
               <div id="conn-dest-creds-row" class="row2" style="margin-top:10px;">
@@ -257,136 +399,188 @@
                   <input type="password" id="conn-dest-token" class="mono" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...">
                 </label>
               </div>
+
+              <div id="s1-target-mode-note" style="margin-top:auto;padding-top:12px;font-size:11.5px;color:var(--br-text-muted);">
+                Required for publishing in Step 3; enter once and reuse across source modes.
+              </div>
             </div>
           </div>
 
-          <!-- Contextual Data Source Summary Pill (Hidden until discovery finds Data Sources) -->
-          <div class="ds-alert-pill" id="s1-ds-summary-banner" style="display:none;">
-            <div>
-              <strong style="font-size:13px;display:block;" id="s1-ds-summary-title">Discovered Data Sources</strong>
-              <span style="font-size:12px;color:var(--br-text-muted);" id="s1-ds-summary-sub">Review discovered shared data sources or enter SQL credentials.</span>
+          <!-- Live Crystal Conversion Progress (Only visible while active/populated) -->
+          <div id="crystal-convert-progress-card" class="bm-stage-banner" style="display:none;margin-top:14px;margin-bottom:0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:var(--br-accent);">
+                <span class="bm-spin" id="crystal-progress-spin"></span>
+                <span id="crystal-progress-phase">Converting Crystal Reports...</span>
+              </div>
+              <span class="mono" style="font-size:12.5px;font-weight:700;color:var(--br-text);" id="crystal-progress-counts">0 / 0 converted</span>
             </div>
-            <button type="button" class="btn2 btn-sm" id="btn-open-ds-drawer" onclick="openDataSourcesDrawer()">Configure Data Sources →</button>
+            <div class="bar" style="margin-bottom:10px;"><i id="crystal-progress-bar" style="width:0%;"></i></div>
+            <div class="log" id="crystal-live-log-box" style="max-height:150px;">Waiting for conversion logs...</div>
           </div>
 
-          <div style="display:flex;justify-content:flex-end;align-items:center;margin-top:16px;gap:10px;flex-wrap:wrap;">
-            <!-- Discover is the action that actually moves Step 1 forward, so it is the primary
-                 button; "Continue" was styled primary while Discover looked secondary. -->
-            <button type="button" class="btn" id="btn-discover-primary" onclick="saveAndDiscoverCatalog()">Discover &amp; Assess Catalog →</button>
-            <button type="button" class="btn2" id="btn-step1-next" style="display:none;" onclick="switchTab('assess')">Continue to Assess →</button>
-          </div>
-        </div>
-
-        <!-- MODE B: STREAMLINED LOCAL FOLDER IMPORT (2 Upfront Inputs; Overrides in Settings Tab 4) -->
-        <div id="src-mode-folder" style="display:none;padding:18px;border-radius:14px;background:var(--br-surface-alt);border:1px solid var(--br-border);">
-          <div class="row2">
-            <label class="f">
-              Root SSRS Export Folder (*.rdl scanned recursively)
-              <input type="text" id="lf-report-folder" class="mono" placeholder="C:\SSRS_Export\Reports">
-            </label>
-            <label class="f">
-              Target Bold Reports Server URL
-              <input type="text" id="lf-server-url" class="mono" placeholder="https://reports.example.com/reporting/site/site1">
-            </label>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:6px;">
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <button type="button" class="btn2 btn-sm" onclick="prefillLocalFolderDemo()">Prefill sample paths</button>
-              <button type="button" class="btn-ghost btn-sm" onclick="openSettingsModal('cleanup')">Advanced Folder &amp; Auth Overrides in Settings →</button>
-            </div>
-            <button type="button" class="btn" id="btn-start-lf" onclick="executeLocalFolderMigration()">Scan &amp; Upload Local Folder →</button>
-          </div>
-
-          <div class="card" id="lf-results-card" style="margin-top:16px;display:none;">
-            <h2>Local Folder Migration Status</h2>
-            <div id="lf-status-summary" style="margin-bottom:12px;font-weight:600;font-size:13.5px;color:var(--br-info-text);"></div>
+          <!-- Local Folder Inline Output (Only visible after run) -->
+          <div class="card" id="lf-results-card" style="margin-top:14px;display:none;">
+            <h2>Local Folder Publish Status</h2>
+            <div id="lf-status-summary" style="margin-bottom:12px;font-weight:600;font-size:13px;color:var(--br-info-text);"></div>
             <div class="tiles" style="margin-bottom:12px;">
               <div class="tile"><div class="n" id="lf-rep-stat">0 / 0</div><div class="l">Reports Uploaded</div></div>
-              <div class="tile"><div class="n" id="lf-ds-stat">0 / 0</div><div class="l">DataSources Uploaded</div></div>
-              <div class="tile"><div class="n" id="lf-dset-stat">0 / 0</div><div class="l">DataSets Uploaded</div></div>
+              <div class="tile"><div class="n" id="lf-ds-stat">0 / 0</div><div class="l">Data Sources Uploaded</div></div>
+              <div class="tile"><div class="n" id="lf-dset-stat">0 / 0</div><div class="l">Datasets Uploaded</div></div>
             </div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;" id="lf-download-links"></div>
             <div class="log" id="lf-log-box" style="max-height:200px;"></div>
           </div>
+
+          <!-- Standardized Step 1 Bottom Action Bar -->
+          <div class="s1-footer" id="s1-action-footer">
+            <span style="font-size:12px;color:var(--br-text-muted);" id="s1-footer-note">
+              Read-only source access — source servers and files are never modified.
+            </span>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn2" id="btn-step1-next" style="display:none;" onclick="switchTab('assess')">Continue to Step 2 →</button>
+              <button type="button" class="btn" id="btn-discover-primary" onclick="saveAndDiscoverCatalog()">Discover &amp; Assess →</button>
+              <button type="button" class="btn" id="btn-crystal-convert" style="display:none;">Convert &amp; Assess .RPT →</button>
+              <button type="button" class="btn" id="btn-start-lf" style="display:none;" onclick="executeLocalFolderMigration()">Scan &amp; Publish Folder →</button>
+            </div>
+          </div>
         </div>
 
-        <!-- MODE C: ZERO-CONFIG QUICK SCAN -->
+        <!-- MODE D: ZERO-CONFIG QUICK SCAN -->
         <div id="src-mode-scan" style="display:none;">
           <div class="land-drop" id="landing-dropzone" onclick="document.getElementById('landing-file-input').click()">
             <input type="file" id="landing-file-input" style="display:none;" accept=".rdl,.rdlc,.xml" onchange="handleLandingFileScan(event)">
-            <strong style="font-size:15px;display:block;">Drop .rdl files here or click to analyze via Compatibility Engine</strong>
-            <p class="sub" style="margin-top:6px;">Checks RDL schema version, custom assemblies, embedded code, and syntax blockers.</p>
+            <strong style="font-size:14.5px;display:block;">Drop a single .rdl file here or click to run compatibility checks</strong>
+            <p class="sub" style="margin-top:6px;">Checks RDL schema version, custom assemblies, embedded code, and syntax blockers with no login required.</p>
             <div style="display:flex;justify-content:center;gap:10px;margin-top:14px;">
               <button type="button" class="btn2 btn-sm">Choose .RDL File</button>
-              <a href="/scanner.html" target="_blank" class="btn-ghost btn-sm" onclick="event.stopPropagation()">Open Pure Offline Browser Scanner ↗</a>
+              <a href="/scanner.html" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm" onclick="event.stopPropagation()">Open Offline Scanner ↗</a>
             </div>
           </div>
           <div id="landing-scan-results" style="margin-top:14px;display:none;"></div>
+        </div>
         </div>
       </div>
     </section>
 
     <!-- =======================================================================
-         STEP 2: ASSESS & SELECT (Streamlined Summary + Exception Spotlight + Clean Table)
+         STEP 2: ASSESS & VERIFY (Merged Readiness, Proof, Compare & Designer)
          ======================================================================= -->
     <section id="tab-assess" class="tab-pane" style="display:none;">
       <div class="card">
         <div class="main-header">
           <div>
-            <h1>Step 2: Readiness &amp; Report Selection</h1>
-            <p class="sub">Review compatibility results and choose which reports to validate and migrate.</p>
+            <h1>Step 2: Assess &amp; Verify</h1>
+            <p class="sub" id="assess-subtitle">Review readiness, verify visual/design output, edit if needed, and choose reports to publish.</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn-ghost btn-sm" id="btn-verify-links" onclick="runDependencyVerification()">🔗 Verify Links</button>
+            <button type="button" class="btn2 btn-sm" id="btn-verify-links" onclick="runDependencyVerification()">Verify Links</button>
             <button type="button" class="btn2 btn-sm" id="btn-recheck-estate" onclick="recheckEstate()">↻ Re-assess</button>
+            <button type="button" class="btn2 btn-sm" id="btn-run-render-validation" onclick="startSmartRenderValidation()"><span id="btn-run-validation-text">Validate Selected</span></button>
           </div>
         </div>
 
-        <!-- One readiness sentence. The four KPI tiles that used to sit here repeated the same
-             three numbers as the filter chips below, from a different endpoint, which is how the
-             headline could read "9 reports / 100% ready" above an empty table. -->
         <div class="assess-summary" id="assess-summary" role="status" aria-live="polite">
-          <span class="assess-summary-main" id="assess-summary-main">Loading assessment…</span>
+          <span class="assess-summary-main" id="assess-summary-main">Loading assessment &amp; verification status…</span>
           <span class="assess-summary-sub" id="assess-summary-sub"></span>
         </div>
 
-        <!-- Dependency Link Audit Output (Hidden until user clicks Verify Links) -->
+        <!-- Compact Crystal Fidelity Summary Bar (Construct table collapsed by default) -->
+        <div class="crystal-fidelity-card" id="assess-fidelity-card" style="display:none;">
+          <div class="crystal-fidelity-head">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <strong style="font-size:13px;color:var(--br-text);">Crystal Construct Fidelity</strong>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;" id="assess-fidelity-chips">
+                <span class="pill ok" id="fidelity-chip-mapped">Mapped: 0</span>
+                <span class="pill warn" id="fidelity-chip-approx">Approx: 0</span>
+                <span class="pill fail" id="fidelity-chip-noeq">NoEquiv: 0</span>
+                <span class="pill fail" id="fidelity-chip-unmapped">Unmapped: 0</span>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <a class="btn-ghost btn-sm" id="btn-export-fidelity-csv" href="#" target="_blank" rel="noopener noreferrer">fidelity.csv</a>
+              <a class="btn-ghost btn-sm" id="btn-export-summary-html" href="#" target="_blank" rel="noopener noreferrer">summary.html</a>
+              <button type="button" class="btn2 btn-sm" id="btn-toggle-fidelity-body" aria-expanded="false">Inspect Constructs ▾</button>
+            </div>
+          </div>
+          <div id="assess-fidelity-body" style="display:none;margin-top:10px;">
+            <div class="table-scroll" style="max-height:240px;border:1px solid var(--br-border);border-radius:10px;background:var(--br-surface);">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Construct</th>
+                    <th>Status</th>
+                    <th>Findings</th>
+                    <th>Reports</th>
+                    <th>Guidance</th>
+                  </tr>
+                </thead>
+                <tbody id="assess-fidelity-tbody">
+                  <tr><td colspan="5" style="text-align:center;color:var(--br-text-muted);padding:14px;">Loading construct fidelity summary...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <div id="dep-verify-results" class="note" style="display:none;margin-bottom:14px;font-size:12.5px;"></div>
 
-        <!-- Exception Spotlight: Shown only when reports need review -->
         <div class="note note-warn" id="dash-flagged-card" style="display:none;margin-bottom:14px;">
           <strong style="display:block;margin-bottom:4px;">Action Recommended: Reports Needing Review</strong>
           <div class="flagged-list" id="dash-flagged-list"></div>
         </div>
 
-        <!-- Single Unified Toolbar: Filters + Search + Selection Helpers -->
+        <div id="val-progress-banner" class="bm-stage-banner" style="display:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;color:var(--br-accent);">
+              <span class="bm-spin"></span>
+              <span id="val-progress-title">Running visual verification...</span>
+            </div>
+            <span id="val-progress-pct" style="font-weight:700;font-size:13px;color:var(--br-accent);">0%</span>
+          </div>
+          <div id="val-progress-detail" style="font-size:12.5px;color:var(--br-text-secondary);margin-bottom:6px;">Starting worker tabs...</div>
+          <div class="bar"><i id="val-progress-bar" style="width:0%;"></i></div>
+        </div>
+
+        <!-- Unified Step 2 Toolbar: Readiness Chips + Visual Check Filter + Search + View Switcher -->
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <div class="chips" id="library-filter-chips" role="group" aria-label="Filter reports by compatibility">
+            <div class="chips" id="library-filter-chips" role="group" aria-label="Filter reports by readiness">
               <button type="button" class="chip active" data-filter="all" onclick="setLibraryFilter('all', this)">All (<span id="lib-count-all">0</span>)</button>
-              <button type="button" class="chip" data-filter="clean" onclick="setLibraryFilter('clean', this)">Compatible (<span id="lib-count-clean">0</span>)</button>
+              <button type="button" class="chip" data-filter="clean" onclick="setLibraryFilter('clean', this)">Ready (<span id="lib-count-clean">0</span>)</button>
               <button type="button" class="chip" data-filter="review" onclick="setLibraryFilter('review', this)">Needs Review (<span id="lib-count-review">0</span>)</button>
               <button type="button" class="chip" data-filter="blocked" onclick="setLibraryFilter('blocked', this)">Blocked (<span id="lib-count-blocked">0</span>)</button>
             </div>
-            <button type="button" class="btn-ghost btn-sm" onclick="selectAllReady()"><span id="btn-select-clean-text">Select Compatible</span></button>
+            <button type="button" class="btn-ghost btn-sm" onclick="selectAllReady()"><span id="btn-select-clean-text">Select Ready (0)</span></button>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <input aria-label="Search reports" id="library-search" placeholder="Search reports or folders..." style="height:34px;width:230px;border:1px solid var(--br-border-strong);border-radius:9px;padding:0 12px;font-size:13px;" oninput="filterReportLibrary()">
-            <!-- Destination bulk-delete lives in Settings & Utilities. It was removed from Step 2:
-                 deleting from the Bold Reports server has nothing to do with choosing a migration
-                 scope, and the red trash sat directly beside the "include this" checkbox. -->
+            <select id="val-status-filter" aria-label="Filter by visual check status" onchange="filterValidationCards(this.value)" style="height:34px;border:1px solid var(--br-border-strong);border-radius:8px;padding:0 10px;font-size:12.5px;background:var(--br-surface);">
+              <option value="all">Check: All</option>
+              <option value="passed">Check: Passed</option>
+              <option value="offline">Check: DB Offline</option>
+              <option value="manual">Check: Needs Params</option>
+              <option value="failed">Check: Render Errors</option>
+            </select>
+            <input aria-label="Search reports" id="library-search" placeholder="Search reports or folders..." style="height:34px;width:210px;border:1px solid var(--br-border-strong);border-radius:9px;padding:0 12px;font-size:13px;" oninput="filterReportLibrary()">
+            <button type="button" class="btn2 btn-sm" onclick="bulkApproveQueue()" title="Auto-approve reports passing visual threshold">Bulk Approve</button>
+            <div class="segmented" style="padding:2px;">
+              <button type="button" class="seg-btn active" id="val-view-details-btn" onclick="setValidationViewMode('details')">Table</button>
+              <button type="button" class="seg-btn" id="val-view-cards-btn" onclick="setValidationViewMode('cards')">Cards</button>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" onclick="resetValidationResults()" title="Clear cached validation snapshots">Clear Checks</button>
           </div>
         </div>
 
-        <div class="table-scroll" style="border:1px solid var(--br-border);border-radius:12px;">
+        <!-- Merged Table View -->
+        <div id="assess-table-wrap" class="table-scroll" style="border:1px solid var(--br-border);border-radius:12px;">
           <table>
             <thead>
               <tr>
                 <th class="check-cell"><input type="checkbox" id="lib-select-all" onchange="toggleSelectAllReports(this.checked)" checked title="Select / Deselect All"></th>
+                <th>Preview</th>
                 <th>Report &amp; Folder</th>
-                <th>Params</th>
-                <th>Status</th>
-                <th>Compatibility Note</th>
+                <th>Readiness</th>
+                <th>Visual &amp; Proof Status</th>
                 <th style="text-align:right;">Actions</th>
               </tr>
             </thead>
@@ -396,86 +590,31 @@
           </table>
         </div>
 
+        <!-- Merged Cards View (Shares same selection & actions) -->
+        <div id="val-evidence-grid" style="display:none;grid-template-columns:repeat(auto-fill, minmax(340px, 1fr));gap:16px;margin-bottom:4px;"></div>
+
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;flex-wrap:wrap;gap:10px;">
           <button type="button" class="btn2" onclick="switchTab('connections')">← Back</button>
           <span style="font-size:12.5px;color:var(--br-text-muted);">
             <strong id="lib-selected-count">0</strong> of <strong id="lib-total-count">0</strong> selected · <span id="lib-footer-status">No reports cataloged yet.</span>
           </span>
-          <button type="button" class="btn" id="btn-footer-migrate" onclick="startMigrationWithSelected()"><span id="btn-footer-migrate-text">Visual Verify (0) →</span></button>
-        </div>
-      </div>
-    </section>
-
-    <!-- =======================================================================
-         STEP 3: VISUAL VERIFY (Clean Filter-Count Strip + Focused 2-Action Rows)
-         ======================================================================= -->
-    <section id="tab-validation" class="tab-pane" style="display:none;">
-      <div class="card">
-        <div class="main-header">
-          <div>
-            <h1 id="val-report-title">Step 3: Visual Verify <span class="pill" style="font-weight:600;vertical-align:2px;">Optional</span></h1>
-            <p class="sub">Spot-check staged reports in Playwright (<code>printMode</code>) or the Bold Reports Viewer before publishing.</p>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn-ghost btn-sm" id="btn-skip-validation" onclick="skipRenderValidationAndUpload()">Skip to Publish →</button>
-            <button type="button" class="btn" id="btn-run-render-validation" onclick="startSmartRenderValidation()">▶ <span id="btn-run-validation-text">Validate All Reports</span></button>
-          </div>
-        </div>
-
-        <!-- Unified Status Filter Strip (Merges Stat Counts & Filter Chips — Zero Redundancy) -->
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
-          <div class="chips" role="group" aria-label="Filter visual check status">
-            <button type="button" class="chip active" id="val-btn-filter-all" onclick="filterValidationCards('all')">All <span class="mono" id="val-stat-total">0</span></button>
-            <button type="button" class="chip" id="val-btn-filter-passed" onclick="filterValidationCards('passed')">✓ Passed <span class="mono" id="val-stat-passed">0</span></button>
-            <button type="button" class="chip" id="val-btn-filter-offline" onclick="filterValidationCards('offline')">⚡ DB Offline <span class="mono" id="val-stat-offline">0</span></button>
-            <button type="button" class="chip" id="val-btn-filter-manual" onclick="filterValidationCards('manual')">⚠ Params <span class="mono" id="val-stat-manual">0</span></button>
-            <button type="button" class="chip" id="val-btn-filter-failed" onclick="filterValidationCards('failed')">✕ Errors <span class="mono" id="val-stat-failed">0</span></button>
-          </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <input type="text" id="val-search-input" placeholder="Search report..." style="height:34px;width:190px;padding:0 12px;border:1px solid var(--br-border-strong);border-radius:8px;font-size:13px;" oninput="onValidationSearch(this.value)">
-            <button type="button" class="btn2 btn-sm" onclick="bulkApproveQueue()" title="Auto-approve all reports passing similarity threshold">✓ Bulk Approve</button>
-            <div class="segmented" style="padding:2px;">
-              <button type="button" class="seg-btn active" id="val-view-details-btn" onclick="setValidationViewMode('details')">☰ Table</button>
-              <button type="button" class="seg-btn" id="val-view-cards-btn" onclick="setValidationViewMode('cards')">▦ Cards</button>
-            </div>
-            <button type="button" class="btn-ghost btn-sm" onclick="loadValidationSummary(true)" title="Refresh status">↻</button>
-            <button type="button" class="btn-ghost btn-sm" onclick="resetValidationResults()" title="Clear cached snapshots">🗑</button>
+            <button type="button" class="btn-ghost btn-sm" id="btn-skip-validation" onclick="skipRenderValidationAndUpload()">Skip Visual Check &amp; Publish →</button>
+            <button type="button" class="btn" id="btn-footer-migrate" onclick="startMigrationWithSelected()"><span id="btn-footer-migrate-text">Continue to Publish &amp; Cutover (0) →</span></button>
           </div>
-        </div>
-
-        <div id="val-progress-banner" class="bm-stage-banner" style="display:none;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13.5px;color:var(--br-accent);">
-              <span class="bm-spin"></span>
-              <span id="val-progress-title">Running Playwright visual check...</span>
-            </div>
-            <span id="val-progress-pct" style="font-weight:700;font-size:13px;color:var(--br-accent);">0%</span>
-          </div>
-          <div id="val-progress-detail" style="font-size:12.5px;color:var(--br-text-secondary);margin-bottom:6px;">Starting worker tabs...</div>
-          <div class="bar"><i id="val-progress-bar" style="width:0%;"></i></div>
-        </div>
-
-        <div id="val-evidence-grid" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(340px, 1fr));gap:16px;margin-bottom:16px;">
-          <div class="card" style="grid-column:1 / -1;padding:32px;text-align:center;color:var(--br-text-muted);">Loading staged reports...</div>
-        </div>
-
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-          <button type="button" class="btn2" onclick="switchTab('assess')">← Back</button>
-          <span style="font-size:12.5px;color:var(--br-text-muted);" id="val-footer-status">Ready to validate or proceed to upload.</span>
-          <button type="button" class="btn" id="btn-validation-continue" onclick="switchTab('publish')">Continue to Publish &amp; Cutover →</button>
         </div>
       </div>
     </section>
 
     <!-- =======================================================================
-         STEP 4: PUBLISH & CUTOVER (Calm 4-Stage Cascade + Collapsible Logs/Checks)
+         STEP 3: PUBLISH & CUTOVER (Uniform 4-Stage Pipeline + Exports/Cutover)
          ======================================================================= -->
     <section id="tab-publish" class="tab-pane" style="display:none;">
       <div class="card">
         <div class="main-header">
           <div>
-            <h1>Step 4: Publish &amp; Cutover</h1>
-            <p class="sub">Uploads in dependency order (Folders → Data Sources → Datasets → Reports), then switches production traffic cleanly.</p>
+            <h1>Step 3: Publish &amp; Cutover</h1>
+            <p class="sub" id="publish-subtitle">Publish in dependency order (Folders → Data Sources → Shared Datasets → Reports), export artifacts, or finalize cutover.</p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <select id="upload-conflict-policy" aria-label="Conflict resolution policy" style="height:36px;border:1px solid var(--br-border-strong);border-radius:8px;padding:0 10px;font-size:13px;">
@@ -483,10 +622,10 @@
               <option value="Overwrite">Overwrite existing</option>
               <option value="Rename">Rename (_migrated)</option>
             </select>
-            <button type="button" class="btn2 btn-sm" id="btn-upload-dryrun" onclick="runUploadDryRun()">🔍 Dry-Run</button>
+            <button type="button" class="btn2 btn-sm" id="btn-upload-dryrun" onclick="runUploadDryRun()">Dry-Run</button>
             <button type="button" class="btn2 btn-sm" id="btn-retry-failed" onclick="retryFailedItems()" style="display:none;">↻ Retry Failed</button>
             <button type="button" class="btn2 btn-sm" id="btn-pause-migration" onclick="togglePauseMigration()" style="display:none;">Pause</button>
-            <button type="button" class="btn" id="btn-start-migration-tab" onclick="startBatchUpload()">▶ Start Upload</button>
+            <button type="button" class="btn" id="btn-start-migration-tab" onclick="startBatchUpload()">Start Upload</button>
           </div>
         </div>
 
@@ -495,17 +634,17 @@
           <div class="cascade-box" id="stage-box-folders">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><small style="font-weight:700;color:var(--br-text-muted);">STAGE 1</small><span class="pill" id="stage-folders-pill">Ready</span></div>
             <strong>Folders</strong>
-            <div class="mono" style="font-size:13px;color:var(--br-text-muted);margin-top:4px;"><span id="stage-folders-count">0</span> Category</div>
+            <div class="mono" style="font-size:13px;color:var(--br-text-muted);margin-top:4px;"><span id="stage-folders-count">0</span> <span id="stage-folders-label">Categories</span></div>
           </div>
           <div class="cascade-box" id="stage-box-ds">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><small style="font-weight:700;color:var(--br-text-muted);">STAGE 2</small><span class="pill" id="stage-ds-pill">Ready</span></div>
             <strong>Data Sources</strong>
-            <div class="mono" style="font-size:13px;color:var(--br-text-muted);margin-top:4px;"><span id="stage-ds-count">0</span> Datasource</div>
+            <div class="mono" style="font-size:13px;color:var(--br-text-muted);margin-top:4px;"><span id="stage-ds-count">0</span> <span id="stage-ds-label">Data Sources</span></div>
           </div>
           <div class="cascade-box" id="stage-box-dset">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><small style="font-weight:700;color:var(--br-text-muted);">STAGE 3</small><span class="pill" id="stage-dset-pill">Ready</span></div>
             <strong>Shared Datasets</strong>
-            <div class="mono" style="font-size:13px;color:var(--br-text-muted);margin-top:4px;"><span id="stage-dset-count">0</span> Dataset</div>
+            <div class="mono" style="font-size:13px;color:var(--br-text-muted);margin-top:4px;"><span id="stage-dset-count">0</span> <span id="stage-dset-label">Shared Datasets</span></div>
           </div>
           <div class="cascade-box" id="stage-box-rep">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><small style="font-weight:700;color:var(--br-text-muted);">STAGE 4</small><span class="pill" id="stage-rep-pill">Ready</span></div>
@@ -524,27 +663,37 @@
 
         <div id="upload-dryrun-box" style="display:none;margin-bottom:16px;"></div>
 
-        <!-- Calm Cutover & URL Shim Strip -->
-        <div class="note" style="background:var(--br-surface-alt);margin-bottom:14px;padding:16px;">
+        <!-- Unified Cutover & Export Strip -->
+        <div class="note" style="background:var(--br-surface-alt);margin-bottom:14px;padding:14px 16px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
             <div style="display:flex;align-items:center;gap:12px;">
-              <label class="bm-switch" title="Redirect /ReportServer and /Reports to Bold Reports">
+              <label class="bm-switch" id="cutover-ssrs-shim-wrap" title="Redirect /ReportServer and /Reports to Bold Reports">
                 <input type="checkbox" id="setting-shim-enabled" onchange="toggleCutoverShim(this.checked)">
                 <span class="bm-switch-slider"></span>
               </label>
               <div>
-                <strong style="font-size:13.5px;display:block;">URL Compatibility Shim &amp; Cutover Sign-Off</strong>
+                <strong style="font-size:13.5px;display:block;" id="cutover-strip-title">URL Compatibility Shim &amp; Cutover Sign-Off</strong>
                 <span style="font-size:12px;color:var(--br-text-muted);" id="cutover-footer-status">Upload reports to unlock production cutover.</span>
               </div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn-ghost btn-sm" id="btn-toggle-gates" onclick="togglePublishPanel('publish-gates-drawer', this)">Pre-Flight Checks ▾</button>
               <button type="button" class="btn2 btn-sm" id="btn-delta-sync" onclick="runDeltaSyncAction()">↻ Delta Sync</button>
-              <button type="button" class="btn-dark confirm-cutover-btn" id="btn-confirm-cutover" onclick="handleConfirmCutover()">✓ Confirm Production Cutover</button>
+              <button type="button" class="btn-dark confirm-cutover-btn" id="btn-confirm-cutover" onclick="handleConfirmCutover()">Confirm Cutover</button>
             </div>
           </div>
 
-          <div id="publish-gates-drawer" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--br-border);">
+          <!-- Crystal Output Packages Strip (Prominent for Crystal runs) -->
+          <div id="crystal-publish-exports" style="display:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--br-border);align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <span style="font-size:12px;font-weight:600;color:var(--br-text-secondary);">Converted Crystal Output Package</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn2 btn-sm" id="btn-export-converted-zip" data-crystal-export="converted-rdl.zip">Download Converted RDLs (.zip)</button>
+              <button type="button" class="btn2 btn-sm" id="btn-export-summary-html-s4" data-crystal-export="summary.html">Summary Report (.html)</button>
+              <button type="button" class="btn2 btn-sm" id="btn-export-fidelity-csv-s4" data-crystal-export="fidelity.csv">Fidelity Ledger (.csv)</button>
+            </div>
+          </div>
+
+          <div id="publish-gates-drawer" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--br-border);">
             <div id="cutover-blocked-banner" style="display:none;margin-bottom:8px;font-size:12px;color:var(--br-warning-text);font-weight:600;">
               Complete the remaining checks below before finalizing cutover:
             </div>
@@ -552,7 +701,7 @@
           </div>
         </div>
 
-        <!-- Collapsible Execution Details (Logs & Server Items tucked cleanly until needed) -->
+        <!-- Collapsible Execution Details -->
         <div style="border:1px solid var(--br-border);border-radius:12px;overflow:hidden;margin-bottom:14px;">
           <button type="button" class="bm-collapse-head" id="btn-toggle-exec-details" onclick="togglePublishPanel('publish-exec-details', this)">
             <span><strong>Execution Log &amp; Bold Reports Server Items</strong> <small style="color:var(--br-text-muted);font-weight:400;margin-left:6px;" id="migration-footer-info"></small></span>
@@ -581,8 +730,6 @@
               </div>
             </div>
 
-            <!-- Reports that did NOT reach the server, each with the reason and the fix.
-                 Previously these just vanished from the count with no explanation. -->
             <div id="upload-not-uploaded-card" style="display:none;margin-top:14px;">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
                 <strong style="font-size:13px;color:var(--br-warning-text);">Not uploaded — <span id="upload-not-uploaded-count">0</span> report(s)</strong>
@@ -599,10 +746,10 @@
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-          <button type="button" class="btn2" onclick="switchTab('validation')">← Back</button>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn-ghost btn-sm" onclick="downloadReportPdf()">📄 Migration Report</button>
-            <button type="button" class="btn-ghost btn-sm" onclick="downloadSupportBundle()">📦 Support Bundle (ZIP)</button>
+          <button type="button" class="btn2" onclick="switchTab('assess')">← Back to Assess &amp; Verify</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn-ghost btn-sm" onclick="downloadReportPdf()">Migration Report (PDF)</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="downloadSupportBundle()">Support Bundle (.zip)</button>
           </div>
         </div>
       </div>
@@ -618,7 +765,7 @@
       <div>
         <span class="pill orange" style="margin-bottom:4px;">Data Source Credentials</span>
         <h3 style="margin:0;font-size:17px;">Discovered Data Sources</h3>
-        <p class="sub" style="margin:2px 0 0;">SSRS never exposes saved database passwords. Validate &amp; store credentials for sources that use SQL login.</p>
+        <p class="sub" id="drawer-ds-subtitle" style="margin:2px 0 0;">Validate and store database credentials when required by report data sources.</p>
       </div>
       <button type="button" class="modal-close-btn" onclick="closeDataSourcesDrawer()" aria-label="Close drawer">&times;</button>
     </div>
@@ -643,7 +790,7 @@
             </tr>
           </thead>
           <tbody id="conn-datasources-table">
-            <tr><td colspan="7" style="text-align:center;color:var(--br-text-muted);padding:20px;">Click "Discover &amp; Assess Catalog" in Step 1 first.</td></tr>
+            <tr><td colspan="7" id="drawer-ds-empty-row" style="text-align:center;color:var(--br-text-muted);padding:20px;">No external data sources queued yet.</td></tr>
           </tbody>
         </table>
       </div>
@@ -673,6 +820,158 @@
   </aside>
 
   <!-- =========================================================================
+       SLIDE-OVER CONTEXTUAL DRAWER: CRYSTAL PREFLIGHT, CREDENTIALS & OPTIONS
+       ========================================================================= -->
+  <div class="bm-drawer-backdrop" id="drawer-crystal-backdrop" onclick="closeCrystalSetupDrawer()"></div>
+  <aside class="bm-drawer" id="drawer-crystal-setup" aria-label="Crystal Setup, Credentials and Conversion Options">
+    <div class="bm-drawer-head">
+      <div>
+        <span class="pill orange" style="margin-bottom:4px;">Crystal .RPT Setup</span>
+        <h3 style="margin:0;font-size:17px;">Preflight, Credentials &amp; Conversion Options</h3>
+        <p class="sub" style="margin:2px 0 0;">Verify Windows Crystal runtime, store write-only keys/logons, and configure 8-phase proof behavior.</p>
+      </div>
+      <button type="button" class="modal-close-btn" onclick="closeCrystalSetupDrawer()" aria-label="Close Crystal setup drawer">&times;</button>
+    </div>
+
+    <div class="bm-drawer-body">
+      <!-- Section 1: Environment Preflight Checklist -->
+      <div class="crystal-drawer-section" id="crystal-preflight-card">
+        <div class="crystal-subcard-head">
+          <div>
+            <strong style="font-size:13.5px;display:block;">Environment Preflight Checks</strong>
+            <small style="color:var(--br-text-muted);">Throughput: Crystal conversion runs minutes-per-report (parallelism 2–4).</small>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="pill" id="crystal-preflight-drawer-pill">Checking...</span>
+            <button type="button" class="btn2 btn-sm" id="btn-crystal-drawer-preflight">↻ Re-check</button>
+          </div>
+        </div>
+        <div id="crystal-preflight-list" class="crystal-probe-list">
+          <div style="font-size:12.5px;color:var(--br-text-muted);">Click Re-check to verify SAP Crystal runtime, crpe32.dll, license, and snapshot tools.</div>
+        </div>
+      </div>
+
+      <!-- Section 2: License & Database Logons -->
+      <div class="crystal-drawer-section" id="crystal-creds-card">
+        <div class="crystal-subcard-head">
+          <strong style="font-size:13.5px;">Bold Reports License &amp; Database Logons (Write-Only)</strong>
+          <span class="pill warn" id="crystal-license-status-pill">Checking...</span>
+        </div>
+
+        <label class="f" style="margin-bottom:6px;">
+          Bold Reports License Key (stored write-only in run credential vault; never echoed)
+          <input type="password" id="crystal-license-key" class="mono" autocomplete="new-password" placeholder="Paste Bold Reports License Key to set or update">
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--br-text-secondary);cursor:pointer;margin-bottom:12px;">
+          <input type="checkbox" id="crystal-license-offline">
+          <span>Offline license key (skip online license verification)</span>
+        </label>
+
+        <div style="border-top:1px solid var(--br-border);padding-top:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <strong style="font-size:12.5px;">Database Logons (Optional)</strong>
+              <span class="pill" id="crystal-db-status-pill">None stored</span>
+            </div>
+            <div class="segmented" id="crystal-db-mode-pills" style="padding:2px;">
+              <button type="button" class="seg-btn active" data-crystal-db-mode="structured">Structured</button>
+              <button type="button" class="seg-btn" data-crystal-db-mode="raw">JSON Array</button>
+            </div>
+          </div>
+          <div id="crystal-db-structured" class="row2">
+            <label class="f" style="margin:0;">Server<input type="text" id="crystal-db-server" class="mono" placeholder="sql01.corp.local"></label>
+            <label class="f" style="margin:0;">Database<input type="text" id="crystal-db-name" class="mono" placeholder="SalesDB"></label>
+            <label class="f" style="margin:0;">Username<input type="text" id="crystal-db-user" placeholder="rpt_reader" autocomplete="off"></label>
+            <label class="f" style="margin:0;">Password<input type="password" id="crystal-db-pass" placeholder="••••••••" autocomplete="new-password"></label>
+          </div>
+          <div id="crystal-db-raw" style="display:none;">
+            <label class="f" style="margin:0;">
+              Database Logons JSON Array
+              <textarea id="crystal-db-logons" class="mono" style="height:68px;" placeholder='[{"server":"sql01","database":"SalesDB","user":"rpt_reader","password":"..."}]'></textarea>
+            </label>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--br-text-muted);cursor:pointer;margin-top:8px;">
+            <input type="checkbox" id="crystal-clear-db-logons">
+            <span>Clear stored database logons on save</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Section 3: Conversion, Proving & Opt-in AI Options -->
+      <div class="crystal-drawer-section" style="margin-bottom:0;">
+        <div class="crystal-subcard-head">
+          <strong style="font-size:13.5px;">Conversion &amp; Proof Options</strong>
+        </div>
+
+        <div class="row2">
+          <label class="f">
+            CSV Sample Data Folder (Optional)
+            <input type="text" id="crystal-data-folders" class="mono" placeholder="C:\CrystalSampleCsv">
+          </label>
+          <label class="f">
+            Designer Snapshot Mode
+            <select id="crystal-designer-mode">
+              <option value="auto" selected>Auto (Host if available)</option>
+              <option value="host">Host (BoldDesignerHost .NET 8)</option>
+              <option value="desktop">Desktop (Bold Report Designer)</option>
+              <option value="none">None (skip Designer snapshot)</option>
+            </select>
+          </label>
+          <label class="f">
+            Unmapped Marker Style
+            <select id="crystal-marker-style">
+              <option value="Visible" selected>Visible</option>
+              <option value="Annotation">Annotation</option>
+              <option value="None">None</option>
+            </select>
+          </label>
+          <div style="display:flex;flex-direction:column;gap:8px;justify-content:center;">
+            <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--br-text-secondary);cursor:pointer;">
+              <input type="checkbox" id="crystal-repair-expressions" checked>
+              <span>Repair expressions via BoldRender (Phase 5)</span>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--br-text-secondary);cursor:pointer;">
+              <input type="checkbox" id="crystal-keep-evidence" checked>
+              <span>Keep conversion evidence &amp; CSV ledgers</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="note" style="padding:10px 12px;margin-top:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--br-text);cursor:pointer;">
+              <input type="checkbox" id="crystal-ai-enabled">
+              <span>Opt-in AI Formula &amp; Layout Repair</span>
+            </label>
+            <span class="pill" id="crystal-ai-status-pill">Disabled</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--br-text-muted);margin-top:4px;">
+            Disclosure: When enabled, report extraction XML, generated RDL, and page-1 snapshots are sent to Anthropic's Claude API to repair unmapped formulas/layouts. Leave unchecked for 100% local conversion.
+          </div>
+          <div id="crystal-ai-key-wrap" style="margin-top:8px;">
+            <label class="f" style="margin:0 0 6px;">
+              Anthropic API Key (write-only)
+              <input type="password" id="crystal-ai-key" class="mono" autocomplete="new-password" placeholder="sk-ant-... (optional)">
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--br-text-muted);cursor:pointer;">
+              <input type="checkbox" id="crystal-clear-ai-key">
+              <span>Clear stored Anthropic API key on save</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bm-drawer-foot">
+      <button type="button" class="btn-ghost btn-sm" onclick="closeCrystalSetupDrawer(); openSettingsModal('crystal')">Edit Global Crystal Defaults</button>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button type="button" class="btn2 btn-sm" id="btn-crystal-save-creds">Save Keys &amp; Apply</button>
+        <button type="button" class="btn btn-sm" onclick="closeCrystalSetupDrawer()">Done</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- =========================================================================
        SETTINGS & POWER UTILITIES MODAL (All Advanced & Secondary Tools)
        ========================================================================= -->
   <div id="modal-settings-utilities" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:190;" onclick="closeSettingsModal()">
@@ -688,9 +987,10 @@
       <div style="padding:12px 20px;border-bottom:1px solid var(--br-border);background:var(--br-surface);">
         <div class="segmented" id="settings-modal-tabs">
           <button type="button" class="seg-btn active" data-stab="tuning" onclick="setSettingsTab('tuning', this)">Engine &amp; Security</button>
+          <button type="button" class="seg-btn" data-stab="crystal" onclick="setSettingsTab('crystal', this)">Crystal Defaults</button>
           <button type="button" class="seg-btn" data-stab="remap" onclick="setSettingsTab('remap', this)">Bulk Host / DB Remap</button>
           <button type="button" class="seg-btn" data-stab="rules" onclick="setSettingsTab('rules', this)">Rules &amp; Diagnostics</button>
-          <button type="button" class="seg-btn" data-stab="cleanup" onclick="setSettingsTab('cleanup', this)">Bulk Cleanup &amp; Local Paths</button>
+          <button type="button" class="seg-btn" data-stab="cleanup" onclick="setSettingsTab('cleanup', this)">Cleanup &amp; Local Paths</button>
         </div>
       </div>
 
@@ -742,7 +1042,60 @@
             </label>
           </div>
           <div style="display:flex;justify-content:flex-end;margin-top:14px;">
-            <button type="button" class="btn" id="btn-save-settings" onclick="saveSettings()">Save Engine Settings</button>
+            <button type="button" class="btn" id="btn-save-settings" onclick="saveSettings()">Save Settings</button>
+          </div>
+        </div>
+
+        <!-- Tab 2: Crystal Reports Defaults -->
+        <div id="stab-crystal" style="display:none;">
+          <p class="sub" style="margin:0 0 12px;">Global defaults for Crystal Reports (.rpt) extraction, threshold grading, and proving workers.</p>
+          <div class="grid">
+            <div>
+              <div class="row2">
+                <label class="f">Crystal Max Parallel<input type="number" id="setting-conv-parallel" value="2" min="1" max="4"></label>
+                <label class="f">Conversion Timeout (sec)<input type="number" id="setting-conv-timeout" value="600" min="60" max="3600"></label>
+              </div>
+              <div class="row2">
+                <label class="f">Designer Snapshot Mode
+                  <select id="setting-conv-designer-mode">
+                    <option value="auto" selected>Auto</option>
+                    <option value="host">Host (BoldDesignerHost)</option>
+                    <option value="desktop">Desktop Designer</option>
+                    <option value="none">None</option>
+                  </select>
+                </label>
+                <label class="f">Unmapped Marker Style
+                  <select id="setting-conv-marker-style">
+                    <option value="Visible" selected>Visible</option>
+                    <option value="Annotation">Annotation</option>
+                    <option value="None">None</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div>
+              <div class="row2">
+                <label class="f">Accept Rate Threshold (%)<input type="number" id="setting-conv-accept-rate" value="95" min="50" max="100"></label>
+                <label class="f">Design Target (%)<input type="number" id="setting-conv-design-target" value="98" min="50" max="100"></label>
+              </div>
+              <div class="row2">
+                <label class="f">Design Image Match (0.50–1.00)<input type="number" id="setting-conv-design-image-match" value="0.96" min="0.50" max="1.00" step="0.01"></label>
+                <label class="f">Preview Image Match (0.10–1.00)<input type="number" id="setting-conv-preview-match" value="0.75" min="0.10" max="1.00" step="0.01"></label>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">
+            <label class="note" style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;min-width:240px;">
+              <input type="checkbox" id="setting-conv-keep-evidence" checked>
+              <span>Keep conversion evidence (snapshots, CSV ledgers, report.html)</span>
+            </label>
+            <label class="note" style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;min-width:240px;">
+              <input type="checkbox" id="setting-conv-ai-enabled">
+              <span>Enable AI formula/layout repair by default (opt-in)</span>
+            </label>
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:14px;">
+            <button type="button" class="btn" onclick="saveSettings()">Save Settings</button>
           </div>
         </div>
 
@@ -901,15 +1254,23 @@
   <!-- Interactive Report Viewer Modal -->
   <div id="modal-interactive-viewer" class="modal-overlay" role="dialog" aria-modal="true" style="display:none;z-index:9999;">
     <div class="modal-dialog" style="max-width:92vw;width:1200px;height:90vh;display:flex;flex-direction:column;">
-      <div class="modal-header-clean" style="background:var(--br-surface-alt);">
-        <div style="display:flex;align-items:center;gap:10px;">
+      <div class="modal-header-clean" style="background:var(--br-surface-alt);gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;">
           <h3 id="interactive-viewer-title" class="modal-title-text">Report Viewer</h3>
           <span class="pill ok" id="interactive-viewer-mode-pill">Local Staged</span>
+          <div class="segmented" id="viewer-data-mode-toggle" style="padding:2px;" title="Switch between Live/Staged DB connection and offline Sample Data preview">
+            <button type="button" class="seg-btn active" id="btn-viewer-mode-live" onclick="setInteractiveViewerDataMode(false)" style="padding:3px 10px;font-size:12px;">Live / Staged DB</button>
+            <button type="button" class="seg-btn" id="btn-viewer-mode-sample" onclick="setInteractiveViewerDataMode(true)" style="padding:3px 10px;font-size:12px;">Sample Data (No DB)</button>
+          </div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;">
           <button type="button" class="btn2 btn-sm" onclick="switchViewerToDesigner()">✏ Edit in Designer</button>
           <button type="button" class="modal-close-btn" onclick="closeInteractiveViewer()" aria-label="Close viewer">&times;</button>
         </div>
+      </div>
+      <div id="interactive-viewer-offline-banner" class="note note-warn" style="display:none;margin:0;border-radius:0;border-left:0;border-right:0;padding:8px 18px;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span style="font-size:12.5px;"><strong>Database unreachable in local environment.</strong> Render with synthetic sample rows to inspect the converted layout right away.</span>
+        <button type="button" class="btn btn-sm" onclick="setInteractiveViewerDataMode(true)">Render with Sample Data →</button>
       </div>
       <div style="padding:0;flex:1;overflow:hidden;position:relative;"><div id="interactive-viewer-host" style="width:100%;height:100%;"></div></div>
     </div>
@@ -939,49 +1300,60 @@
     </div>
   </div>
 
-  <!-- Visual Comparison Slider & Pixel-Diff Modal -->
+  <!-- Visual Comparison & Unified Proof Modal -->
   <div id="modal-visual-compare" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cmp-modal-title" style="display:none;z-index:10010;">
     <div class="modal-dialog" style="max-width:94vw;width:1180px;">
-      <div class="modal-header-clean" style="background:var(--br-surface-alt);flex-wrap:wrap;gap:10px;">
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <h3 id="cmp-modal-title" class="modal-title-text">Visual Comparison &amp; Pixel Diff</h3>
-          <span class="pill" id="cmp-similarity-pill">Calculating...</span>
+      <div class="modal-header-clean" style="background:var(--br-surface-alt);gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;">
+          <h3 id="cmp-modal-title" class="modal-title-text">Visual Comparison</h3>
+          <span class="pill" id="cmp-similarity-pill">Ready</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <div class="chips" role="group" aria-label="Comparison view mode">
-            <button type="button" class="chip active" id="cmp-mode-swipe" onclick="setCompareMode('swipe')">◫ Swipe Slider</button>
-            <button type="button" class="chip" id="cmp-mode-side" onclick="setCompareMode('side')">▯▯ Side-by-Side</button>
-            <button type="button" class="chip" id="cmp-mode-diff" onclick="setCompareMode('diff')">◈ Pixel Diff</button>
-            <!-- A pixel diff cannot separate "shifted a few pixels" from "different rows came
-                 back". This mode exports both sides to CSV and diffs the records. -->
-            <button type="button" class="chip" id="cmp-mode-data" onclick="setCompareMode('data')">▤ Data Diff</button>
-          </div>
-          <label class="btn2 btn-sm" style="cursor:pointer;">📁 Reference PNG<input type="file" id="cmp-ref-file" accept="image/*" style="display:none;" onchange="loadCompareReferenceFile(event)"></label>
-          <button type="button" class="btn2 btn-sm" onclick="retryCaptureSourceSnapshot()">↻ SSRS Snapshot</button>
+          <label class="btn2 btn-sm" style="cursor:pointer;">Reference PNG<input type="file" id="cmp-ref-file" accept="image/*" style="display:none;" onchange="loadCompareReferenceFile(event)"></label>
+          <button type="button" class="btn2 btn-sm" id="btn-cmp-ssrs-snap" onclick="retryCaptureSourceSnapshot()">↻ Source Snapshot</button>
           <button type="button" class="modal-close-btn" onclick="closeVisualCompareModal()" aria-label="Close comparison">&times;</button>
         </div>
       </div>
 
-      <div class="modal-body-pad">
+      <!-- Dedicated Uncluttered Sub-Tab Strip -->
+      <div class="cmp-tabstrip">
+        <div class="chips" id="cmp-mode-chips" role="group" aria-label="Comparison view mode">
+          <button type="button" class="chip active" id="cmp-mode-swipe" onclick="setCompareMode('swipe')">Swipe</button>
+          <button type="button" class="chip" id="cmp-mode-side" onclick="setCompareMode('side')">Side-by-Side</button>
+          <button type="button" class="chip" id="cmp-mode-diff" onclick="setCompareMode('diff')">Pixel Diff</button>
+          <button type="button" class="chip cmp-ssrs-only" id="cmp-mode-data" onclick="setCompareMode('data')">Data Diff</button>
+          <span class="cmp-divider-v cmp-crystal-only" style="display:none;" aria-hidden="true"></span>
+          <button type="button" class="chip cmp-crystal-only" id="cmp-mode-crystal-design" data-cmp-mode="crystal-design" style="display:none;">Crystal vs Bold Design</button>
+          <button type="button" class="chip cmp-crystal-only" id="cmp-mode-crystal-preview" data-cmp-mode="crystal-preview" style="display:none;">Preview Pages</button>
+          <button type="button" class="chip cmp-crystal-only" id="cmp-mode-fidelity" data-cmp-mode="fidelity" style="display:none;">Fidelity Ledger</button>
+          <button type="button" class="chip cmp-crystal-only" id="cmp-mode-evidence" data-cmp-mode="evidence" style="display:none;">Evidence</button>
+        </div>
+      </div>
+
+      <div class="modal-body-pad" style="max-height:74vh;overflow-y:auto;">
+        <div id="cmp-crystal-layer-bar" class="cmp-layer-bar" style="display:none;">
+          <span style="font-weight:600;color:var(--br-text-secondary);">Compare Image Pair</span>
+          <div class="segmented" id="cmp-layer-pills" style="padding:2px;"></div>
+        </div>
         <div id="cmp-source-notice" class="note" style="display:none;margin-bottom:10px;font-size:12.5px;"></div>
         <div id="cmp-pane-swipe">
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
-            <span class="cmp-label-badge">Left: Source (SSRS)</span>
+            <span class="cmp-label-badge" id="cmp-swipe-left-label">Left: Source</span>
             <input type="range" id="cmp-swipe-range" min="0" max="100" value="50" oninput="onCompareSliderInput(this.value)" style="flex:1;accent-color:var(--br-accent);" aria-label="Swipe comparison slider">
-            <span class="cmp-label-badge">Right: Migrated (Bold Reports)</span>
+            <span class="cmp-label-badge" id="cmp-swipe-right-label">Right: Migrated (Bold Reports)</span>
           </div>
           <div class="cmp-stage">
             <div class="cmp-swipe-container">
               <img id="cmp-after-img" src="" alt="Migrated Bold Reports Render">
-              <div class="cmp-swipe-top" id="cmp-swipe-top" style="clip-path:inset(0 50% 0 0);"><img id="cmp-before-img" src="" alt="Source SSRS Render"></div>
+              <div class="cmp-swipe-top" id="cmp-swipe-top" style="clip-path:inset(0 50% 0 0);"><img id="cmp-before-img" src="" alt="Source Render"></div>
               <div class="cmp-swipe-divider" id="cmp-swipe-divider" style="left:50%;"><div class="cmp-swipe-handle">⇄</div></div>
             </div>
           </div>
         </div>
         <div id="cmp-pane-side" style="display:none;">
           <div class="cmp-side-grid">
-            <div class="cmp-stage" style="padding:8px;"><span class="cmp-label-badge">Source (SSRS / Reference)</span><img id="cmp-side-before" src="" alt="Source SSRS Render" style="width:100%;height:auto;display:block;border-radius:4px;"></div>
-            <div class="cmp-stage" style="padding:8px;"><span class="cmp-label-badge">Migrated (Bold Reports)</span><img id="cmp-side-after" src="" alt="Migrated Bold Reports Render" style="width:100%;height:auto;display:block;border-radius:4px;"></div>
+            <div class="cmp-stage" style="padding:8px;"><span class="cmp-label-badge" id="cmp-side-left-label">Source / Reference</span><img id="cmp-side-before" src="" alt="Source Render" style="width:100%;height:auto;display:block;border-radius:4px;"></div>
+            <div class="cmp-stage" style="padding:8px;"><span class="cmp-label-badge" id="cmp-side-right-label">Migrated (Bold Reports)</span><img id="cmp-side-after" src="" alt="Migrated Bold Reports Render" style="width:100%;height:auto;display:block;border-radius:4px;"></div>
           </div>
         </div>
         <div id="cmp-pane-diff" style="display:none;">
@@ -998,8 +1370,34 @@
             </div>
           </div>
         </div>
+        <div id="cmp-pane-crystal-design" style="display:none;">
+          <div id="cmp-crystal-design-body" role="status" aria-live="polite">
+            <div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">Loading Crystal vs RDL design artifacts...</div>
+          </div>
+        </div>
+        <div id="cmp-pane-crystal-preview" style="display:none;">
+          <div id="cmp-crystal-preview-body" role="status" aria-live="polite">
+            <div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">Loading Crystal vs Bold preview artifacts...</div>
+          </div>
+        </div>
+        <div id="cmp-pane-fidelity" style="display:none;">
+          <div id="cmp-fidelity-body" role="status" aria-live="polite">
+            <div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">Loading construct fidelity ledger...</div>
+          </div>
+        </div>
+        <div id="cmp-pane-evidence" style="display:none;">
+          <div id="cmp-evidence-body" role="status" aria-live="polite">
+            <div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">Loading Crystal conversion evidence...</div>
+          </div>
+        </div>
       </div>
-      <div class="modal-footer-end"><button type="button" class="btn2" onclick="closeVisualCompareModal()">Close</button></div>
+      <div class="modal-footer-end" style="justify-content:space-between;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn2 btn-sm" onclick="openActiveCompareInViewer()">View in Viewer</button>
+          <button type="button" class="btn2 btn-sm" onclick="openActiveCompareInDesigner()">✏ Edit in Designer</button>
+        </div>
+        <button type="button" class="btn2" onclick="closeVisualCompareModal()">Close</button>
+      </div>
     </div>
   </div>
 
@@ -1038,8 +1436,8 @@
       </div>
       <div class="modal-body-pad">
         <div class="diff-split">
-          <div class="diff-pane"><div class="diff-pane-title">Original Source RDL</div><pre class="diff-code" id="rdl-code-original"></pre></div>
-          <div class="diff-pane"><div class="diff-pane-title">Transformed / Staged RDL</div><pre class="diff-code" id="rdl-code-transformed"></pre></div>
+          <div class="diff-pane"><div class="diff-pane-title" id="rdl-pane-left-title">Original Source RDL</div><pre class="diff-code" id="rdl-code-original"></pre></div>
+          <div class="diff-pane"><div class="diff-pane-title" id="rdl-pane-right-title">Transformed / Staged RDL</div><pre class="diff-code" id="rdl-code-transformed"></pre></div>
         </div>
       </div>
       <div class="modal-footer-end" style="justify-content:space-between;">
@@ -1065,15 +1463,15 @@
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-viewer.min.js"></script>
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-designer.min.js"></script>
 
-  <script src="/js/api.js?v=5.2"></script>
-  <script src="/js/app.js?v=5.2"></script>
-  <script src="/js/modals.js?v=5.2"></script>
-  <script src="/js/connections.js?v=5.2"></script>
-  <script src="/js/library.js?v=5.2"></script>
-  <script src="/js/validation.js?v=5.2"></script>
-  <script src="/js/migration.js?v=5.2"></script>
-  <script src="/js/tools.js?v=5.2"></script>
-  <script src="/js/bolddelete.js?v=5.2"></script>
+  <script src="/js/api.js?v=6.0"></script>
+  <script src="/js/app.js?v=6.0"></script>
+  <script src="/js/modals.js?v=6.0"></script>
+  <script src="/js/connections.js?v=6.0"></script>
+  <script src="/js/library.js?v=6.0"></script>
+  <script src="/js/validation.js?v=6.0"></script>
+  <script src="/js/migration.js?v=6.0"></script>
+  <script src="/js/tools.js?v=6.0"></script>
+  <script src="/js/bolddelete.js?v=6.0"></script>
 </body>
 
 </html>

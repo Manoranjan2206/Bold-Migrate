@@ -1,0 +1,23 @@
+﻿Mapping summary for G11 Charts
+============================================================
+
+G11 Charts.rdl  ((main))
+  Unmapped      0
+  Mapped        1863
+  Approximated  6
+  NoEquivalent  0
+  NotApplicable 764
+  Expressions compiled: 35, failed (repaired): 0
+  Report code: ok
+  Bold Reports load check: skipped (Bold Reports RDL assembly not found (); load check skipped)
+
+Unmapped (0)
+
+NoEquivalent (0)
+
+Approximated (6)
+     2  ReportItem ChartStyle/PieSize — pie drawn in the middle 84% of the chart area
+     2  ReportItem ChartStyle/LegendLayout — entries show the category; Bold Reports does not fill #VALX/#PERCENT in a legend text, so the percentage is not in the legend
+     1  ReportOptions EnableUseCaseInsensitiveSQLData — groups, sorts and filters ignore case; comparisons written inside formulas stay case-sensitive
+     1  ReportItem ChartStyle/ShowLegend — the legend shows the one series (the value); Crystal lists each category with its colour, and the bars take those colours
+

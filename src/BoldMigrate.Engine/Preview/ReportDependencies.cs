@@ -22,7 +22,7 @@ public sealed class ReportDependencies
         try
         {
             using var stream = new MemoryStream(rdl);
-            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             doc = XDocument.Load(reader);
         }
         catch (XmlException)
@@ -64,7 +64,7 @@ public sealed class ReportDependencies
         try
         {
             using var stream = new MemoryStream(rsd);
-            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             var doc = XDocument.Load(reader);
             var value = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "DataSourceReference")?.Value.Trim();
             return string.IsNullOrEmpty(value) ? null : value;
@@ -83,7 +83,7 @@ public sealed class ReportDependencies
         try
         {
             using var stream = new MemoryStream(content);
-            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             var doc = XDocument.Load(reader);
             return doc.Root?.Name.LocalName == "Report";
         }

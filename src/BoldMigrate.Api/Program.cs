@@ -2,6 +2,7 @@ using BoldMigrate.Api.Health;
 using BoldMigrate.Api.Middleware;
 using BoldMigrate.Core.Configuration;
 using BoldMigrate.Core.Interfaces;
+using BoldMigrate.Engine.Conversion;
 using BoldMigrate.Engine.DeltaSync;
 using BoldMigrate.Engine.ExpressionTester;
 using BoldMigrate.Engine.LocalFolder;
@@ -96,6 +97,11 @@ builder.Services.AddScoped<DeltaSyncEngine>();
 builder.Services.AddScoped<BoldMigrate.Api.Preview.StagedReportSession>();
 builder.Services.AddScoped<LocalFolderMigrationService>();
 builder.Services.AddSingleton<ExpressionTesterEngine>();
+builder.Services.AddSingleton<CrystalWorkerLocator>();
+builder.Services.AddSingleton<ICrystalPreflightService, CrystalPreflightService>();
+builder.Services.AddSingleton<ICrystalWorkerClient, CrystalWorkerClient>();
+builder.Services.AddScoped<ICrystalConversionService, CrystalConversionService>();
+builder.Services.AddSingleton<CrystalExportService>();
 
 // Orchestrator (Single instance hosted background service)
 builder.Services.AddSingleton<MigrationOrchestrator>();
@@ -207,63 +213,109 @@ using (var scope = app.Services.CreateScope())
         app.Logger.LogError(ex, "Could not remove duplicate catalog items.");
     }
 
-    // ReportRecords gained local-edit tracking for the Step 4 designer. The columns are added
-    // in place (nullable / defaulted) so existing run data is kept.
+    // Additive schema upgrades for existing SQLite databases (EnsureCreated is a no-op when
+    // boldmigrate.db already exists). All columns added below are nullable or defaulted so
+    // existing SSRS run data is preserved without loss.
     try
     {
         var conn = db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync();
 
-        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using (var probe = conn.CreateCommand())
+        static async Task EnsureColumnsAsync(
+            System.Data.Common.DbConnection connection,
+            string tableName,
+            IEnumerable<(string Name, string Definition)> columns)
         {
-            probe.CommandText = "SELECT name FROM pragma_table_info('ReportRecords');";
-            using var reader = await probe.ExecuteReaderAsync();
-            while (await reader.ReadAsync()) existing.Add(reader.GetString(0));
+            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var probe = connection.CreateCommand())
+            {
+                probe.CommandText = $"SELECT name FROM pragma_table_info('{tableName}');";
+                using var reader = await probe.ExecuteReaderAsync();
+                while (await reader.ReadAsync()) existing.Add(reader.GetString(0));
+            }
+
+            foreach (var (name, def) in columns)
+            {
+                if (!existing.Contains(name))
+                {
+                    using var alter = connection.CreateCommand();
+                    alter.CommandText = $"ALTER TABLE {tableName} ADD COLUMN {name} {def};";
+                    await alter.ExecuteNonQueryAsync();
+                }
+            }
         }
 
-        if (!existing.Contains("LocalEditUtc"))
-        {
-            await db.Database.ExecuteSqlRawAsync("ALTER TABLE ReportRecords ADD COLUMN LocalEditUtc TEXT NULL;");
-        }
-        if (!existing.Contains("LocalEditPendingUpload"))
-        {
-            await db.Database.ExecuteSqlRawAsync(
-                "ALTER TABLE ReportRecords ADD COLUMN LocalEditPendingUpload INTEGER NOT NULL DEFAULT 0;");
-        }
-        if (!existing.Contains("FeatureTags"))
-        {
-            await db.Database.ExecuteSqlRawAsync("ALTER TABLE ReportRecords ADD COLUMN FeatureTags TEXT NULL;");
-        }
+        await EnsureColumnsAsync(conn, "MigrationRuns",
+        [
+            ("SourceKind", "TEXT NOT NULL DEFAULT 'SsrsRest'"),
+            ("SourceFolderPath", "TEXT NULL"),
+            ("ConversionPhaseSummary", "TEXT NULL")
+        ]);
 
-        var valExisting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using (var probe = conn.CreateCommand())
-        {
-            probe.CommandText = "SELECT name FROM pragma_table_info('ValidationResults');";
-            using var reader = await probe.ExecuteReaderAsync();
-            while (await reader.ReadAsync()) valExisting.Add(reader.GetString(0));
-        }
+        await EnsureColumnsAsync(conn, "CatalogItems",
+        [
+            ("SourceFormat", "TEXT NOT NULL DEFAULT 'Rdl'"),
+            ("SourceContentHash", "TEXT NULL"),
+            ("ConvertedRelativePath", "TEXT NULL")
+        ]);
 
-        if (!valExisting.Contains("RenderStatus"))
-        {
-            await db.Database.ExecuteSqlRawAsync("ALTER TABLE ValidationResults ADD COLUMN RenderStatus TEXT NULL;");
-        }
-        if (!valExisting.Contains("RenderDurationMs"))
-        {
-            await db.Database.ExecuteSqlRawAsync("ALTER TABLE ValidationResults ADD COLUMN RenderDurationMs INTEGER NULL;");
-        }
-        if (!valExisting.Contains("ScreenshotRelativePath"))
-        {
-            await db.Database.ExecuteSqlRawAsync("ALTER TABLE ValidationResults ADD COLUMN ScreenshotRelativePath TEXT NULL;");
-        }
-        if (!valExisting.Contains("ErrorMessage"))
-        {
-            await db.Database.ExecuteSqlRawAsync("ALTER TABLE ValidationResults ADD COLUMN ErrorMessage TEXT NULL;");
-        }
+        await EnsureColumnsAsync(conn, "ReportRecords",
+        [
+            ("LocalEditUtc", "TEXT NULL"),
+            ("LocalEditPendingUpload", "INTEGER NOT NULL DEFAULT 0"),
+            ("FeatureTags", "TEXT NULL"),
+            ("ConversionOutcome", "TEXT NULL"),
+            ("ConversionVerdict", "TEXT NULL"),
+            ("ConversionRate", "REAL NULL"),
+            ("MappingRate", "REAL NULL"),
+            ("ExpressionRate", "REAL NULL"),
+            ("DesignRate", "REAL NULL"),
+            ("PreviewRate", "REAL NULL"),
+            ("ConversionSummary", "TEXT NULL"),
+            ("FidelityMapped", "INTEGER NOT NULL DEFAULT 0"),
+            ("FidelityApproximated", "INTEGER NOT NULL DEFAULT 0"),
+            ("FidelityNoEquivalent", "INTEGER NOT NULL DEFAULT 0"),
+            ("FidelityUnmapped", "INTEGER NOT NULL DEFAULT 0"),
+            ("FidelityNotApplicable", "INTEGER NOT NULL DEFAULT 0")
+        ]);
+
+        await EnsureColumnsAsync(conn, "ValidationResults",
+        [
+            ("RenderStatus", "TEXT NULL"),
+            ("RenderDurationMs", "INTEGER NULL"),
+            ("ScreenshotRelativePath", "TEXT NULL"),
+            ("ErrorMessage", "TEXT NULL")
+        ]);
+
+        await db.Database.ExecuteSqlRawAsync(@"
+            CREATE TABLE IF NOT EXISTS FidelityFindings (
+                Id TEXT NOT NULL CONSTRAINT PK_FidelityFindings PRIMARY KEY,
+                RunId TEXT NOT NULL,
+                CatalogItemId TEXT NOT NULL,
+                Path TEXT NOT NULL,
+                Construct TEXT NOT NULL,
+                Status TEXT NOT NULL,
+                Detail TEXT NULL,
+                ArticleUrl TEXT NULL,
+                SourceExcerpt TEXT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_FidelityFindings_RunId_CatalogItemId ON FidelityFindings (RunId, CatalogItemId);
+            CREATE INDEX IF NOT EXISTS IX_FidelityFindings_Construct_Status ON FidelityFindings (Construct, Status);
+
+            CREATE TABLE IF NOT EXISTS ConversionArtifacts (
+                Id TEXT NOT NULL CONSTRAINT PK_ConversionArtifacts PRIMARY KEY,
+                RunId TEXT NOT NULL,
+                CatalogItemId TEXT NOT NULL,
+                Kind TEXT NOT NULL,
+                RelativePath TEXT NOT NULL,
+                SizeBytes INTEGER NOT NULL,
+                CreatedUtc TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_ConversionArtifacts_RunId_CatalogItemId ON ConversionArtifacts (RunId, CatalogItemId);");
     }
     catch (Exception ex)
     {
-        app.Logger.LogError(ex, "Could not bring the ReportRecords schema up to date.");
+        app.Logger.LogError(ex, "Could not bring the SQLite schema up to date.");
     }
 }
 

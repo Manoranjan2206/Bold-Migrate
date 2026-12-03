@@ -1,10 +1,13 @@
 using System.Net;
+using System.Text.Json;
 using BoldMigrate.Core;
+using BoldMigrate.Core.Common;
 using BoldMigrate.Core.Dto;
 using BoldMigrate.Core.Enums;
 using BoldMigrate.Core.Interfaces;
 using BoldMigrate.Core.Models;
 using BoldMigrate.Core.StateMachine;
+using BoldMigrate.Engine.Conversion;
 using BoldMigrate.Engine.DeltaSync;
 using BoldMigrate.Engine.ExpressionTester;
 using BoldMigrate.Engine.LocalFolder;
@@ -35,6 +38,8 @@ public class MigrationController : ControllerBase
     private readonly BoldMigrate.Engine.Validation.RenderValidationEngine _renderValidation;
     private readonly IStagedReportRenderer _stagedRenderer;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ICrystalConversionService _crystalConversion;
+    private readonly CrystalExportService _crystalExports;
 
     public MigrationController(
         IMigrationOrchestrator orchestrator,
@@ -48,7 +53,9 @@ public class MigrationController : ControllerBase
         BoldMigrate.Core.Configuration.MigrationSettings settings,
         BoldMigrate.Engine.Validation.RenderValidationEngine renderValidation,
         IStagedReportRenderer stagedRenderer,
-        IServiceScopeFactory scopeFactory)
+        IServiceScopeFactory scopeFactory,
+        ICrystalConversionService crystalConversion,
+        CrystalExportService crystalExports)
     {
         _orchestrator = orchestrator;
         _store = store;
@@ -62,6 +69,8 @@ public class MigrationController : ControllerBase
         _renderValidation = renderValidation;
         _stagedRenderer = stagedRenderer;
         _scopeFactory = scopeFactory;
+        _crystalConversion = crystalConversion;
+        _crystalExports = crystalExports;
     }
 
     [HttpPost("runs")]
@@ -76,7 +85,18 @@ public class MigrationController : ControllerBase
             }
         }
 
-        var run = await _orchestrator.CreateOrGetActiveRunAsync(req.Name ?? "SSRS Migration", req.SourceUrl ?? "http://localhost/ReportServer", ct);
+        var kind = req.SourceKind ?? SourceKind.SsrsRest;
+        var defaultName = kind is SourceKind.CrystalFolder or SourceKind.CrystalUpload
+            ? "Crystal Reports Migration"
+            : "SSRS Migration";
+        var defaultUrl = kind switch
+        {
+            SourceKind.CrystalFolder => string.Empty,
+            SourceKind.CrystalUpload => "uploaded-crystal-reports",
+            _ => "http://localhost/ReportServer"
+        };
+
+        var run = await _orchestrator.CreateOrGetActiveRunAsync(req.Name ?? defaultName, req.SourceUrl ?? defaultUrl, kind, ct);
         return Ok(run);
     }
 
@@ -211,6 +231,16 @@ public class MigrationController : ControllerBase
 
         if (probe.Success)
         {
+            if (run.SourceKind is SourceKind.SsrsRest or SourceKind.SsrsSoap ||
+                (await _store.GetCatalogItemsAsync(id, ct: ct)).Count == 0)
+            {
+                run.SourceKind = api == SourceApi.Soap2010 ? SourceKind.SsrsSoap : SourceKind.SsrsRest;
+                if (string.IsNullOrWhiteSpace(run.Name)
+                    || string.Equals(run.Name, "Migration Run", StringComparison.OrdinalIgnoreCase))
+                {
+                    run.Name = "SSRS Live Migration";
+                }
+            }
             run.SourceServerUrl = req.SourceUrl;
             run.SourceApi = api;
             run.SourceVersion = probe.SourceVersion ?? "Unknown";
@@ -435,7 +465,24 @@ public class MigrationController : ControllerBase
                 featureTags = r.FeatureTags,
                 parameterCount = r.ParameterCount,
                 dataSourceRefs = r.DataSourceRefs,
-                uploadAttempts = r.UploadAttempts
+                uploadAttempts = r.UploadAttempts,
+                sourceFormat = item?.SourceFormat.ToString() ?? "Unknown",
+                conversionOutcome = r.ConversionOutcome,
+                conversionVerdict = r.ConversionVerdict,
+                conversionRate = r.ConversionRate,
+                mappingRate = r.MappingRate,
+                expressionRate = r.ExpressionRate,
+                designRate = r.DesignRate,
+                previewRate = r.PreviewRate,
+                conversionSummary = r.ConversionSummary,
+                fidelity = new
+                {
+                    mapped = r.FidelityMapped,
+                    approximated = r.FidelityApproximated,
+                    noEquivalent = r.FidelityNoEquivalent,
+                    unmapped = r.FidelityUnmapped,
+                    notApplicable = r.FidelityNotApplicable
+                }
             };
         });
 
@@ -504,14 +551,17 @@ public class MigrationController : ControllerBase
             transformedRdl = await System.IO.File.ReadAllTextAsync(item.StagedFilePath, ct);
         }
 
-        var originalPath = _staging.ResolveOriginalPath(id, item.SourcePath);
-        if (!string.IsNullOrWhiteSpace(originalPath) && System.IO.File.Exists(originalPath))
+        if (item.SourceFormat != SourceItemFormat.Rpt)
         {
-            originalRdl = await System.IO.File.ReadAllTextAsync(originalPath, ct);
-        }
-        else
-        {
-            originalRdl = transformedRdl;
+            var originalPath = _staging.ResolveOriginalPath(id, item.SourcePath);
+            if (!string.IsNullOrWhiteSpace(originalPath) && System.IO.File.Exists(originalPath))
+            {
+                originalRdl = await System.IO.File.ReadAllTextAsync(originalPath, ct);
+            }
+            else
+            {
+                originalRdl = transformedRdl;
+            }
         }
 
         return Ok(new
@@ -628,7 +678,14 @@ public class MigrationController : ControllerBase
         string? ErrorMessage,
         string? Summary,
         List<string> FeatureTags,
-        int ParameterCount);
+        int ParameterCount,
+        bool CrystalArtifactsAvailable,
+        string? CrystalDesignThumbUrl,
+        string? CrystalPreviewThumbUrl,
+        string? BoldPreviewThumbUrl,
+        string? BoldDesignerThumbUrl,
+        string? ConversionVerdict,
+        double? ConversionRate);
 
     [HttpGet("runs/{id:guid}/validation-summary")]
     public async Task<IActionResult> GetValidationSummary(Guid id, CancellationToken ct)
@@ -639,6 +696,9 @@ public class MigrationController : ControllerBase
         var latestByReport = (await _store.GetValidationResultsByRunAsync(id, ct))
             .GroupBy(v => v.ReportId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(v => v.RunUtc).First());
+        var artifactsByReport = (await _store.GetConversionArtifactsByRunAsync(id, ct))
+            .GroupBy(a => a.CatalogItemId)
+            .ToDictionary(g => g.Key, g => g.ToList());
 
         var cards = new List<ValidationSummaryCardDto>(reports.Count);
 
@@ -646,6 +706,7 @@ public class MigrationController : ControllerBase
         {
             records.TryGetValue(report.Id, out var record);
             latestByReport.TryGetValue(report.Id, out var latest);
+            artifactsByReport.TryGetValue(report.Id, out var artList);
 
             var featureTags = (record?.FeatureTags ?? string.Empty)
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -656,6 +717,21 @@ public class MigrationController : ControllerBase
                                                 record?.State == ReportState.AwaitingReview ? "NeedsManualCheck" :
                                                 record?.State == ReportState.ValidationFailed ? "Failed" : "NotValidated");
 
+            string? ArtifactUrl(string kind) =>
+                artList != null && artList.Any(a => string.Equals(a.Kind, kind, StringComparison.OrdinalIgnoreCase))
+                    ? $"/api/migration/runs/{id}/reports/{report.Id}/crystal-artifacts/{kind}"
+                    : null;
+
+            var crystalDesignUrl = ArtifactUrl("CrystalDesignPng");
+            var crystalPreviewUrl = ArtifactUrl("CrystalPreviewPng");
+            var boldPreviewUrl = ArtifactUrl("BoldPreviewPng");
+            var boldDesignerUrl = ArtifactUrl("BoldDesignerPng");
+            var crystalArtifactsAvailable = artList is { Count: > 0 };
+
+            var screenshotUrl = !string.IsNullOrEmpty(latest?.ScreenshotRelativePath)
+                ? latest.ScreenshotRelativePath
+                : (boldPreviewUrl ?? boldDesignerUrl);
+
             cards.Add(new ValidationSummaryCardDto(
                 report.Id,
                 report.Name,
@@ -663,11 +739,18 @@ public class MigrationController : ControllerBase
                 status,
                 record?.State.ToString() ?? "Unknown",
                 latest?.RenderDurationMs,
-                latest?.ScreenshotRelativePath,
+                screenshotUrl,
                 latest?.ErrorMessage,
-                latest?.RenderSummary,
+                latest?.RenderSummary ?? record?.ConversionSummary,
                 featureTags,
-                record?.ParameterCount ?? 0));
+                record?.ParameterCount ?? 0,
+                crystalArtifactsAvailable,
+                crystalDesignUrl,
+                crystalPreviewUrl,
+                boldPreviewUrl,
+                boldDesignerUrl,
+                record?.ConversionVerdict,
+                record?.ConversionRate));
         }
 
         var total = cards.Count;
@@ -844,6 +927,7 @@ public class MigrationController : ControllerBase
     [HttpGet("runs/{id:guid}/cutover")]
     public async Task<IActionResult> GetCutoverGates(Guid id, CancellationToken ct)
     {
+        var run = await _store.GetRunAsync(id, ct);
         var reports = await _store.GetReportRecordsAsync(id, ct: ct);
         var catalogReports = await _store.GetCatalogItemsAsync(id, ItemType.Report, ct);
         var validatedReportIds = (await _store.GetValidationResultsByRunAsync(id, ct))
@@ -862,6 +946,7 @@ public class MigrationController : ControllerBase
         // A report counts as validated only when a measured validation result exists for it.
         var validatedCount = uploadedItems.Count(item => validatedReportIds.Contains(item.Id));
 
+        var isCrystalRun = run?.SourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload;
         var allReady = actuallyUploaded > 0
                        && validatedCount == actuallyUploaded
                        && awaitingReview == 0
@@ -869,7 +954,7 @@ public class MigrationController : ControllerBase
                        && validationFailed == 0
                        && notStarted == 0;
 
-        var gates = new[]
+        var gates = new List<object>
         {
             new
             {
@@ -877,7 +962,7 @@ public class MigrationController : ControllerBase
                 passed = actuallyUploaded > 0,
                 detail = actuallyUploaded > 0
                     ? $"{actuallyUploaded} of {catalogReports.Count} reports uploaded to Bold Reports"
-                    : "0 reports uploaded. Complete Step 5 (Upload Pipeline) with valid Bold Reports credentials first."
+                    : "0 reports uploaded. Run Start Upload in Step 3 with valid Bold Reports credentials first."
             },
             new
             {
@@ -885,7 +970,7 @@ public class MigrationController : ControllerBase
                 passed = actuallyUploaded > 0 && validatedCount == actuallyUploaded,
                 detail = actuallyUploaded == 0
                     ? "No reports uploaded yet"
-                    : $"{validatedCount} of {actuallyUploaded} uploaded reports have a measured source-vs-destination result"
+                    : $"{validatedCount} of {actuallyUploaded} uploaded reports have a measured validation result"
             },
             new
             {
@@ -910,16 +995,20 @@ public class MigrationController : ControllerBase
                 detail = notStarted == 0
                     ? "All selected reports have been through the pipeline"
                     : $"{notStarted} selected report(s) have not been uploaded yet"
-            },
-            new
+            }
+        };
+
+        if (!isCrystalRun)
+        {
+            gates.Add(new
             {
                 name = "URL compatibility shim configured",
                 passed = _settings.UrlShimEnabled,
                 detail = _settings.UrlShimEnabled
                     ? $"Shim enabled on {_settings.UrlShimListenPath}"
                     : "Disabled in Settings. Optional — only needed to keep existing SSRS bookmarks working."
-            }
-        };
+            });
+        }
 
         // The shim gate is advisory: a team that is not preserving old SSRS URLs can cut over
         // without it, so it is reported but does not gate readiness.
@@ -927,8 +1016,10 @@ public class MigrationController : ControllerBase
         {
             ready = allReady,
             gates,
-            gateCount = gates.Length,
-            advisoryGates = new[] { "URL compatibility shim configured" }
+            gateCount = gates.Count,
+            advisoryGates = isCrystalRun
+                ? Array.Empty<string>()
+                : new[] { "URL compatibility shim configured" }
         });
     }
 
@@ -942,7 +1033,7 @@ public class MigrationController : ControllerBase
             return BadRequest(new
             {
                 success = false,
-                message = "Cannot cutover: 0 reports have been uploaded to Bold Reports. Connect to Bold Reports in Step 1 and execute Step 5: Upload Pipeline first."
+                message = "Cannot cutover: 0 reports have been uploaded to Bold Reports. Connect to Bold Reports in Step 1 and complete upload in Step 3 first."
             });
         }
 
@@ -983,7 +1074,21 @@ public class MigrationController : ControllerBase
             reportsClean = reports.Count(r => r.Bucket == ReportBucket.Clean),
             reportsAutoFixed = reports.Count(r => r.Bucket == ReportBucket.AutoFixed),
             reportsNeedsReview = reports.Count(r => r.Bucket == ReportBucket.NeedsReview),
-            reportsBlocked = reports.Count(r => r.Bucket == ReportBucket.Blocked)
+            reportsBlocked = reports.Count(r => r.Bucket == ReportBucket.Blocked),
+            sourceKind = run.SourceKind.ToString(),
+            sourceFolderPath = run.SourceFolderPath,
+            conversionPhaseSummary = run.ConversionPhaseSummary,
+            reportsConverting = reports.Count(r => r.State == ReportState.Converting),
+            reportsConverted = reports.Count(r => string.Equals(r.ConversionOutcome, "Converted", StringComparison.OrdinalIgnoreCase) ||
+                                                  string.Equals(r.ConversionOutcome, "ConvertedWithGaps", StringComparison.OrdinalIgnoreCase)),
+            fidelityTotals = new
+            {
+                mapped = reports.Sum(r => r.FidelityMapped),
+                approximated = reports.Sum(r => r.FidelityApproximated),
+                noEquivalent = reports.Sum(r => r.FidelityNoEquivalent),
+                unmapped = reports.Sum(r => r.FidelityUnmapped),
+                notApplicable = reports.Sum(r => r.FidelityNotApplicable)
+            }
         });
     }
 
@@ -1558,30 +1663,30 @@ public class MigrationController : ControllerBase
 
             ReportState.AwaitingReview => (
                 "Waiting for manual review — validation could not confirm it renders correctly (usually prompt parameters with no default).",
-                "Open it in Step 3, check the preview, then Approve it. Or use Skip Validation to accept it as-is."),
+                "Open it in Step 2, check the preview, then Approve it. Or use Skip Validation to accept it as-is."),
 
             ReportState.ValidationFailed => (
                 "Render validation failed, so the upload gate held it back.",
-                "Open the failure snapshot in Step 3 to see what the viewer showed, fix the report, then re-validate."),
+                "Open the failure snapshot in Step 2 to see what the viewer showed, fix the report, then re-validate."),
 
             ReportState.Flagged => (
                 "Flagged for designer attention during review.",
-                "Edit it in the Step 3 designer, then Approve it."),
+                "Edit it in the Step 2 designer, then Approve it."),
 
             ReportState.UploadFailed => (
                 "The upload to Bold Reports failed.",
-                "Use Retry Failed in Step 4; check the execution log for the server's error."),
+                "Use Retry Failed in Step 3; check the execution log for the server's error."),
 
             ReportState.Uploading => (
                 "Left mid-upload by a restart, so its outcome is unknown.",
-                "Use Retry Failed in Step 4 to re-upload it."),
+                "Use Retry Failed in Step 3 to re-upload it."),
 
             ReportState.Discovered or ReportState.Staged or ReportState.Analysed or ReportState.Queued => (
                 "Never validated, and the upload gate only accepts validated or approved reports.",
-                "Run validation in Step 3, or use Skip Validation, then upload again."),
+                "Run validation in Step 2, or use Skip Visual Check & Publish, then upload again."),
 
             _ => ($"Not uploaded (state: {state}).",
-                  "Re-run validation in Step 3, then upload again.")
+                  "Re-run validation in Step 2, then upload again.")
         };
     }
 
@@ -1960,6 +2065,26 @@ public class MigrationController : ControllerBase
             return PhysicalFile(sourcePngPath, "image/png");
         }
 
+        if (run.SourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload)
+        {
+            var artifacts = await _store.GetConversionArtifactsByReportAsync(reportId, ct);
+            var crystalArt = artifacts.FirstOrDefault(a => string.Equals(a.Kind, "CrystalPreviewPng", StringComparison.OrdinalIgnoreCase))
+                ?? artifacts.FirstOrDefault(a => string.Equals(a.Kind, "CrystalDesignPng", StringComparison.OrdinalIgnoreCase));
+
+            if (crystalArt != null)
+            {
+                var stagingRoot = Path.GetFullPath(_staging.GetRunStagingPath(id));
+                var prefix = stagingRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                var artPath = Path.GetFullPath(Path.Combine(stagingRoot, crystalArt.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
+                if (artPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(artPath))
+                {
+                    return PhysicalFile(artPath, "image/png");
+                }
+            }
+
+            return NotFound(new { available = false, reason = "Crystal preview PNG artifact was not captured for this report." });
+        }
+
         if (string.IsNullOrWhiteSpace(run.SourceServerUrl))
             return NotFound(new { available = false, reason = "Source SSRS server URL is not configured (local-folder run)." });
 
@@ -2005,6 +2130,15 @@ public class MigrationController : ControllerBase
         var report = await _store.GetCatalogItemAsync(reportId, ct);
         if (report == null || report.RunId != id || report.ItemType != ItemType.Report)
             return NotFound(new { available = false, reason = "Report not found." });
+
+        if (run.SourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload)
+        {
+            return NotFound(new
+            {
+                available = false,
+                reason = "Source SSRS CSV comparison does not apply to Crystal Reports runs. Check Evidence and Preview Pages instead."
+            });
+        }
 
         if (string.IsNullOrWhiteSpace(run.SourceServerUrl))
         {
@@ -2081,9 +2215,506 @@ public class MigrationController : ControllerBase
             truncated = diff.Truncated
         });
     }
+
+    // -----------------------------------------------------------------------
+    // Crystal Reports (.rpt) Source, Conversion, Fidelity, Artifacts & Exports
+    // -----------------------------------------------------------------------
+
+    [HttpPost("runs/{id:guid}/crystal/credentials")]
+    public async Task<IActionResult> SetCrystalCredentials(Guid id, [FromBody] CrystalCredentialsRequest req, CancellationToken ct)
+    {
+        var run = await _store.GetRunAsync(id, ct);
+        if (run == null) return NotFound();
+
+        if (!string.IsNullOrWhiteSpace(req.DatabaseLogonsJson))
+        {
+            try
+            {
+                using var parsed = JsonDocument.Parse(req.DatabaseLogonsJson);
+                if (parsed.RootElement.ValueKind != JsonValueKind.Array)
+                {
+                    return BadRequest(new { success = false, message = "databaseLogonsJson must be a JSON array." });
+                }
+            }
+            catch (JsonException)
+            {
+                return BadRequest(new { success = false, message = "databaseLogonsJson is not valid JSON." });
+            }
+        }
+
+        var existing = _credStore.GetCrystalCredentials() ?? new CrystalCredentialSet();
+        var updated = new CrystalCredentialSet
+        {
+            LicenseKey = req.LicenseKey != null
+                ? (string.IsNullOrWhiteSpace(req.LicenseKey) ? null : req.LicenseKey.Trim())
+                : existing.LicenseKey,
+            IsOfflineKey = req.IsOfflineKey ?? existing.IsOfflineKey,
+            DatabaseLogonsJson = req.ClearDatabaseLogons
+                ? null
+                : (req.DatabaseLogonsJson != null
+                    ? (string.IsNullOrWhiteSpace(req.DatabaseLogonsJson) ? null : req.DatabaseLogonsJson.Trim())
+                    : existing.DatabaseLogonsJson),
+            AnthropicApiKey = req.ClearAnthropicKey
+                ? null
+                : (req.AnthropicApiKey != null
+                    ? (string.IsNullOrWhiteSpace(req.AnthropicApiKey) ? null : req.AnthropicApiKey.Trim())
+                    : existing.AnthropicApiKey)
+        };
+
+        _credStore.SetCrystalCredentials(updated);
+        _logger.Log(LogLevel.Information, EventCodes.SecCredClear, id, "Updated Crystal conversion credentials in credential vault (secrets redacted).");
+
+        return Ok(BuildCrystalCredentialsStatus(updated));
+    }
+
+    [HttpGet("runs/{id:guid}/crystal/credentials/status")]
+    public async Task<IActionResult> GetCrystalCredentialsStatus(Guid id, CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+        return Ok(BuildCrystalCredentialsStatus(_credStore.GetCrystalCredentials()));
+    }
+
+    private static object BuildCrystalCredentialsStatus(CrystalCredentialSet? creds)
+    {
+        var hasVaultLicense = !string.IsNullOrWhiteSpace(creds?.LicenseKey);
+        var hasEnvLicense = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOLD_LICENSE_KEY"));
+        var hasEnvAi = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"));
+
+        return new
+        {
+            success = true,
+            hasLicenseKey = hasVaultLicense || hasEnvLicense,
+            isOfflineKey = creds?.IsOfflineKey ?? false,
+            hasDatabaseLogons = !string.IsNullOrWhiteSpace(creds?.DatabaseLogonsJson),
+            hasAnthropicKey = !string.IsNullOrWhiteSpace(creds?.AnthropicApiKey) || hasEnvAi,
+            licenseSource = hasVaultLicense ? "vault" : hasEnvLicense ? "environment" : "none"
+        };
+    }
+
+    [HttpPost("runs/{id:guid}/crystal/discover-folder")]
+    public async Task<IActionResult> DiscoverCrystalFolder(Guid id, [FromBody] CrystalDiscoverFolderRequest req, CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+
+        try
+        {
+            var result = await _crystalConversion.DiscoverFolderAsync(
+                id, req.FolderPath, req.Recursive, req.DataFolders, ct);
+
+            return Ok(new
+            {
+                success = true,
+                runId = result.RunId,
+                discoveredCount = result.DiscoveredCount,
+                validRptCount = result.ValidRptCount,
+                invalidFiles = result.InvalidFiles
+            });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return BadRequest(new { success = false, message = ex.Message });
+        }
+        catch (DirectoryNotFoundException ex)
+        {
+            return NotFound(new { success = false, message = ex.Message });
+        }
+    }
+
+    [HttpPost("runs/{id:guid}/crystal/upload")]
+    [RequestSizeLimit(210_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 210_000_000)]
+    public async Task<IActionResult> UploadCrystalReports(Guid id, [FromForm] List<IFormFile>? files, CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+
+        var formFiles = files is { Count: > 0 } ? files : Request.Form.Files.ToList();
+        if (formFiles.Count == 0)
+        {
+            return BadRequest(new { success = false, runId = id, uploadedCount = 0, message = "No .rpt files supplied." });
+        }
+
+        const long maxPerFileBytes = 50L * 1024 * 1024;
+        const long maxBatchBytes = 200L * 1024 * 1024;
+        long totalBytes = 0;
+
+        var buffered = new List<(string RawFileName, byte[] Content)>(formFiles.Count);
+        var preRejected = new List<CrystalRejectedUpload>();
+
+        foreach (var file in formFiles)
+        {
+            var rawName = file.FileName ?? string.Empty;
+            if (file.Length <= 0)
+            {
+                preRejected.Add(new CrystalRejectedUpload(rawName, "File is empty."));
+                continue;
+            }
+            if (file.Length > maxPerFileBytes)
+            {
+                preRejected.Add(new CrystalRejectedUpload(rawName, "File exceeds the 50 MB limit."));
+                continue;
+            }
+            totalBytes += file.Length;
+            if (totalBytes > maxBatchBytes)
+            {
+                return BadRequest(new { success = false, runId = id, message = "Total upload exceeds 200 MB batch limit." });
+            }
+
+            using var ms = new MemoryStream((int)file.Length);
+            await file.CopyToAsync(ms, ct);
+            buffered.Add((rawName, ms.ToArray()));
+        }
+
+        var staged = buffered.Count > 0
+            ? await _crystalConversion.StageUploadedFilesAsync(id, buffered, ct)
+            : new CrystalUploadStageResult(id, 0, []);
+
+        var allRejected = preRejected.Concat(staged.RejectedFiles).ToList();
+        if (staged.UploadedCount == 0 && allRejected.Count > 0)
+        {
+            var reasonMsg = allRejected.Count == 1
+                ? allRejected[0].Reason
+                : $"{allRejected.Count} file(s) rejected: {allRejected[0].Reason}";
+            return BadRequest(new
+            {
+                success = false,
+                runId = id,
+                uploadedCount = 0,
+                message = reasonMsg,
+                rejectedFiles = allRejected
+            });
+        }
+
+        return Ok(new
+        {
+            success = true,
+            runId = id,
+            uploadedCount = staged.UploadedCount,
+            rejectedFiles = allRejected
+        });
+    }
+
+    [HttpPost("runs/{id:guid}/crystal/convert")]
+    public async Task<IActionResult> StartCrystalConversion(
+        Guid id,
+        [FromBody] CrystalConvertRequest? req,
+        CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+
+        var overrides = req == null
+            ? null
+            : new CrystalConvertOverrides(
+                ReportIds: req.ReportIds,
+                DesignerMode: req.DesignerMode,
+                KeepEvidence: req.KeepEvidence,
+                AiEnabled: req.AiEnabled,
+                DataFolders: req.DataFolders,
+                MarkerStyle: req.MarkerStyle,
+                RepairExpressions: req.RepairExpressions);
+
+        QueueBackgroundWork(id, EventCodes.ConvFail, "Crystal conversion", (orch, token) =>
+            orch.StartConversionAsync(id, overrides, token));
+
+        return Accepted(new { status = "Converting", runId = id });
+    }
+
+    [HttpGet("runs/{id:guid}/fidelity")]
+    public async Task<IActionResult> GetRunFidelity(Guid id, CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+
+        var reports = await _store.GetReportRecordsAsync(id, ct: ct);
+        var findings = await _store.GetFidelityFindingsByRunAsync(id, ct);
+
+        var grouped = findings
+            .GroupBy(f => (f.Construct, f.Status))
+            .OrderByDescending(g => g.Key.Status is MapStatus.Unmapped or MapStatus.NoEquivalent)
+            .ThenByDescending(g => g.Count())
+            .Select(g => new
+            {
+                construct = g.Key.Construct,
+                status = g.Key.Status.ToString(),
+                count = g.Count(),
+                reportCount = g.Select(x => x.CatalogItemId).Distinct().Count(),
+                sampleDetail = g.Select(x => x.Detail).FirstOrDefault(d => !string.IsNullOrWhiteSpace(d)),
+                articleUrl = g.Select(x => x.ArticleUrl).FirstOrDefault(u => !string.IsNullOrWhiteSpace(u))
+            })
+            .ToList();
+
+        return Ok(new
+        {
+            runId = id,
+            totals = new
+            {
+                mapped = reports.Sum(r => r.FidelityMapped),
+                approximated = reports.Sum(r => r.FidelityApproximated),
+                noEquivalent = reports.Sum(r => r.FidelityNoEquivalent),
+                unmapped = reports.Sum(r => r.FidelityUnmapped),
+                notApplicable = reports.Sum(r => r.FidelityNotApplicable)
+            },
+            findingsCount = findings.Count,
+            constructs = grouped
+        });
+    }
+
+    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/fidelity")]
+    public async Task<IActionResult> GetReportFidelity(Guid id, Guid reportId, CancellationToken ct)
+    {
+        var item = await _store.GetCatalogItemAsync(reportId, ct);
+        if (item == null || item.RunId != id) return NotFound();
+
+        var record = await _store.GetReportRecordAsync(reportId, ct);
+        var findings = await _store.GetFidelityFindingsByReportAsync(reportId, ct);
+
+        return Ok(new
+        {
+            runId = id,
+            reportId,
+            name = item.Name,
+            conversionOutcome = record?.ConversionOutcome,
+            conversionVerdict = record?.ConversionVerdict,
+            conversionRate = record?.ConversionRate,
+            counts = new
+            {
+                mapped = record?.FidelityMapped ?? 0,
+                approximated = record?.FidelityApproximated ?? 0,
+                noEquivalent = record?.FidelityNoEquivalent ?? 0,
+                unmapped = record?.FidelityUnmapped ?? 0,
+                notApplicable = record?.FidelityNotApplicable ?? 0
+            },
+            findings = findings.Select(f => new
+            {
+                f.Id,
+                f.Path,
+                f.Construct,
+                status = f.Status.ToString(),
+                f.Detail,
+                f.ArticleUrl,
+                f.SourceExcerpt
+            })
+        });
+    }
+
+    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/crystal-artifacts")]
+    public async Task<IActionResult> GetReportCrystalArtifacts(Guid id, Guid reportId, CancellationToken ct)
+    {
+        var item = await _store.GetCatalogItemAsync(reportId, ct);
+        if (item == null || item.RunId != id) return NotFound();
+
+        var artifacts = await _store.GetConversionArtifactsByReportAsync(reportId, ct);
+        var stagingRoot = Path.GetFullPath(_staging.GetRunStagingPath(id));
+        var prefix = stagingRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+        List<Dictionary<string, string>>? designChecks = null;
+        List<Dictionary<string, string>>? expressions = null;
+
+        string? ResolveArtifactPath(string kind)
+        {
+            var art = artifacts.FirstOrDefault(a => string.Equals(a.Kind, kind, StringComparison.OrdinalIgnoreCase));
+            if (art == null) return null;
+            var full = Path.GetFullPath(Path.Combine(stagingRoot, art.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
+            return full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && System.IO.File.Exists(full) ? full : null;
+        }
+
+        var checksCsv = ResolveArtifactPath("DesignChecksCsv");
+        if (checksCsv != null)
+        {
+            designChecks = ParseCsvRows(await System.IO.File.ReadAllTextAsync(checksCsv, ct));
+        }
+
+        var exprCsv = ResolveArtifactPath("ExpressionsCsv");
+        if (exprCsv != null)
+        {
+            expressions = ParseCsvRows(await System.IO.File.ReadAllTextAsync(exprCsv, ct));
+        }
+
+        return Ok(new
+        {
+            runId = id,
+            reportId,
+            artifacts = artifacts.Select(a => new
+            {
+                a.Id,
+                a.Kind,
+                a.RelativePath,
+                a.SizeBytes,
+                createdUtc = DateTime.SpecifyKind(a.CreatedUtc, DateTimeKind.Utc),
+                url = $"/api/migration/runs/{id}/reports/{reportId}/crystal-artifacts/{Uri.EscapeDataString(a.Kind)}"
+            }),
+            designChecks,
+            expressions
+        });
+    }
+
+    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/crystal-artifacts/{kind}")]
+    public async Task<IActionResult> DownloadReportCrystalArtifact(Guid id, Guid reportId, string kind, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(kind) ||
+            kind.Contains("..", StringComparison.Ordinal) ||
+            kind.Contains('/') ||
+            kind.Contains('\\') ||
+            kind.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            return BadRequest(new { message = "Invalid artifact kind." });
+        }
+
+        var item = await _store.GetCatalogItemAsync(reportId, ct);
+        if (item == null || item.RunId != id) return NotFound();
+
+        var artifacts = await _store.GetConversionArtifactsByReportAsync(reportId, ct);
+        var art = artifacts.FirstOrDefault(a =>
+            string.Equals(a.Kind, kind, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(Path.GetFileName(a.RelativePath), kind, StringComparison.OrdinalIgnoreCase));
+        if (art == null) return NotFound();
+
+        if (art.RelativePath.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(art.RelativePath))
+        {
+            return BadRequest(new { message = "Unsafe artifact path." });
+        }
+
+        var stagingRoot = Path.GetFullPath(_staging.GetRunStagingPath(id));
+        var prefix = stagingRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(Path.Combine(stagingRoot, art.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
+
+        if (!fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "Artifact path resolves outside staging root." });
+        }
+
+        if (!System.IO.File.Exists(fullPath))
+        {
+            return NotFound();
+        }
+
+        var ext = Path.GetExtension(fullPath).ToLowerInvariant();
+        var contentType = ext switch
+        {
+            ".png" => "image/png",
+            ".pdf" => "application/pdf",
+            ".html" or ".htm" => "text/html; charset=utf-8",
+            ".csv" => "text/csv; charset=utf-8",
+            ".xml" or ".rdl" => "application/xml",
+            ".json" => "application/json",
+            ".txt" => "text/plain; charset=utf-8",
+            _ => "application/octet-stream"
+        };
+
+        return PhysicalFile(fullPath, contentType);
+    }
+
+    [HttpGet("runs/{id:guid}/exports/{name}")]
+    public async Task<IActionResult> DownloadCrystalExport(Guid id, string name, CancellationToken ct)
+    {
+        var payload = await _crystalExports.ExportAsync(_store, _staging, id, name, ct);
+        if (payload == null) return NotFound();
+
+        return File(payload.Bytes, payload.ContentType, payload.DownloadFileName);
+    }
+
+    [HttpPost("runs/{id:guid}/reclassify")]
+    public async Task<IActionResult> ReclassifyRun(Guid id, CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+        var count = await _orchestrator.ReclassifyRunAsync(id, ct);
+        return Ok(new { success = true, runId = id, reclassifiedCount = count });
+    }
+
+    private static List<Dictionary<string, string>> ParseCsvRows(string csvText)
+    {
+        var records = new List<List<string>>();
+        var currentRow = new List<string>();
+        var currentField = new System.Text.StringBuilder();
+        var inQuotes = false;
+
+        var clean = (csvText ?? string.Empty).TrimStart('\uFEFF');
+        for (var i = 0; i < clean.Length; i++)
+        {
+            var ch = clean[i];
+            if (inQuotes)
+            {
+                if (ch == '"')
+                {
+                    if (i + 1 < clean.Length && clean[i + 1] == '"')
+                    {
+                        currentField.Append('"');
+                        i++;
+                    }
+                    else
+                    {
+                        inQuotes = false;
+                    }
+                }
+                else
+                {
+                    currentField.Append(ch);
+                }
+            }
+            else if (ch == '"')
+            {
+                inQuotes = true;
+            }
+            else if (ch == ',')
+            {
+                currentRow.Add(currentField.ToString());
+                currentField.Clear();
+            }
+            else if (ch is '\r' or '\n')
+            {
+                if (ch == '\r' && i + 1 < clean.Length && clean[i + 1] == '\n') i++;
+                currentRow.Add(currentField.ToString());
+                currentField.Clear();
+                if (currentRow.Any(c => c.Length > 0))
+                {
+                    records.Add(currentRow);
+                }
+                currentRow = new List<string>();
+            }
+            else
+            {
+                currentField.Append(ch);
+            }
+        }
+
+        if (currentField.Length > 0 || currentRow.Count > 0)
+        {
+            currentRow.Add(currentField.ToString());
+            records.Add(currentRow);
+        }
+
+        if (records.Count < 2) return new List<Dictionary<string, string>>();
+
+        var headers = records[0];
+        var result = new List<Dictionary<string, string>>(records.Count - 1);
+        for (var r = 1; r < records.Count; r++)
+        {
+            var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            for (var c = 0; c < headers.Count && c < records[r].Count; c++)
+            {
+                dict[headers[c]] = records[r][c];
+            }
+            result.Add(dict);
+        }
+        return result;
+    }
 }
 
-public record CreateRunRequest(string? Name, string? SourceUrl, bool ForceNew = false);
+public record CreateRunRequest(string? Name, string? SourceUrl, bool ForceNew = false, SourceKind? SourceKind = null);
+public record CrystalCredentialsRequest(
+    string? LicenseKey = null,
+    bool? IsOfflineKey = null,
+    string? DatabaseLogonsJson = null,
+    string? AnthropicApiKey = null,
+    bool ClearAnthropicKey = false,
+    bool ClearDatabaseLogons = false);
+public record CrystalDiscoverFolderRequest(string FolderPath, bool Recursive = true, List<string>? DataFolders = null);
+public record CrystalConvertRequest(
+    List<Guid>? ReportIds = null,
+    string? DesignerMode = null,
+    bool? KeepEvidence = null,
+    bool? AiEnabled = null,
+    List<string>? DataFolders = null,
+    string? MarkerStyle = null,
+    bool? RepairExpressions = null);
 public record CredentialModeRequest(string CredentialMode);
 public record ConnectRequest(string SourceUrl, string? Username = null, string? Password = null, string? AuthMode = "Integrated", string? CredentialMode = null);
 public record ConnectDestinationRequest(string DestinationUrl, string? Email = null, string? Password = null, string? BearerToken = null);

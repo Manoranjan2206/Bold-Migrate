@@ -76,6 +76,33 @@ public static class EventCodes
     public const string SecRedact = "SEC-REDACT";
     public const string SecCredClear = "SEC-CRED-CLEAR";
 
+    // Conversion & Fidelity
+    public const string ConvStart = "CONV-START";
+    public const string ConvDone = "CONV-DONE";
+    public const string ConvPassthrough = "CONV-PASSTHROUGH";
+    public const string ConvGaps = "CONV-GAPS";
+    public const string ConvFail = "CONV-FAIL";
+    public const string ConvTimeout = "CONV-TIMEOUT";
+    public const string ConvPreflight = "CONV-PREFLIGHT";
+    public const string ConvAiAttempt = "CONV-AI-ATTEMPT";
+    public const string FidRecorded = "FID-RECORDED";
+
+    // Operational Stage Diagnostics & Errors
+    public const string DiscPartial = "DISC-PARTIAL";
+    public const string DiscError = "DISC-ERROR";
+    public const string XfrmError = "XFRM-ERROR";
+    public const string UpldPaused = "UPLD-PAUSED";
+    public const string UpldGateSkip = "UPLD-GATE-SKIP";
+    public const string UpldError = "UPLD-ERROR";
+    public const string ValdStart = "VALD-START";
+    public const string ValdNoStagedFile = "VALD-NO-STAGED-FILE";
+    public const string ValdNoSourceRender = "VALD-NO-SOURCE-RENDER";
+    public const string ValdNoDestRender = "VALD-NO-DEST-RENDER";
+    public const string ValdStagedRenderErr = "VALD-STAGED-RENDER-ERR";
+    public const string ValdError = "VALD-ERROR";
+    public const string CutDeltaEdit = "CUT-DELTA-EDIT";
+    public const string RetryError = "RETRY-ERROR";
+
     private static readonly Dictionary<string, EventDefinition> Definitions = new(StringComparer.OrdinalIgnoreCase)
     {
         [RunStart] = new(RunStart, "Information", "A migration run is created"),
@@ -126,7 +153,34 @@ public static class EventCodes
         [ShimHit] = new(ShimHit, "Debug", "A request resolved, with source path and destination"),
         [ShimMiss] = new(ShimMiss, "Warning", "A request did not resolve, with the path requested"),
         [SecRedact] = new(SecRedact, "Debug", "A value was redacted before writing"),
-        [SecCredClear] = new(SecCredClear, "Information", "Credentials were cleared from memory at run close")
+        [SecCredClear] = new(SecCredClear, "Information", "Credentials were cleared from memory at run close"),
+
+        // Conversion & Fidelity
+        [ConvStart] = new(ConvStart, "Information", "Conversion started for a source report"),
+        [ConvDone] = new(ConvDone, "Information", "Conversion completed cleanly"),
+        [ConvPassthrough] = new(ConvPassthrough, "Information", "Source RDL definition passed through conversion unchanged"),
+        [ConvGaps] = new(ConvGaps, "Warning", "Conversion completed with fidelity gaps recorded in the ledger"),
+        [ConvFail] = new(ConvFail, "Error", "Conversion failed or worker exited unexpectedly"),
+        [ConvTimeout] = new(ConvTimeout, "Error", "Conversion worker exceeded the configured timeout"),
+        [ConvPreflight] = new(ConvPreflight, "Information", "Crystal Reports conversion preflight check executed"),
+        [ConvAiAttempt] = new(ConvAiAttempt, "Information", "An AI-assisted conversion repair attempt executed"),
+        [FidRecorded] = new(FidRecorded, "Information", "Fidelity ledger findings were recorded for a converted report"),
+
+        // Operational Stage Diagnostics & Errors
+        [DiscPartial] = new(DiscPartial, "Warning", "Discovery completed with unreadable or skipped items"),
+        [DiscError] = new(DiscError, "Error", "Background discovery failed with an unhandled error"),
+        [XfrmError] = new(XfrmError, "Error", "Background compatibility check failed with an unhandled error"),
+        [UpldPaused] = new(UpldPaused, "Warning", "Upload paused before all eligible items finished"),
+        [UpldGateSkip] = new(UpldGateSkip, "Information", "Report upload skipped because it has not passed validation or approval"),
+        [UpldError] = new(UpldError, "Error", "Background upload failed with an unhandled error"),
+        [ValdStart] = new(ValdStart, "Information", "Validation pass started on staged and source reports"),
+        [ValdNoStagedFile] = new(ValdNoStagedFile, "Warning", "Staged report definition was missing during validation"),
+        [ValdNoSourceRender] = new(ValdNoSourceRender, "Warning", "Source server could not render the report for comparison"),
+        [ValdNoDestRender] = new(ValdNoDestRender, "Warning", "Destination server could not render the report for comparison"),
+        [ValdStagedRenderErr] = new(ValdStagedRenderErr, "Warning", "Local staged preview render failed during validation"),
+        [ValdError] = new(ValdError, "Error", "Background validation failed with an unhandled error"),
+        [CutDeltaEdit] = new(CutDeltaEdit, "Warning", "Delta sync preserved an unsynced local designer edit"),
+        [RetryError] = new(RetryError, "Error", "Background retry of failed items encountered an unhandled error")
     };
 
     /// <summary>

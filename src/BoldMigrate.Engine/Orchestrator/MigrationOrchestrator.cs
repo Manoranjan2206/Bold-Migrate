@@ -7,6 +7,7 @@ using BoldMigrate.Core.Enums;
 using BoldMigrate.Core.Interfaces;
 using BoldMigrate.Core.Models;
 using BoldMigrate.Core.StateMachine;
+using BoldMigrate.Engine.Conversion;
 using BoldMigrate.Engine.Logging;
 using BoldMigrate.Engine.Metrics;
 using BoldMigrate.Engine.Transform;
@@ -68,28 +69,40 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
                 _settings.DestinationServerUrl = active.DestinationServerUrl;
             }
 
-            if (active != null && active.Status is RunStatus.Uploading or RunStatus.Validating)
+            if (active != null && active.Status is RunStatus.Uploading or RunStatus.Validating or RunStatus.Converting)
             {
-                active.Status = active.Status == RunStatus.Uploading ? RunStatus.Validated : RunStatus.Analysed;
-                await store.UpdateRunAsync(active, stoppingToken);
-                logger.Log(LogLevel.Warning, EventCodes.RunResume, active.Id,
-                    "Recovered active run from an unexpected shutdown and reset its transient stage state.");
-
-                // Report records left mid-flight are stranded: IsEligibleForUpload excludes
-                // Uploading, so without this they are skipped forever with a misleading
-                // "must be validated" message. We cannot know whether the destination accepted
-                // them, so mark them failed and let the existing Retry flow re-queue them.
-                var stranded = await store.GetReportRecordsAsync(active.Id, ReportState.Uploading, ct: stoppingToken);
-                foreach (var record in stranded)
+                if (active.Status == RunStatus.Converting)
                 {
-                    ReportStateMachine.Transition(record, ReportState.UploadFailed);
-                    await store.UpdateReportRecordAsync(record, stoppingToken);
+                    active.Status = RunStatus.Discovered;
+                    active.ConversionPhaseSummary = "Recovered interrupted conversion after restart.";
+                    await store.UpdateRunAsync(active, stoppingToken);
+
+                    var strandedConverting = await store.GetReportRecordsAsync(active.Id, ReportState.Converting, ct: stoppingToken);
+                    foreach (var record in strandedConverting)
+                    {
+                        ReportStateMachine.Transition(record, ReportState.Discovered);
+                        await store.UpdateReportRecordAsync(record, stoppingToken);
+                    }
                 }
-
-                if (stranded.Count > 0)
+                else
                 {
+                    active.Status = active.Status == RunStatus.Uploading ? RunStatus.Validated : RunStatus.Analysed;
+                    await store.UpdateRunAsync(active, stoppingToken);
                     logger.Log(LogLevel.Warning, EventCodes.RunResume, active.Id,
-                        $"Reset {stranded.Count} report(s) stranded in Uploading to UploadFailed so they can be retried.");
+                        "Recovered active run from an unexpected shutdown and reset its transient stage state.");
+
+                    var stranded = await store.GetReportRecordsAsync(active.Id, ReportState.Uploading, ct: stoppingToken);
+                    foreach (var record in stranded)
+                    {
+                        ReportStateMachine.Transition(record, ReportState.UploadFailed);
+                        await store.UpdateReportRecordAsync(record, stoppingToken);
+                    }
+
+                    if (stranded.Count > 0)
+                    {
+                        logger.Log(LogLevel.Warning, EventCodes.RunResume, active.Id,
+                            $"Reset {stranded.Count} report(s) stranded in Uploading to UploadFailed so they can be retried.");
+                    }
                 }
             }
         }
@@ -112,7 +125,10 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
         }
     }
 
-    public async Task<MigrationRun> CreateOrGetActiveRunAsync(string name, string sourceUrl, CancellationToken ct = default)
+    public Task<MigrationRun> CreateOrGetActiveRunAsync(string name, string sourceUrl, CancellationToken ct = default) =>
+        CreateOrGetActiveRunAsync(name, sourceUrl, SourceKind.SsrsRest, ct);
+
+    public async Task<MigrationRun> CreateOrGetActiveRunAsync(string name, string sourceUrl, SourceKind sourceKind, CancellationToken ct = default)
     {
         await _runLock.WaitAsync(ct);
         try
@@ -128,14 +144,16 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             }
 
             var runId = Guid.NewGuid();
+            var isCrystal = sourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload;
             var run = new MigrationRun
             {
                 Id = runId,
                 Name = name,
                 Status = RunStatus.Draft,
                 CurrentStep = 1,
+                SourceKind = sourceKind,
                 SourceServerUrl = sourceUrl,
-                SourceVersion = "SSRS 2022",
+                SourceVersion = isCrystal ? "SAP Crystal Reports (.rpt)" : "SSRS 2022",
                 SourceApi = SourceApi.RestV2,
                 CredentialMode = _credStore.ActiveMode,
                 CreatedUtc = DateTime.UtcNow,
@@ -200,6 +218,13 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             var logger = scope.ServiceProvider.GetRequiredService<MigrationLogger>();
 
             var run = await store.GetRunAsync(runId, ct) ?? throw new KeyNotFoundException("Run not found.");
+            if (run.SourceKind == SourceKind.CrystalFolder && !string.IsNullOrWhiteSpace(run.SourceFolderPath))
+            {
+                var crystalService = scope.ServiceProvider.GetRequiredService<ICrystalConversionService>();
+                await crystalService.DiscoverFolderAsync(runId, run.SourceFolderPath, ct: ct);
+                return;
+            }
+
             run.Status = RunStatus.Connected;
             run.CurrentStep = 2;
             await store.UpdateRunAsync(run, ct);
@@ -448,7 +473,25 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
                 record.ParameterCount = xfrm.ParameterCount > 0 ? xfrm.ParameterCount : record.ParameterCount;
                 record.DataSourceRefs = xfrm.DataSourceNames.Count > 0 ? JsonSerializer.Serialize(xfrm.DataSourceNames) : null;
                 record.DataSetRefs = xfrm.SharedDataSetReferences.Count > 0 ? JsonSerializer.Serialize(xfrm.SharedDataSetReferences) : null;
-                record.State = xfrm.Bucket == ReportBucket.Blocked ? ReportState.Blocked : ReportState.Analysed;
+                if (xfrm.Bucket == ReportBucket.Blocked)
+                {
+                    if (record.State != ReportState.Blocked)
+                    {
+                        if (ReportStateMachine.CanTransition(record.State, ReportState.Blocked))
+                        {
+                            ReportStateMachine.Transition(record, ReportState.Blocked);
+                        }
+                        else
+                        {
+                            ReportStateMachine.Transition(record, ReportState.Analysed);
+                            ReportStateMachine.Transition(record, ReportState.Blocked);
+                        }
+                    }
+                }
+                else
+                {
+                    ReportStateMachine.Transition(record, ReportState.Analysed);
+                }
 
                 MigrationMetrics.ClassificationTotal.Add(1, new KeyValuePair<string, object?>("bucket", xfrm.Bucket.ToString()));
 
@@ -469,6 +512,42 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             await store.UpdateRunAsync(run, ct);
 
             logger.Log(LogLevel.Information, "XFRM-COMPLETE", runId, "Transformation check complete.", step: 3);
+        }
+        finally
+        {
+            execLock.Release();
+        }
+    }
+
+    public async Task StartConversionAsync(Guid runId, CrystalConvertOverrides? overrides = null, CancellationToken ct = default)
+    {
+        var execLock = GetExecutionLock(runId);
+        if (!await execLock.WaitAsync(0, ct))
+        {
+            return;
+        }
+
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var crystalService = scope.ServiceProvider.GetRequiredService<ICrystalConversionService>();
+            await crystalService.ConvertCrystalRunAsync(runId, overrides?.ReportIds, overrides, ct);
+        }
+        finally
+        {
+            execLock.Release();
+        }
+    }
+
+    public async Task<int> ReclassifyRunAsync(Guid runId, CancellationToken ct = default)
+    {
+        var execLock = GetExecutionLock(runId);
+        await execLock.WaitAsync(ct);
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var crystalService = scope.ServiceProvider.GetRequiredService<ICrystalConversionService>();
+            return await crystalService.ReclassifyRunAsync(runId, ct);
         }
         finally
         {
