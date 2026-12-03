@@ -475,6 +475,7 @@ public class MigrationController : ControllerBase
                 designRate = r.DesignRate,
                 previewRate = r.PreviewRate,
                 conversionSummary = r.ConversionSummary,
+                conversionDurationMs = r.ConversionDurationMs,
                 fidelity = new
                 {
                     mapped = r.FidelityMapped,

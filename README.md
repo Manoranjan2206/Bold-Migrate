@@ -1,4 +1,4 @@
-# Bold Migrate — SSRS, RDL & Crystal Reports Enterprise Migration
+# Bold Reports Migrate — SSRS, RDL & Crystal Reports Enterprise Migration
 
 Enterprise migration suite for converting and migrating **Microsoft SQL Server Reporting Services (SSRS 2012–2022)**, **Power BI Report Server (PBIRS)**, **offline `.rdl` folders**, and **SAP Crystal Reports (`.rpt`)** estates to **Bold Reports Server** with automated discovery/extraction, 8-phase Crystal conversion & fidelity proving, RDL compatibility classification, local Playwright & Bold Reports validation, dependency-ordered upload, and gated production cutover.
 

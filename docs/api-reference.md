@@ -1,10 +1,10 @@
-# Bold Migrate — REST API Reference
+# Bold Reports Migrate — REST API Reference
 
 Base URL: `http://localhost:5000` (local dev) or `http://localhost:8080` (Docker container; mapped to `8085` in `docker-compose.yml`).
 
 ## Authentication & CSRF Rules
 
-1. **Optional Operator Token (`BoldMigrate:ApiAccessToken`):** When configured, all `/api/*` requests must supply one of:
+1. **Optional Operator Token (`BoldReportsMigrate:ApiAccessToken`):** When configured, all `/api/*` requests must supply one of:
    - `Authorization: Bearer <token>`
    - `X-Api-Key: <token>`
    - `?access_token=<token>`

@@ -1,4 +1,4 @@
-// Bold Migrate — Dialogs, Modals, Viewer & Designer
+// Bold Reports Migrate — Dialogs, Modals, Viewer & Designer
 
 let __activeAppDialogCleanup = null;
 

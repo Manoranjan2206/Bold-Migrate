@@ -6,7 +6,7 @@ namespace BoldMigrate.Core;
 public record EventDefinition(string Code, string Level, string Description);
 
 /// <summary>
-/// Public contract event codes used across logging and telemetry per the Bold Migrate specification.
+/// Public contract event codes used across logging and telemetry per the Bold Reports Migrate specification.
 /// A code MUST NOT change meaning between releases. A code that becomes obsolete is retired, not reused.
 /// </summary>
 public static class EventCodes

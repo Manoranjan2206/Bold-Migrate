@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Bold Migrate — Final Studio Daylight Stylesheet
+   Bold Reports Migrate — Final Studio Daylight Stylesheet
    70% Zero-Sidebar Guided Utility + 30% Elevated Kinetic Studio Polish
    Preserves legacy modal, diff, compare, log, and scanner.html classes.
    ========================================================================== */
@@ -60,9 +60,12 @@ code, pre, .mono {
 }
 
 .bm-brand-mark {
-  width: 34px;
+  /* Wide enough for the three-letter BRM mark without squeezing it. */
+  min-width: 38px;
+  padding: 0 6px;
   height: 34px;
   border-radius: 10px;
+  letter-spacing: 0.02em;
   background: linear-gradient(135deg, #FF5E1A 0%, #FF4800 58%, #D93800 100%);
   color: #FFFFFF;
   font-weight: 800;
@@ -1465,7 +1468,7 @@ button[data-loading="true"] {
 .top-bar { display: flex; align-items: center; justify-content: space-between; padding: 14px 28px; background: var(--br-surface); border-bottom: 1px solid var(--br-border); }
 .top-bar-left { display: flex; align-items: center; gap: 16px; }
 .brand-title { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--br-brand-navy); font-weight: 700; font-size: 16px; }
-.brand-icon-box { width: 28px; height: 28px; border-radius: 6px; background: var(--br-accent); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; }
+.brand-icon-box { min-width: 32px; padding: 0 5px; height: 28px; border-radius: 6px; background: var(--br-accent); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; letter-spacing: 0.02em; }
 .brand-badge { background: var(--br-surface-hover); color: var(--br-text-muted); font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
 .breadcrumbs-box { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--br-text-muted); }
 .breadcrumbs-box .active { color: var(--br-text); font-weight: 600; }
@@ -2054,5 +2057,153 @@ button[data-loading="true"] {
 @media (max-width: 640px) {
   .choice-grid {
     grid-template-columns: 1fr !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Info tooltip (buildInfoTooltip in js/app.js)
+   The trigger is a real button so it is reachable by keyboard; the bubble is a
+   single shared element on <body>, positioned with fixed coordinates so a
+   scrolling table or card cannot clip it.
+   -------------------------------------------------------------------------- */
+
+.bm-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  padding: 0;
+  margin-left: 2px;
+  border-radius: var(--br-radius-pill);
+  border: 1px solid var(--br-border-strong);
+  background: var(--br-surface);
+  color: var(--br-text-muted);
+  font-family: var(--br-font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: var(--br-transition);
+}
+
+.bm-info:hover,
+.bm-info[aria-expanded="true"] {
+  border-color: var(--br-accent);
+  background: var(--br-accent-soft);
+  color: var(--br-accent-text);
+  transform: scale(1.12);
+}
+
+.bm-info:focus-visible {
+  outline: 2px solid var(--br-border-focus);
+  outline-offset: 2px;
+}
+
+.bm-tooltip {
+  position: fixed;
+  z-index: 4000;
+  max-width: 320px;
+  padding: 10px 12px;
+  border-radius: var(--br-radius-inner);
+  border: 1px solid var(--br-border);
+  background: var(--br-surface);
+  box-shadow: var(--br-shadow-md);
+  color: var(--br-text-secondary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.14s var(--br-ease-spring), transform 0.14s var(--br-ease-spring);
+  pointer-events: none;
+}
+
+.bm-tooltip.is-above {
+  transform: translateY(4px);
+}
+
+.bm-tooltip.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.bm-tooltip-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--br-text);
+  margin-bottom: 6px;
+}
+
+.bm-tooltip-rows {
+  display: grid;
+  gap: 3px;
+}
+
+.bm-tooltip-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.bm-tooltip-label {
+  color: var(--br-text-muted);
+}
+
+.bm-tooltip-value {
+  font-family: var(--br-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--br-text);
+  white-space: nowrap;
+}
+
+.bm-tooltip-value.tone-ok {
+  color: var(--br-success-text);
+}
+
+.bm-tooltip-value.tone-warn {
+  color: var(--br-warning-text);
+}
+
+.bm-tooltip-value.tone-bad {
+  color: var(--br-danger-text);
+}
+
+.bm-tooltip-value.tone-muted {
+  color: var(--br-text-muted);
+  font-weight: 500;
+}
+
+.bm-tooltip-line {
+  color: var(--br-text-secondary);
+}
+
+.bm-tooltip-note {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--br-border-subtle);
+  color: var(--br-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-info,
+  .bm-tooltip {
+    transition: none;
+  }
+
+  .bm-info:hover,
+  .bm-info[aria-expanded="true"] {
+    transform: none;
+  }
+
+  .bm-tooltip,
+  .bm-tooltip.is-above {
+    transform: none;
   }
 }

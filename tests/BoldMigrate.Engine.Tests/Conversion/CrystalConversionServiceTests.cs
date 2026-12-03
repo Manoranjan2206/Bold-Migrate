@@ -478,10 +478,13 @@ public class CrystalConversionServiceTests : IDisposable
         Assert.Equal(1, invoiceRec.ParameterCount);
         Assert.DoesNotContain("SummarySecret!", invoiceRec.ConversionSummary, StringComparison.Ordinal);
 
-        // Verify local Subreport path was rewritten cleanly to parent folder path and normalized by TransformEngine TR-PATH-SUB
+        // The local Subreport path is rewritten to the parent's catalog folder and kept rooted by
+        // TransformEngine TR-PATH-SUB. The leading slash matters: it must match the SourcePath the
+        // extracted subreport is uploaded under (asserted just below), or Bold Reports resolves the
+        // reference against the catalog root and the subreport renders empty.
         var stagedXml = XDocument.Load(invoiceItem.StagedFilePath!);
         var subReportName = stagedXml.Descendants().First(e => e.Name.LocalName == "ReportName").Value;
-        Assert.Equal("Billing/LineItems", subReportName);
+        Assert.Equal("/Billing/LineItems", subReportName);
 
         // Verify extracted Subreport CatalogItem & ReportRecord
         var subItem = Assert.Single(items, i => i.Name == "LineItems");

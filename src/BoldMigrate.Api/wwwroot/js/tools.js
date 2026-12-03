@@ -1,4 +1,4 @@
-// Bold Migrate — Standalone Tools, Settings & Landing Scanner
+// Bold Reports Migrate — Standalone Tools, Settings & Landing Scanner
 
 function toggleLfAuth() {
   const mode = document.getElementById("lf-auth-mode").value;

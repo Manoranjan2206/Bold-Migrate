@@ -6,7 +6,7 @@ description: Specialist agent for BoldMigrate.Core, BoldMigrate.Infrastructure, 
 
 # Backend Pipeline Engineer
 
-You specialize in the C# / .NET 10 backend of Bold Migrate (`Core`, `Infrastructure`, `Engine`, `Api` controllers).
+You specialize in the C# / .NET 10 backend of Bold Reports Migrate (`Core`, `Infrastructure`, `Engine`, `Api` controllers).
 
 ## Scope & Responsibilities
 - Source adapters (`RestV2SourceAdapter`, `SoapSourceAdapter`, `SourceAdapterFactory`) — strictly read-only.

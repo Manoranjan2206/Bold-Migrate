@@ -6,7 +6,7 @@ description: Specialist agent for auditing security boundaries, secret redaction
 
 # Security & QA Reviewer
 
-You specialize in reviewing Bold Migrate changes for security regressions, secret leakage, path/redirect vulnerabilities, and test coverage across `Core.Tests`, `Engine.Tests`, and `Api.Tests`.
+You specialize in reviewing Bold Reports Migrate changes for security regressions, secret leakage, path/redirect vulnerabilities, and test coverage across `Core.Tests`, `Engine.Tests`, and `Api.Tests`.
 
 ## Scope & Responsibilities
 - `SecurityMiddleware` (security headers, `ApiAccessToken` fixed-time comparison, double-submit CSRF).

@@ -18,5 +18,5 @@ Clear all credentials and delete any encrypted vault file on cutover or run aban
 
 ## Consequences
 - Support bundles (`run.json`, `reports.json`, `audit-events.json`) and SQLite databases contain zero passwords or tokens.
-- In default `InMemory` mode, restarting the Bold Migrate process requires re-entering credentials before resuming upload or delta sync.
+- In default `InMemory` mode, restarting the Bold Reports Migrate process requires re-entering credentials before resuming upload or delta sync.
 - `CredentialMode.ExternalVault` remains reserved in the enum and explicitly returns `400 Bad Request` until a KMS/KeyVault provider is integrated.

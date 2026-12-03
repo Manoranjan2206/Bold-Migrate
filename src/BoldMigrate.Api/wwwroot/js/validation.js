@@ -1,4 +1,4 @@
-// Bold Migrate — Step 2: Assess & Verify Actions & Unified Compare Helpers
+// Bold Reports Migrate — Step 2: Assess & Verify Actions & Unified Compare Helpers
 
 let validationSummaryCache = null;
 let currentValFilter = "all";

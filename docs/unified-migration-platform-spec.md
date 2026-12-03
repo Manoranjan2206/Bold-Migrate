@@ -1,6 +1,6 @@
-# Bold Migrate — Unified Multi-Source Migration Platform
+# Bold Reports Migrate — Unified Multi-Source Migration Platform
 
-**Specification for Crystal Reports, PowerPoint and Word migration on the Bold Migrate engine**
+**Specification for Crystal Reports, PowerPoint and Word migration on the Bold Reports Migrate engine**
 
 | | |
 |---|---|
@@ -14,7 +14,7 @@
 
 ## 0. The one sentence
 
-Bold Migrate becomes a **single durable migration engine with pluggable sources**, in which Crystal Reports, PowerPoint and Word are first-class source kinds alongside SSRS/PBIRS; every unit of work is a persisted, leased, idempotent, resumable job; every conversion decision is recorded in a fidelity ledger that is published to the customer; and nothing is ever silently dropped.
+Bold Reports Migrate becomes a **single durable migration engine with pluggable sources**, in which Crystal Reports, PowerPoint and Word are first-class source kinds alongside SSRS/PBIRS; every unit of work is a persisted, leased, idempotent, resumable job; every conversion decision is recorded in a fidelity ledger that is published to the customer; and nothing is ever silently dropped.
 
 Four product promises drive every decision below. They are stated as testable invariants, not aspirations.
 
@@ -62,7 +62,7 @@ Four product promises drive every decision below. They are stated as testable in
 
 This plan depends on this section being accurate. Every claim is cited.
 
-### 2.1 Bold Migrate — strong platform, weak durability
+### 2.1 Bold Reports Migrate — strong platform, weak durability
 
 **Preserve these.** They are good and the plan builds on them:
 
@@ -319,7 +319,7 @@ src/
 
 `BoldMigrate.Workers.Protocol` targets `netstandard2.0` precisely so the `net48` Crystal worker and the `net10.0` host can reference the same contract types. It is the only project both sides share.
 
-**`converters/rpt-to-rdl/src/` is referenced, not forked.** `BoldMigrate.Workers.Crystal` takes a project reference to `CrystalReportToSSRSConverterEngine.csproj`. The Crystal console and its web UI remain standalone developer tools and are **not** shipped in the Bold Migrate installer.
+**`converters/rpt-to-rdl/src/` is referenced, not forked.** `BoldMigrate.Workers.Crystal` takes a project reference to `CrystalReportToSSRSConverterEngine.csproj`. The Crystal console and its web UI remain standalone developer tools and are **not** shipped in the Bold Reports Migrate installer.
 
 ---
 
@@ -327,7 +327,7 @@ src/
 
 ### 4.1 The constraint that dictates everything
 
-The Crystal engine is `net48`, loads SAP Crystal Reports for Visual Studio 13.x by late-bound reflection out of the GAC, drives the native `crpe32` print engine on an **STA thread**, requires a **bitness-matched** Crystal runtime MSI, uses `System.Drawing`, and shells out to `taskkill`. Bold Migrate is `net10.0` and runs on Linux in a container.
+The Crystal engine is `net48`, loads SAP Crystal Reports for Visual Studio 13.x by late-bound reflection out of the GAC, drives the native `crpe32` print engine on an **STA thread**, requires a **bitness-matched** Crystal runtime MSI, uses `System.Drawing`, and shells out to `taskkill`. Bold Reports Migrate is `net10.0` and runs on Linux in a container.
 
 These cannot be reconciled in one process. They must not be.
 
@@ -905,14 +905,14 @@ Existing invariants are unchanged and continue to be enforced. The following are
 
 ### 12.1 What is adopted
 
-Bold Migrate already has the right *shape*: `.agents/agents/` (5 specialist profiles plus a master orchestrator) and `.agents/skills/` (5 skills), plus CI that enforces repository invariants. The additions come from `converter-utilities/.agent/`, which has the enforcement layer this repository lacks.
+Bold Reports Migrate already has the right *shape*: `.agents/agents/` (5 specialist profiles plus a master orchestrator) and `.agents/skills/` (5 skills), plus CI that enforces repository invariants. The additions come from `converter-utilities/.agent/`, which has the enforcement layer this repository lacks.
 
 | Adopted | From | Why |
 |---|---|---|
 | **Gates as CI jobs with evidence artifacts** | `.agent/harness.yaml` + `harness.py` | The concept is right; the bespoke Python control plane is not needed when `.github/workflows/ci.yml` already exists. Each gate uploads its evidence JSON as a build artifact. |
 | **`evidence-before-done`** | `.agent/policies/` | *"An agent's report that work is complete is an assertion. The evidence file is a measurement."* Adopted as the top rule of `AGENTS.md`. |
 | **The claim → tool table** | `.agent/instructions.md` | Adopted verbatim into `AGENTS.md`, extended with this project's gates. Including the escape hatch: no gate covers the claim → add a gate, or write it `UNVERIFIED`. |
-| **Defect catalogue D1–D27** | `.agent/catalogs/defects-converters.md` | Becomes `docs/defect-catalogue.md`, extended with Bold Migrate's own classes (deferred flush, uncatalogued event code, missing correlation id, silent drop, direct `State` assignment). The security-and-qa reviewer agent works from it. |
+| **Defect catalogue D1–D27** | `.agent/catalogs/defects-converters.md` | Becomes `docs/defect-catalogue.md`, extended with Bold Reports Migrate's own classes (deferred flush, uncatalogued event code, missing correlation id, silent drop, direct `State` assignment). The security-and-qa reviewer agent works from it. |
 | **`check-syncfusion-license.sh`, `check-syncfusion-versions.sh`** | `scripts/` | Ported as CI jobs. They catch a customer-visible incident class (watermarked output, a committed paid key, HintPath drift) that no reviewer reliably catches. |
 | **Ratchet test floors** | `FormulaPairTests` | *"Raise when a change improves them; never lower. Never re-baseline from current output."* Applied to the golden corpus (§14.3). |
 | **The owning-agent pattern** | `.claude/agents/crystal-rdl-engineer.md` | A per-source agent carrying the architecture map, a known-issues work queue, hard boundaries and a fixed reporting contract. Added as `.agents/agents/crystal-source-engineer.md` and `office-source-engineer.md`. |

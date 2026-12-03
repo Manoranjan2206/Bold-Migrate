@@ -4,7 +4,7 @@ using BoldMigrate.Core.Models;
 namespace BoldMigrate.Core.StateMachine;
 
 /// <summary>
-/// Enforces the legal transitions defined in the Bold Migrate specification state machine.
+/// Enforces the legal transitions defined in the Bold Reports Migrate specification state machine.
 /// </summary>
 public static class ReportStateMachine
 {

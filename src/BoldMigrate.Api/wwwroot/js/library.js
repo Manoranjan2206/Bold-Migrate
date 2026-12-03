@@ -1,4 +1,4 @@
-// Bold Migrate — Step 2: Assess & Verify (Report Library, Readiness & Proofing)
+// Bold Reports Migrate — Step 2: Assess & Verify (Report Library, Readiness & Proofing)
 
 // True once the report list has been fetched successfully at least once for this run. The empty
 // state must not claim "connect your SSRS server" before we actually know the list is empty.
@@ -281,11 +281,63 @@ function renderReportLibrary() {
       const n = r.fidelity?.noEquivalent ?? r.fidelityNoEquivalent ?? 0;
       const u = r.fidelity?.unmapped ?? r.fidelityUnmapped ?? 0;
       const hasFidelityCounts = (m + a + n + u) > 0;
-      const countsLine = hasFidelityCounts
-        ? `<span class="crystal-summary-inline mono">${m} mapped${a > 0 ? ` · ${a} approx` : ""}${n > 0 ? ` · ${n} no-equiv` : ""}${u > 0 ? ` · ${u} unmapped` : ""}</span>`
+
+      // The row shows the verdict and the headline rate; everything behind that
+      // number — the four component rates, the construct counts and the full
+      // summary sentence — moves into the ⓘ bubble so a library of 400 reports
+      // stays scannable. The backend summary string is unchanged: it is still
+      // what the support bundle and the exports carry.
+      const pct = (value) => (value === null || value === undefined)
+        ? ""
+        : `${Number(value).toFixed(1).replace(/\.0$/, "")}%`;
+      const rateTone = (value) => {
+        if (value === null || value === undefined) return "muted";
+        const num = Number(value);
+        if (num >= 99.5) return "ok";
+        if (num >= 90) return "warn";
+        return "bad";
+      };
+
+      const tooltipRows = [
+        { label: "Verdict", value: isConverting ? "Converting…" : verdict, tone: "muted" },
+        { label: "Conversion rate", value: pct(valRecord.conversionRate), tone: rateTone(valRecord.conversionRate) },
+        { label: "Mapping", value: pct(r.mappingRate), tone: rateTone(r.mappingRate) },
+        { label: "Expressions", value: pct(r.expressionRate), tone: rateTone(r.expressionRate) },
+        { label: "Design", value: pct(r.designRate), tone: rateTone(r.designRate) },
+        { label: "Preview", value: pct(r.previewRate), tone: rateTone(r.previewRate) }
+      ];
+
+      if (r.conversionDurationMs > 0) {
+        const secs = r.conversionDurationMs / 1000;
+        tooltipRows.push({
+          label: "Converted in",
+          value: secs >= 60 ? `${Math.floor(secs / 60)}m ${Math.round(secs % 60)}s` : `${secs.toFixed(1)}s`,
+          tone: "muted"
+        });
+      }
+
+      if (hasFidelityCounts) {
+        tooltipRows.push({ label: "Constructs mapped", value: String(m), tone: "ok" });
+        if (a > 0) tooltipRows.push({ label: "Approximated", value: String(a), tone: "warn" });
+        if (n > 0) tooltipRows.push({ label: "No equivalent", value: String(n), tone: "bad" });
+        if (u > 0) tooltipRows.push({ label: "Unmapped", value: String(u), tone: "bad" });
+      }
+
+      const fidelityInfo = typeof buildInfoTooltip === "function"
+        ? buildInfoTooltip("Conversion fidelity", tooltipRows, {
+          note: r.conversionSummary || "",
+          ariaLabel: `Conversion fidelity for ${r.name || "this report"} — show details`
+        })
         : "";
-      const summaryLine = r.conversionSummary ? `<div>${escapeHtml(r.conversionSummary)}</div>` : "";
-      proofLine = `${summaryLine}${countsLine || `<div style="margin-top:2px;">${compatText}</div>`}`;
+
+      if (fidelityInfo) {
+        crystalRateBadge = `${crystalRateBadge}${fidelityInfo}`;
+        // The detail now lives in the bubble, so the row keeps only the
+        // compatibility note it would have carried without Crystal data.
+        proofLine = isReview ? `<div style="margin-top:3px;">${compatText}</div>` : "";
+      } else {
+        proofLine = `<div style="margin-top:2px;">${compatText}</div>`;
+      }
     }
 
     const valBadge = typeof getValidationStatusBadge === "function"

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace BoldReports.Convertor.CrystalReportToSSRS
@@ -14,6 +16,85 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             public bool TimedOut;
             public string Output;
             public double Seconds;
+        }
+
+        /// <summary>What one external tool cost over a job: how often it was started and for how long.</summary>
+        internal sealed class LaunchStat
+        {
+            public string Exe;
+            public int Launches;
+            public int TimedOut;
+            public double TotalSeconds;
+            public double SlowestSeconds;
+        }
+
+        // Process startup is most of the cost of a conversion (a cold WPF or CLR start per render), and it is
+        // invisible in the phase timings because several launches hide inside one phase. Counting them here is
+        // the only place that sees every launch. A worker converts one report per process, so these are the
+        // report's own numbers; ResetLaunchStats covers the batch CLI, which loops reports in one process.
+        static readonly object LaunchLock = new object();
+        static readonly Dictionary<string, LaunchStat> Launches = new Dictionary<string, LaunchStat>(StringComparer.OrdinalIgnoreCase);
+
+        public static void ResetLaunchStats()
+        {
+            lock (LaunchLock)
+            {
+                Launches.Clear();
+            }
+        }
+
+        public static IList<LaunchStat> LaunchStats()
+        {
+            lock (LaunchLock)
+            {
+                return Launches.Values
+                    .Select(s => new LaunchStat
+                    {
+                        Exe = s.Exe,
+                        Launches = s.Launches,
+                        TimedOut = s.TimedOut,
+                        TotalSeconds = s.TotalSeconds,
+                        SlowestSeconds = s.SlowestSeconds,
+                    })
+                    .OrderByDescending(s => s.TotalSeconds)
+                    .ToList();
+            }
+        }
+
+        static void CountLaunch(string exe, double seconds, bool timedOut)
+        {
+            string name = exe;
+            try
+            {
+                name = Path.GetFileName(exe);
+            }
+            catch (ArgumentException)
+            {
+                // An unusual path: keep whatever was passed rather than losing the row.
+            }
+            if (string.IsNullOrEmpty(name))
+            {
+                name = "(unknown)";
+            }
+
+            lock (LaunchLock)
+            {
+                if (!Launches.TryGetValue(name, out LaunchStat stat))
+                {
+                    stat = new LaunchStat { Exe = name };
+                    Launches[name] = stat;
+                }
+                stat.Launches++;
+                stat.TotalSeconds += seconds;
+                if (timedOut)
+                {
+                    stat.TimedOut++;
+                }
+                if (seconds > stat.SlowestSeconds)
+                {
+                    stat.SlowestSeconds = seconds;
+                }
+            }
         }
 
         /// <param name="environment">Variables set for this process only (a key the other tools must not see).</param>
@@ -52,6 +133,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                 }
                 lock (output)
                 {
+                    CountLaunch(exe, clock.Elapsed.TotalSeconds, !done);
                     return new Run { ExitCode = done ? process.ExitCode : -1, TimedOut = !done, Output = output.ToString(), Seconds = clock.Elapsed.TotalSeconds };
                 }
             }

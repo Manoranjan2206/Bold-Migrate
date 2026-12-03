@@ -21,7 +21,7 @@ public class OutboundUrlGuardTests
     }
 
     [Theory]
-    // Bold Migrate legitimately targets internal and loopback report servers, so these must pass.
+    // Bold Reports Migrate legitimately targets internal and loopback report servers, so these must pass.
     [InlineData("http://localhost/ReportServer")]
     [InlineData("http://127.0.0.1:8080/Reports")]
     [InlineData("https://ssrs.corp.internal/ReportServer")]

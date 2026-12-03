@@ -1,4 +1,4 @@
-// Bold Migrate API client
+// Bold Reports Migrate API client
 
 const Api = {
   baseUrl: "/api/migration",

@@ -3,17 +3,29 @@ using System.Text.Json.Serialization;
 namespace BoldMigrate.Core.Configuration;
 
 /// <summary>
-/// Configuration settings for the Bold Migrate module with defaults matching the specification.
+/// Configuration settings for the Bold Reports Migrate module with defaults matching the specification.
 /// </summary>
 public class MigrationSettings
 {
-    public const string SectionName = "BoldMigrate";
+    /// <summary>
+    /// The configuration section the product reads: <c>BoldReportsMigrate:*</c> in appsettings.json,
+    /// <c>BoldReportsMigrate__*</c> as environment variables.
+    /// </summary>
+    public const string SectionName = "BoldReportsMigrate";
 
     /// <summary>
-    /// BoldMigrate.Enabled: Hides the module entirely when false.
+    /// The section name used before the product was renamed to Bold Reports Migrate. It is still
+    /// bound — first, so a key in <see cref="SectionName"/> wins — so that an existing
+    /// appsettings.json or an existing set of <c>BoldMigrate__*</c> environment variables keeps
+    /// working untouched. Do not remove it without a migration note.
+    /// </summary>
+    public const string LegacySectionName = "BoldMigrate";
+
+    /// <summary>
+    /// BoldReportsMigrate.Enabled: Hides the module entirely when false.
     /// Default: true
     /// </summary>
-    [JsonPropertyName("BoldMigrate.Enabled")]
+    [JsonPropertyName("BoldReportsMigrate.Enabled")]
     public bool Enabled { get; set; } = true;
 
     /// <summary>
@@ -197,7 +209,7 @@ public class MigrationSettings
     public string[] AllowedLocalFolderRoots { get; set; } = [];
 
     /// <summary>
-    /// Optional allowlist of hosts Bold Migrate may make server-side requests to (source SSRS/PBIRS
+    /// Optional allowlist of hosts Bold Reports Migrate may make server-side requests to (source SSRS/PBIRS
     /// and destination Bold Reports servers). Empty = any host except link-local / cloud metadata
     /// endpoints, which <see cref="Common.OutboundUrlGuard"/> always blocks.
     /// </summary>

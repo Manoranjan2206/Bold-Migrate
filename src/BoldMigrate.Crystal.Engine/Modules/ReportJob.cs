@@ -36,6 +36,11 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         JobResult _result;
         string _source;
 
+        // Where the time goes. Phases 4-8 repeat per AI attempt, so the clock runs for the whole job and
+        // each phase record carries both its own duration and the elapsed time at which it landed.
+        readonly System.Diagnostics.Stopwatch _clock = new System.Diagnostics.Stopwatch();
+        long _lastPhaseMs;
+
         // Phases 1-3 run once; phases 4-8 run for the static conversion and again for each AI attempt, each from a copy of
         // the result after phase 3 (_base), with their files in _work (the report folder, or ai-N).
         JobResult _base;
@@ -66,6 +71,9 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         public JobResult Run()
         {
             DateTime start = DateTime.Now;
+            _clock.Restart();
+            _lastPhaseMs = 0;
+            ProcessRunner.ResetLaunchStats();
             if (Directory.Exists(_folder))
             {
                 Directory.Delete(_folder, true);
@@ -95,14 +103,76 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             }
             AiAttempts();
             _result.Elapsed = DateTime.Now - start;
+            _clock.Stop();
             Decide();
             if (_settings.KeepEvidence)
             {
                 HtmlReport.WriteReport(_result, Path.Combine(_folder, "report.html"));
             }
+            WriteTimings();
             EmitWorkerEvents();
             return _result;
         }
+
+        /// <summary>
+        /// Writes 9-timings.csv: where this report's wall-clock time went, by phase and by external tool.
+        /// This is the measurement floor the speed work is judged against — without it, "the conversion is
+        /// slow" is an impression, and a change that helps one report and hurts another looks the same.
+        /// Written unconditionally (it costs a few hundred bytes) and emitted as a TimingsCsv artifact.
+        /// </summary>
+        void WriteTimings()
+        {
+            try
+            {
+                var csv = new StringBuilder();
+                csv.AppendLine("section,name,state,count,duration_ms,elapsed_ms,detail");
+
+                foreach (PhaseRecord phase in _result.Phases ?? Enumerable.Empty<PhaseRecord>())
+                {
+                    string label = string.IsNullOrWhiteSpace(phase.Number) ? phase.Title : (phase.Number + " " + phase.Title);
+                    csv.AppendLine(string.Join(",",
+                        "phase",
+                        Csv.Field(label),
+                        Csv.Field(phase.State.ToString()),
+                        "1",
+                        phase.DurationMs.ToString(CultureInfo.InvariantCulture),
+                        phase.ElapsedMs.ToString(CultureInfo.InvariantCulture),
+                        Csv.Field(phase.Detail)));
+                }
+
+                foreach (ProcessRunner.LaunchStat stat in ProcessRunner.LaunchStats())
+                {
+                    csv.AppendLine(string.Join(",",
+                        "process",
+                        Csv.Field(stat.Exe),
+                        stat.TimedOut > 0 ? "TimedOut" : "Ok",
+                        stat.Launches.ToString(CultureInfo.InvariantCulture),
+                        Millis(stat.TotalSeconds),
+                        string.Empty,
+                        Csv.Field("slowest " + Millis(stat.SlowestSeconds) + " ms"
+                            + (stat.TimedOut > 0 ? "; " + stat.TimedOut.ToString(CultureInfo.InvariantCulture) + " timed out" : string.Empty))));
+                }
+
+                string totalMs = ((long)_result.Elapsed.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
+                csv.AppendLine(string.Join(",",
+                    "total",
+                    Csv.Field(_result.Name),
+                    Csv.Field(_result.Verdict ?? string.Empty),
+                    "1",
+                    totalMs,
+                    totalMs,
+                    string.Empty));
+
+                File.WriteAllText(Path.Combine(_folder, "9-timings.csv"), csv.ToString(), Encoding.UTF8);
+            }
+            catch (Exception)
+            {
+                // Measurement must never fail a conversion.
+            }
+        }
+
+        static string Millis(double seconds) =>
+            ((long)(seconds * 1000)).ToString(CultureInfo.InvariantCulture);
 
         void RunPhases()
         {
@@ -138,6 +208,9 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                         DataFolders = DataFolders(),
                         MarkerStyle = _settings.MarkerStyle,
                         EventSink = _sink,
+                        // The host probes the license once and warns; a missing one must not stop
+                        // the conversion, which runs unlicensed with watermarked previews.
+                        AllowUnlicensed = true,
                     };
                     converted = engine.ConvertWithResults(_source, Path.Combine(rdlFolder, name + ".rdl"));
                     _currentLedger = engine.LastLedger;
@@ -696,7 +769,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             {
                 _result.BoldPages = PdfRaster.Render(_settings, pdf, Path.Combine(_work, "7-bold-preview"), _settings.PreviewPages, out _result.BoldPageCount);
             }
-            string dataText = data == "live" ? "live database data" : data == "csv" ? "the same CSV data (LocalDB " + PreviewData.Database + ")"
+            string dataText = data == "live" ? "live database data" : data == "csv" ? "the same CSV data (LocalDB " + PreviewData.DatabaseFor(Path.Combine(_folder, "2-data")) + ")"
                 : data == "saved" ? "the records saved in the .rpt" + (_result.HasSubreports ? " (subreports: sample data)" : string.Empty)
                 : _result.CrystalMode == "static" ? "report without database" : "sample data";
             if (r.Ok)
@@ -733,7 +806,27 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         static bool DesignerUnavailable(string problem) =>
             Regex.IsMatch(problem ?? string.Empty, @"no Edge or Chrome|did not start|debugging port|is the internet reachable|could not be started|not installed|scripts come from", RegexOptions.IgnoreCase);
 
-        static bool StandInIssue(string error) =>
+        /// <summary>
+        /// An error that blames the environment rather than the RDL, so the phase is skipped instead of failed.
+        /// One case is deliberately not excused: the CSV sandbox is ours and we just loaded it, so an error that
+        /// names it means the data was there and then became unreachable. That is the failure a single shared
+        /// sandbox used to cause by evicting a concurrent report mid-render, and excusing it is what let it go
+        /// unnoticed — it degraded the evidence instead of failing.
+        /// </summary>
+        bool StandInIssue(string error)
+        {
+            if (!string.IsNullOrEmpty(error) && string.Equals(_result.CrystalMode, "csv", StringComparison.OrdinalIgnoreCase))
+            {
+                string sandbox = PreviewData.DatabaseFor(Path.Combine(_folder, "2-data"));
+                if (error.IndexOf(sandbox, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return false;
+                }
+            }
+            return IsEnvironmentIssue(error);
+        }
+
+        static bool IsEnvironmentIssue(string error) =>
             DataError(error) ||
             Regex.IsMatch(error ?? string.Empty, @"took longer than|timed out|Timeout Expired|timeout period|wrote no result|did not start|stopped answering|debugging port|" +
                                                  @"no Edge or Chrome|scripts come from|page did not load|did not render the report within|did not run|LocalDB|SQL Server Express|" +
@@ -864,6 +957,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                         DataFolders = DataFolders(),
                         MarkerStyle = _settings.MarkerStyle,
                         EventSink = _sink,
+                        AllowUnlicensed = true,
                     };
                     converted = engine.ConvertXmlWithResults(_xml, rdl, overrides);
                     _currentLedger = engine.LastLedger;
@@ -1092,7 +1186,18 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         void Record(string number, string title, State state, string detail)
         {
             string safeDetail = CrystalSecretRedactor.RedactSecrets(detail);
-            _result.Phases.Add(new PhaseRecord { Number = number.Trim(), Title = title, State = state, Detail = safeDetail });
+            long elapsedMs = _clock.ElapsedMilliseconds;
+            long durationMs = elapsedMs - _lastPhaseMs;
+            _lastPhaseMs = elapsedMs;
+            _result.Phases.Add(new PhaseRecord
+            {
+                Number = number.Trim(),
+                Title = title,
+                State = state,
+                Detail = safeDetail,
+                ElapsedMs = elapsedMs,
+                DurationMs = durationMs,
+            });
             Phase(number, title, state, safeDetail);
             if (_sink != null)
             {
@@ -1181,6 +1286,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             EmitArtifactFile("DesignChecksCsv", Path.Combine(workFolder, "8-design-checks.csv"));
             EmitArtifactFile("MappingCsv", Path.Combine(workFolder, "4-rdl", name + ".mapping.csv"));
             EmitArtifactFile("MappingSummaryTxt", Path.Combine(workFolder, "4-rdl", name + ".mapping-summary.txt"));
+            EmitArtifactFile("TimingsCsv", Path.Combine(_folder, "9-timings.csv"));
             EmitArtifactFile("ReportHtml", Path.Combine(_folder, "report.html"));
             EmitArtifactFile("AiAssessmentJson", Path.Combine(_folder, "ai-assessment.response.json"));
             EmitArtifactFile("AiAssessmentJson", Path.Combine(workFolder, "ai-assessment.response.json"));

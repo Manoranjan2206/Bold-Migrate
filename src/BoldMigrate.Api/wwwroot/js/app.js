@@ -1,6 +1,6 @@
-// Bold Migrate — Core Shell, Navigation, Activity & Poller
+// Bold Reports Migrate — Core Shell, Navigation, Activity & Poller
 
-// Bold Migrate — Enterprise Frontend Controller
+// Bold Reports Migrate — Enterprise Frontend Controller
 // Realistic Sequential Migration Journey
 
 let currentTab = "connections";
@@ -1006,4 +1006,210 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 }
+
+/* ---------------------------------------------------------------------------
+ * Info tooltip
+ *
+ * "Density on demand": a row carries the verdict, the detail behind it lives
+ * one hover, click or Tab-and-Enter away. One bubble is shared by every
+ * trigger and lives directly on <body>, because the triggers sit inside
+ * scrolling tables and cards that would clip an absolutely positioned child.
+ *
+ * Content travels as data, never as markup: buildInfoTooltip serialises it
+ * into a data- attribute and the renderer escapes every field again on the way
+ * into the DOM, so a report name or a server message cannot become HTML
+ * (AGENTS.md invariant 6).
+ * ------------------------------------------------------------------------ */
+
+/**
+ * Build the trigger button for an info tooltip.
+ *
+ * @param {string} title     Heading shown at the top of the bubble.
+ * @param {Array}  rows      Items of { label, value, tone? } where tone is
+ *                           "ok" | "warn" | "bad" | "muted", or plain strings,
+ *                           which render as a full-width line. Entries that are
+ *                           falsy or have an empty value are dropped.
+ * @param {object} [options] { note, ariaLabel, className }
+ * @returns {string} HTML for one button, or "" when there is nothing to show.
+ */
+function buildInfoTooltip(title, rows, options) {
+  const opts = options || {};
+  const normalized = (rows || [])
+    .map(row => {
+      if (row === null || row === undefined || row === false) return null;
+      if (typeof row === "string") return row.trim() ? { text: row } : null;
+      const value = (row.value === null || row.value === undefined) ? "" : String(row.value);
+      if (!value.trim()) return null;
+      return { label: String(row.label || ""), value: value, tone: row.tone || "" };
+    })
+    .filter(Boolean);
+
+  const note = opts.note ? String(opts.note) : "";
+  if (normalized.length === 0 && !note) return "";
+
+  const payload = JSON.stringify({ title: title || "", rows: normalized, note: note });
+  const label = opts.ariaLabel || (title ? title + " — show details" : "Show details");
+  const extraClass = opts.className ? " " + opts.className : "";
+
+  return '<button type="button" class="bm-info' + escapeHtml(extraClass) +
+    '" aria-label="' + escapeHtml(label) +
+    '" aria-expanded="false" data-info=\'' + escapeHtml(payload) +
+    '\'><span aria-hidden="true">i</span></button>';
+}
+
+(function initInfoTooltips() {
+  const BUBBLE_ID = "bm-tooltip-bubble";
+  const BUBBLE_SELECTOR = "#" + BUBBLE_ID;
+  const GAP = 8;
+  let bubble = null;
+  let activeTrigger = null;
+
+  function ensureBubble() {
+    if (bubble && document.body.contains(bubble)) return bubble;
+    bubble = document.createElement("div");
+    bubble.id = BUBBLE_ID;
+    bubble.className = "bm-tooltip";
+    bubble.setAttribute("role", "tooltip");
+    bubble.hidden = true;
+    document.body.appendChild(bubble);
+    return bubble;
+  }
+
+  function renderContent(payload) {
+    const titleHtml = payload.title
+      ? '<div class="bm-tooltip-title">' + escapeHtml(payload.title) + "</div>"
+      : "";
+
+    const rowsHtml = (payload.rows || []).map(row => {
+      if (row.text !== undefined) {
+        return '<div class="bm-tooltip-line">' + escapeHtml(row.text) + "</div>";
+      }
+      const toneClass = row.tone ? " tone-" + escapeHtml(row.tone) : "";
+      return '<div class="bm-tooltip-row"><span class="bm-tooltip-label">' + escapeHtml(row.label) +
+        '</span><span class="bm-tooltip-value' + toneClass + '">' + escapeHtml(row.value) + "</span></div>";
+    }).join("");
+
+    const noteHtml = payload.note
+      ? '<div class="bm-tooltip-note">' + escapeHtml(payload.note) + "</div>"
+      : "";
+
+    return titleHtml + (rowsHtml ? '<div class="bm-tooltip-rows">' + rowsHtml + "</div>" : "") + noteHtml;
+  }
+
+  function position(trigger) {
+    const rect = trigger.getBoundingClientRect();
+    const box = bubble.getBoundingClientRect();
+    const viewportW = document.documentElement.clientWidth;
+    const viewportH = document.documentElement.clientHeight;
+
+    let left = rect.left + rect.width / 2 - box.width / 2;
+    left = Math.max(GAP, Math.min(left, viewportW - box.width - GAP));
+
+    let top = rect.bottom + GAP;
+    let above = false;
+    if (top + box.height > viewportH - GAP && rect.top - box.height - GAP >= GAP) {
+      top = rect.top - box.height - GAP;
+      above = true;
+    }
+
+    bubble.style.left = Math.round(left) + "px";
+    bubble.style.top = Math.round(top) + "px";
+    bubble.classList.toggle("is-above", above);
+  }
+
+  function show(trigger) {
+    let payload;
+    try {
+      payload = JSON.parse(trigger.getAttribute("data-info") || "{}");
+    } catch {
+      return;
+    }
+
+    ensureBubble();
+    bubble.innerHTML = renderContent(payload);
+    bubble.hidden = false;
+    bubble.classList.remove("is-visible");
+
+    if (activeTrigger && activeTrigger !== trigger) {
+      activeTrigger.setAttribute("aria-expanded", "false");
+      activeTrigger.removeAttribute("aria-describedby");
+    }
+    activeTrigger = trigger;
+    trigger.setAttribute("aria-expanded", "true");
+    trigger.setAttribute("aria-describedby", BUBBLE_ID);
+
+    // Place it once it has been laid out, then again on the next frame in case
+    // a long note rewrapped once the max-width applied.
+    position(trigger);
+    requestAnimationFrame(() => {
+      if (activeTrigger !== trigger) return;
+      position(trigger);
+      bubble.classList.add("is-visible");
+    });
+  }
+
+  function hide() {
+    if (activeTrigger) {
+      activeTrigger.setAttribute("aria-expanded", "false");
+      activeTrigger.removeAttribute("aria-describedby");
+      activeTrigger = null;
+    }
+    if (bubble) {
+      bubble.hidden = true;
+      bubble.classList.remove("is-visible");
+    }
+  }
+
+  function triggerFrom(target) {
+    return (target && target.closest) ? target.closest(".bm-info") : null;
+  }
+
+  function insideBubble(node) {
+    return !!(node && node.closest && node.closest(BUBBLE_SELECTOR));
+  }
+
+  document.addEventListener("click", (e) => {
+    const trigger = triggerFrom(e.target);
+    if (!trigger) {
+      if (!insideBubble(e.target)) hide();
+      return;
+    }
+    // The row around the trigger has its own click handlers; the icon must not
+    // also open the report or toggle its checkbox.
+    e.preventDefault();
+    e.stopPropagation();
+    if (activeTrigger === trigger) hide();
+    else show(trigger);
+  });
+
+  document.addEventListener("mouseover", (e) => {
+    const trigger = triggerFrom(e.target);
+    if (trigger && activeTrigger !== trigger) show(trigger);
+  });
+
+  document.addEventListener("mouseout", (e) => {
+    const trigger = triggerFrom(e.target);
+    if (!trigger || trigger !== activeTrigger) return;
+    // A keyboard user keeps it open; only a pointer-driven open closes on leave.
+    if (document.activeElement === trigger) return;
+    if (insideBubble(e.relatedTarget)) return;
+    hide();
+  });
+
+  document.addEventListener("focusin", (e) => {
+    const trigger = triggerFrom(e.target);
+    if (trigger) show(trigger);
+    else if (activeTrigger && !insideBubble(e.target)) hide();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !activeTrigger) return;
+    const trigger = activeTrigger;
+    hide();
+    if (typeof trigger.focus === "function") trigger.focus();
+  });
+
+  window.addEventListener("scroll", hide, true);
+  window.addEventListener("resize", hide);
+})();
 

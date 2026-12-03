@@ -1,4 +1,4 @@
-// Bold Migrate — Step 1: Connections, Crystal Intake & Data Sources
+// Bold Reports Migrate — Step 1: Connections, Crystal Intake & Data Sources
 
 let crystalInputMethod = "upload";
 let crystalDbInputMode = "structured";
@@ -1096,22 +1096,29 @@ function syncCrystalSetupSummaryStrip() {
   const runtimeState = !crystalPreflightLoaded
     ? "Checking runtime..."
     : (crystalLastPreflightReport?.ready ? "Runtime Ready" : "Action Required");
+  // A Bold Reports license is recommended, not required: conversion runs without one, so a
+  // missing key is never "Action Required" — it only means rendered previews may carry an
+  // evaluation watermark or a page limit.
   const licState = crystalLastCredStatus === null
     ? "License Checking"
-    : (licOk ? "License Configured" : "License Needed");
+    : (licOk ? "License Configured" : "License Optional");
   const dbState = dbOk ? "DB Logons Stored" : "DB Optional";
   const aiState = aiOn ? "AI On" : "AI Off";
 
   subEl.textContent = `${runtimeState} · ${licState} · ${dbState} · Designer: ${designerMode} · ${aiState}`;
 
-  if ((crystalPreflightLoaded && hasFail) || (crystalLastCredStatus !== null && !licOk)) {
+  if (crystalPreflightLoaded && hasFail) {
     banner.classList.add("needs-action");
-    titleEl.textContent = !licOk ? "Bold Reports License Key Recommended" : "Runtime / Setup Attention Needed";
-    if (btnEl) btnEl.textContent = !licOk ? "Enter License & Setup →" : "Fix Setup →";
+    titleEl.textContent = "Runtime / Setup Attention Needed";
+    if (btnEl) btnEl.textContent = "Fix Setup →";
   } else if (crystalPreflightLoaded && crystalLastPreflightReport?.ready && licOk) {
     banner.classList.add("resolved");
     titleEl.textContent = "Crystal Runtime, License & Options Ready";
     if (btnEl) btnEl.textContent = "Setup & Options →";
+  } else if (crystalPreflightLoaded && crystalLastPreflightReport?.ready) {
+    banner.classList.add("resolved");
+    titleEl.textContent = "Crystal Runtime Ready — License Optional";
+    if (btnEl) btnEl.textContent = "Add License & Options →";
   } else {
     titleEl.textContent = "Runtime, License & Conversion Options";
     if (btnEl) btnEl.textContent = "Setup & Options →";

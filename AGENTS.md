@@ -1,6 +1,6 @@
-# AGENTS.md — Bold Migrate Engineering Guidelines
+# AGENTS.md — Bold Reports Migrate Engineering Guidelines
 
-This file defines the workspace architecture, build/test commands, invariants, and specialized agent skills for engineers and AI agents working on **Bold Migrate**.
+This file defines the workspace architecture, build/test commands, invariants, and specialized agent skills for engineers and AI agents working on **Bold Reports Migrate**.
 
 ## 1. Repository & Solution Structure
 

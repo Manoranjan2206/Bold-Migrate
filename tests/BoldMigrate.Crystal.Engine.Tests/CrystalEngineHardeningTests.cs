@@ -44,6 +44,22 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Tests
         }
 
         [Fact]
+        public void ConvertWithResultsRunsUnlicensedWhenTheHostAllowsIt()
+        {
+            // A Bold Reports license is recommended, not required: the worker probes it, warns, and
+            // sets AllowUnlicensed so an evaluation can still convert. The conversion then fails for
+            // its own reason (the .rpt below does not exist) rather than on LIC-001.
+            var engine = new UnlicensedEngine { AllowUnlicensed = true };
+
+            Exception ex = Record.Exception(
+                () => engine.ConvertWithResults("missing.rpt", Path.Combine(Path.GetTempPath(), "out.rdl")));
+
+            Assert.NotNull(ex);
+            Assert.False(ex is CrystalConversionAbortException abort && abort.ErrorCode == "LIC-001",
+                "A missing license must no longer abort the conversion.");
+        }
+
+        [Fact]
         public void XmlDataFileAndDataMapperRejectDtdEntities()
         {
             string tempXml = Path.Combine(Path.GetTempPath(), "xxe-probe-" + Guid.NewGuid().ToString("N") + ".xml");

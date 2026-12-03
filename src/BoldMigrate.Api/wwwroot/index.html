@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bold Migrate — SSRS &amp; Crystal Reports Migration Studio</title>
+  <title>Bold Reports Migrate — SSRS &amp; Crystal Reports Migration Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap">
@@ -24,9 +24,9 @@
        ========================================================================= -->
   <header class="bm-topbar">
     <div class="bm-brand" onclick="switchTab('connections')" title="Go to Step 1: Source &amp; Target">
-      <div class="bm-brand-mark">BM</div>
+      <div class="bm-brand-mark">BRM</div>
       <div>
-        <div class="bm-brand-title">Bold Migrate</div>
+        <div class="bm-brand-title">Bold Reports Migrate</div>
         <div class="bm-brand-sub">Unified Report Migration Studio</div>
       </div>
     </div>
@@ -174,7 +174,7 @@
           <div class="pipeline-arrow" aria-hidden="true">→</div>
           <div class="pipeline-node core">
             <div class="pipeline-node-meta">
-              <strong class="pipeline-node-title">Bold Migrate</strong>
+              <strong class="pipeline-node-title">Bold Reports Migrate</strong>
               <span class="pipeline-node-sub mono" id="bridge-engine-label">RDL 2016 + Playwright</span>
             </div>
             <span class="pill orange" id="bridge-engine-pill">Ready</span>
@@ -859,9 +859,14 @@
         </div>
 
         <label class="f" style="margin-bottom:6px;">
-          Bold Reports License Key (stored write-only in run credential vault; never echoed)
+          Bold Reports License Key — optional (stored write-only in run credential vault; never echoed)
           <input type="password" id="crystal-license-key" class="mono" autocomplete="new-password" placeholder="Paste Bold Reports License Key to set or update">
         </label>
+        <div class="crystal-summary-inline" style="margin:-2px 0 10px;">
+          Conversion runs without a key, so this is not required to evaluate the tool. Unlicensed, the
+          rendered previews and proof snapshots may carry an evaluation watermark or a page limit.
+          The key can also come from the <span class="mono">BOLD_LICENSE_KEY</span> environment variable.
+        </div>
         <label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--br-text-secondary);cursor:pointer;margin-bottom:12px;">
           <input type="checkbox" id="crystal-license-offline">
           <span>Offline license key (skip online license verification)</span>

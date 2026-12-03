@@ -1,12 +1,12 @@
 namespace BoldMigrate.Core;
 
 /// <summary>
-/// Record describing a standardized error code in the Bold Migrate specification.
+/// Record describing a standardized error code in the Bold Reports Migrate specification.
 /// </summary>
 public record ErrorDefinition(string Code, string Category, string RaisedWhen, string MessageTemplate);
 
 /// <summary>
-/// Shipped error catalogue containing codes and user-facing messages per the Bold Migrate specification.
+/// Shipped error catalogue containing codes and user-facing messages per the Bold Reports Migrate specification.
 /// Each follows the three-part rule: what happened, the likely cause, what to do next.
 /// </summary>
 public static class ErrorCatalogue
@@ -92,7 +92,7 @@ public static class ErrorCatalogue
             Src006,
             "Source Server",
             "SSRS 2008 or 2008 R2 detected",
-            "This server is SSRS 2008, which Bold Migrate does not support. Reports can still be exported by hand and uploaded individually."),
+            "This server is SSRS 2008, which Bold Reports Migrate does not support. Reports can still be exported by hand and uploaded individually."),
         [Src007] = new(
             Src007,
             "Source Server",
@@ -119,12 +119,12 @@ public static class ErrorCatalogue
             Cry001,
             "Crystal Conversion",
             "Crystal conversion attempted on a non-Windows host",
-            "Crystal Reports (.rpt) conversion cannot run on this non-Windows host. SAP Crystal Reports relies on a Windows-only native print engine. Run Bold Migrate on a Windows machine with the SAP Crystal Reports runtime installed to convert .rpt files."),
+            "Crystal Reports (.rpt) conversion cannot run on this non-Windows host. SAP Crystal Reports relies on a Windows-only native print engine. Run Bold Reports Migrate on a Windows machine with the SAP Crystal Reports runtime installed to convert .rpt files."),
         [Cry002] = new(
             Cry002,
             "Crystal Conversion",
             "SAP Crystal Reports runtime is not installed in the GAC",
-            "The SAP Crystal Reports runtime assemblies were not found on this machine. Bold Migrate requires CrystalDecisions.CrystalReports.Engine in the .NET Framework GAC to read .rpt files. Install the SAP Crystal Reports runtime MSI (CRRuntime_32bit or CRRuntime_64bit) and re-run preflight."),
+            "The SAP Crystal Reports runtime assemblies were not found on this machine. Bold Reports Migrate requires CrystalDecisions.CrystalReports.Engine in the .NET Framework GAC to read .rpt files. Install the SAP Crystal Reports runtime MSI (CRRuntime_32bit or CRRuntime_64bit) and re-run preflight."),
         [Cry003] = new(
             Cry003,
             "Crystal Conversion",

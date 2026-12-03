@@ -661,6 +661,7 @@ public class CrystalConversionService : ICrystalConversionService
         record.DesignRate = exec.Result.DesignRate;
         record.PreviewRate = exec.Result.PreviewRate;
         record.ConversionSummary = Redactor.RedactSecrets(exec.Result.Summary);
+        record.ConversionDurationMs = exec.Result.DurationMs > 0 ? exec.Result.DurationMs : null;
         record.BlockReasonCode = exec.Result.BlockReasonCode;
 
         // Collect valid generated .rdl outputs under outputRoot
@@ -999,7 +1000,10 @@ public class CrystalConversionService : ICrystalConversionService
             var prefix = Path.GetFullPath(outputRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var normalizedParent = string.IsNullOrWhiteSpace(parentDir) ? "/" : parentDir;
 
-            foreach (var sub in doc.Descendants().Where(e => e.Name.LocalName == "Subreport"))
+            // Drillthrough targets carry the same local worker path as Subreport/ReportName and must be
+            // rewritten into catalog paths too; left alone they keep an absolute Windows path that no
+            // destination server can resolve.
+            foreach (var sub in doc.Descendants().Where(e => e.Name.LocalName is "Subreport" or "Drillthrough"))
             {
                 var reportNameElem = sub.Elements().FirstOrDefault(e => e.Name.LocalName == "ReportName");
                 if (reportNameElem == null || string.IsNullOrWhiteSpace(reportNameElem.Value)) continue;

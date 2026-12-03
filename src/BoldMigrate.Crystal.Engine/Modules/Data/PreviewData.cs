@@ -47,8 +47,49 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Data
     internal static class PreviewData
     {
         public const string Server = @"(localdb)\MSSQLLocalDB";
-        public const string Database = "RptToRdlPreview";
+
+        /// <summary>
+        /// Prefix of the per-report LocalDB sandbox. Every report used to share one database called exactly
+        /// this, which is a correctness bug once two reports convert at the same time: loading report B's data
+        /// runs ALTER DATABASE ... SET SINGLE_USER WITH ROLLBACK IMMEDIATE, which evicts report A in the middle
+        /// of its render. The failure was then excused as "the report's data is not available here", so it
+        /// degraded the evidence silently instead of failing. The name is now derived per CSV folder.
+        /// </summary>
+        public const string DatabasePrefix = "RptToRdlPreview";
+
+        /// <summary>The file written beside the CSV data naming the database it was loaded into (read by BoldRender).</summary>
+        public const string DatabaseNameFile = "_database.txt";
+
         const int Rows = 15;
+
+        /// <summary>
+        /// The sandbox database for one report's CSV folder: the prefix plus a stable hash of the folder's full
+        /// path, so two concurrent reports never touch each other's data and a re-run of the same report reuses
+        /// (and recreates) its own database rather than accumulating new ones.
+        /// </summary>
+        public static string DatabaseFor(string csvFolder)
+        {
+            string key;
+            try
+            {
+                key = Path.GetFullPath(csvFolder ?? string.Empty);
+            }
+            catch (Exception)
+            {
+                key = csvFolder ?? string.Empty;
+            }
+
+            // FNV-1a, 32-bit: short, stable across processes and runs, and not a security boundary.
+            unchecked
+            {
+                uint hash = 2166136261;
+                foreach (char c in key.ToUpperInvariant())
+                {
+                    hash = (hash ^ c) * 16777619;
+                }
+                return DatabasePrefix + "_" + hash.ToString("x8", CultureInfo.InvariantCulture);
+            }
+        }
 
         public static List<PreviewTable> Read(string reportXml)
         {
@@ -162,13 +203,28 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Data
         public static void Load(string folder, List<PreviewTable> tables)
         {
             List<List<string>> schemaRows = Csv.Parse(System.IO.File.ReadAllText(Path.Combine(folder, "_schema.csv"))).Skip(1).Where(r => r.Count >= 3).ToList();
+            string database = DatabaseFor(folder);
             using (var master = new SqlConnection(ConnectionString("master")))
             {
                 master.Open();
-                Execute(master, "IF DB_ID(N'" + Database + "') IS NOT NULL BEGIN ALTER DATABASE [" + Database + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [" + Database + "]; END");
-                Execute(master, "CREATE DATABASE [" + Database + "]");
+                DropStaleSandboxes(master, database);
+                Execute(master, "IF DB_ID(N'" + database + "') IS NOT NULL BEGIN ALTER DATABASE [" + database + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [" + database + "]; END");
+                Execute(master, "CREATE DATABASE [" + database + "]");
             }
-            using (var connection = new SqlConnection(ConnectionString(Database)))
+
+            // BoldRender renders from this database and must not guess its name: the producer writes it next to
+            // the data it loaded, so the two can never disagree, and a manual BoldRender run against the same
+            // folder finds the same rows.
+            try
+            {
+                System.IO.File.WriteAllText(Path.Combine(folder, DatabaseNameFile), database);
+            }
+            catch (IOException)
+            {
+                // BoldRender falls back to deriving the name from the folder path.
+            }
+
+            using (var connection = new SqlConnection(ConnectionString(database)))
             {
                 connection.Open();
                 foreach (IGrouping<string, List<string>> group in schemaRows.GroupBy(r => r[0], StringComparer.OrdinalIgnoreCase))
@@ -196,6 +252,53 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Data
         }
 
         public static string ConnectionString(string database) => "Data Source=" + Server + ";Initial Catalog=" + database + ";Integrated Security=True";
+
+        /// <summary>
+        /// Drops preview sandboxes left behind by earlier runs. Per-report databases would otherwise pile up on
+        /// an operator's LocalDB instance for ever, one per report ever converted. A sandbox still in use by a
+        /// concurrent conversion is younger than the cut-off, and the one about to be recreated is skipped here
+        /// because the caller drops it explicitly.
+        /// </summary>
+        static void DropStaleSandboxes(SqlConnection master, string keep)
+        {
+            const int StaleHours = 6;
+            try
+            {
+                var stale = new List<string>();
+                using (var command = new SqlCommand(
+                    "SELECT name FROM sys.databases WHERE name LIKE @prefix + N'/_%' ESCAPE N'/' AND name <> @keep AND create_date < DATEADD(hour, -@hours, GETDATE())",
+                    master))
+                {
+                    command.CommandTimeout = 30;
+                    command.Parameters.AddWithValue("@prefix", DatabasePrefix);
+                    command.Parameters.AddWithValue("@keep", keep);
+                    command.Parameters.AddWithValue("@hours", StaleHours);
+                    using (SqlDataReader reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            stale.Add(reader.GetString(0));
+                        }
+                    }
+                }
+
+                foreach (string name in stale)
+                {
+                    try
+                    {
+                        Execute(master, "ALTER DATABASE [" + name.Replace("]", "]]") + "] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [" + name.Replace("]", "]]") + "];");
+                    }
+                    catch (SqlException)
+                    {
+                        // Another conversion may have taken it in the meantime; leave it for the next sweep.
+                    }
+                }
+            }
+            catch (SqlException)
+            {
+                // Housekeeping must never stop a conversion.
+            }
+        }
 
         static void Execute(SqlConnection connection, string sql)
         {

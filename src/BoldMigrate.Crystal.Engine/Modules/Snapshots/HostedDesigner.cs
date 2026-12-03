@@ -31,6 +31,45 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
         /// <param name="report">the main report's file name (in <paramref name="folder"/>)</param>
         public static DesignerResult Capture(string host, string browser, string licenseFile, string folder, string report, string designerPng, string viewerPng, bool viewer, int maxSeconds, string viewerParameters = null)
         {
+            // The browser profile used to be keyed on the random debug port and deleted afterwards, so every
+            // report started from an empty cache and re-fetched Bold's scripts from the CDN — including the
+            // multi-megabyte designer bundle. On a slow, proxied or firewalled network that fetch is the
+            // single largest cost of a conversion, and when it fails the retry loops below pay it again.
+            // A reused profile keeps the HTTP cache; Chromium will not share one user-data-dir between live
+            // processes, so concurrent conversions take different slots.
+            using (ProfileLease lease = ProfileLease.Acquire())
+            {
+                DesignerResult result = CaptureOnce(host, browser, licenseFile, folder, report, designerPng, viewerPng, viewer, maxSeconds, viewerParameters, lease.Path);
+
+                // A cached script that will not parse looks exactly like a CDN outage. If the profile was a
+                // reused one, give it one clean run before believing the network is at fault.
+                if (lease.Reused && ScriptLoadFailure(result))
+                {
+                    double spent = result.Seconds;
+                    lease.Wipe();
+                    result = CaptureOnce(host, browser, licenseFile, folder, report, designerPng, viewerPng, viewer, maxSeconds, viewerParameters, lease.Path);
+                    result.Seconds += spent;
+                }
+
+                if (ScriptLoadFailure(result))
+                {
+                    lease.Discard();
+                }
+                return result;
+            }
+        }
+
+        /// <summary>The designer or viewer page loaded without Bold's scripts — a cold cache, a blocked CDN, or a damaged profile.</summary>
+        static bool ScriptLoadFailure(DesignerResult result) =>
+            result != null &&
+            result.Errors.Concat(result.ViewerErrors).Any(e =>
+                (e ?? string.Empty).IndexOf("is not defined", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (e ?? string.Empty).IndexOf("Failed to load", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (e ?? string.Empty).IndexOf("Unexpected token '<'", StringComparison.Ordinal) >= 0 ||
+                (e ?? string.Empty).IndexOf("scripts come from", StringComparison.OrdinalIgnoreCase) >= 0);
+
+        static DesignerResult CaptureOnce(string host, string browser, string licenseFile, string folder, string report, string designerPng, string viewerPng, bool viewer, int maxSeconds, string viewerParameters, string profile)
+        {
             var result = new DesignerResult { Png = designerPng, ViewerPng = viewerPng };
             browser = browser ?? FindBrowser();
             if (host == null || !File.Exists(host))
@@ -46,7 +85,6 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
             var clock = Stopwatch.StartNew();
             int hostPort = FreePort(), debugPort = FreePort();
             string baseUrl = "http://127.0.0.1:" + hostPort;
-            string profile = Path.Combine(Path.GetTempPath(), "RptToRdlStudio-browser-" + debugPort);
             Process hostProcess = null, browserProcess = null;
             var hostLog = new List<string>();
             try
@@ -194,13 +232,157 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
                     ProcessRunner.Kill(hostProcess.Id);
                 }
                 result.Seconds = clock.Elapsed.TotalSeconds;
+            }
+        }
+
+        /// <summary>
+        /// An exclusive claim on one reusable headless-browser profile. Chromium refuses to start against a
+        /// user-data-dir another live process holds, so concurrent conversions each take their own numbered
+        /// slot; the lock file is what makes "taken" visible across processes, since the worker is one process
+        /// per report. Profiles survive the run on purpose — that cached CDN bundle is the whole point.
+        /// </summary>
+        internal sealed class ProfileLease : IDisposable
+        {
+            const int MaxSlots = 32;
+            const int StaleDays = 7;
+
+            FileStream _claim;
+            bool _discard;
+
+            ProfileLease(string path, FileStream claim, bool reused)
+            {
+                Path = path;
+                _claim = claim;
+                Reused = reused;
+            }
+
+            public string Path { get; }
+
+            /// <summary>True when this slot already held a profile, so its HTTP cache is warm.</summary>
+            public bool Reused { get; private set; }
+
+            public static ProfileLease Acquire()
+            {
+                string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "BoldMigrate-browser-profiles");
                 try
                 {
-                    Directory.Delete(profile, true);
+                    Directory.CreateDirectory(root);
+                    PruneStale(root);
                 }
-                catch
+                catch (IOException)
                 {
-                    // The browser may still hold files for a moment; the temporary profile is left behind then.
+                    // Fall through: a slot may still be usable.
+                }
+
+                for (int slot = 0; slot < MaxSlots; slot++)
+                {
+                    string path = System.IO.Path.Combine(root, "slot-" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    try
+                    {
+                        bool reused = Directory.Exists(path);
+                        Directory.CreateDirectory(path);
+                        // Held open for the whole capture: another process trying this slot fails here and moves on.
+                        var claim = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                        return new ProfileLease(path, claim, reused);
+                    }
+                    catch (IOException)
+                    {
+                        // In use by another conversion.
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        // Not ours to take.
+                    }
+                }
+
+                // Every slot is busy: fall back to a throwaway profile rather than refusing to render.
+                string temporary = System.IO.Path.Combine(root, "overflow-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(temporary);
+                return new ProfileLease(temporary, null, false) { _discard = true };
+            }
+
+            /// <summary>Empties this slot now and keeps the lease, so the caller can retry on a clean profile.</summary>
+            public void Wipe()
+            {
+                Delete(Path);
+                try
+                {
+                    Directory.CreateDirectory(Path);
+                }
+                catch (IOException)
+                {
+                    // The retry will report its own failure.
+                }
+                Reused = false;
+            }
+
+            /// <summary>Marks the profile as not worth keeping; it is removed when the lease is released.</summary>
+            public void Discard() => _discard = true;
+
+            public void Dispose()
+            {
+                if (_claim != null)
+                {
+                    try
+                    {
+                        _claim.Dispose();
+                    }
+                    catch (IOException)
+                    {
+                        // Already gone.
+                    }
+                    _claim = null;
+                }
+                if (_discard)
+                {
+                    Delete(Path);
+                }
+            }
+
+            static void PruneStale(string root)
+            {
+                DateTime cutoff = DateTime.UtcNow.AddDays(-StaleDays);
+                foreach (string path in Directory.GetDirectories(root))
+                {
+                    try
+                    {
+                        if (Directory.GetLastWriteTimeUtc(path) >= cutoff)
+                        {
+                            continue;
+                        }
+                        // Only remove one nothing else is holding.
+                        using (new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                        {
+                            Delete(path);
+                        }
+                    }
+                    catch (IOException)
+                    {
+                        // In use, or already being removed by another conversion.
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        // Not ours.
+                    }
+                }
+            }
+
+            static void Delete(string path)
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                    {
+                        Directory.Delete(path, true);
+                    }
+                }
+                catch (IOException)
+                {
+                    // The browser can hold a file for a moment after it exits; the next sweep takes it.
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // Likewise.
                 }
             }
         }

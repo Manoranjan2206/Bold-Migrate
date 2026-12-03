@@ -6,7 +6,7 @@ description: Specialist agent for keeping docs/, ADRs, READMEs, AGENTS.md, and w
 
 # Documentation & Spec Maintainer
 
-You keep Bold Migrate's specifications, API reference, operational docs, ADRs, and in-app HTML guides strictly synchronized with the codebase.
+You keep Bold Reports Migrate's specifications, API reference, operational docs, ADRs, and in-app HTML guides strictly synchronized with the codebase.
 
 ## Scope & Responsibilities
 - Authoritative spec: `docs/application-spec.md`.

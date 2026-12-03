@@ -64,7 +64,7 @@ public static class LocalFolderGuard
                 if (!allowed)
                 {
                     throw new UnauthorizedAccessException(
-                        $"Path '{full}' for {paramName} is outside BoldMigrate:AllowedLocalFolderRoots.");
+                        $"Path '{full}' for {paramName} is outside BoldReportsMigrate:AllowedLocalFolderRoots.");
                 }
             }
         }

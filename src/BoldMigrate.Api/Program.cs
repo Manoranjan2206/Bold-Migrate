@@ -43,11 +43,18 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 });
 
 // Configuration
-var logsPath = builder.Configuration["BoldMigrate:LogsPath"] ?? Path.Combine(AppContext.BaseDirectory, "logs");
+// The product is "Bold Reports Migrate" and its section is BoldReportsMigrate. The former
+// BoldMigrate section is still read first so that an existing appsettings.json or an existing set
+// of BoldMigrate__* environment variables keeps working; binding the new section second means a
+// key present in both wins under the new name.
+var logsPath = builder.Configuration[$"{MigrationSettings.SectionName}:LogsPath"]
+    ?? builder.Configuration[$"{MigrationSettings.LegacySectionName}:LogsPath"]
+    ?? Path.Combine(AppContext.BaseDirectory, "logs");
 builder.Logging.AddProvider(new BoldMigrate.Api.Logging.FileLoggerProvider(logsPath));
 
 var settings = new MigrationSettings();
-builder.Configuration.GetSection("BoldMigrate").Bind(settings);
+builder.Configuration.GetSection(MigrationSettings.LegacySectionName).Bind(settings);
+builder.Configuration.GetSection(MigrationSettings.SectionName).Bind(settings);
 BoldMigrate.Api.Controllers.SettingsController.LoadPersistedSettings(settings);
 settings.ValidateAndNormalize();
 builder.Services.AddSingleton(settings);
@@ -272,6 +279,7 @@ using (var scope = app.Services.CreateScope())
             ("DesignRate", "REAL NULL"),
             ("PreviewRate", "REAL NULL"),
             ("ConversionSummary", "TEXT NULL"),
+            ("ConversionDurationMs", "INTEGER NULL"),
             ("FidelityMapped", "INTEGER NOT NULL DEFAULT 0"),
             ("FidelityApproximated", "INTEGER NOT NULL DEFAULT 0"),
             ("FidelityNoEquivalent", "INTEGER NOT NULL DEFAULT 0"),
@@ -358,8 +366,8 @@ app.MapControllers();
 // Single service fallback: Any unmapped non-API GET request loads index.html
 app.MapFallbackToFile("index.html");
 
-// Secure-by-default bind guard. Bold Migrate has no login UI: every /api/* route is open unless
-// BoldMigrate:ApiAccessToken is set. Binding a tokenless instance to a non-loopback address would
+// Secure-by-default bind guard. Bold Reports Migrate has no login UI: every /api/* route is open unless
+// BoldReportsMigrate:ApiAccessToken is set. Binding a tokenless instance to a non-loopback address would
 // hand anyone on the network the ability to read staged RDL, drive migrations and bulk-delete
 // reports on the destination server, so refuse to start instead.
 app.Lifetime.ApplicationStarted.Register(() =>
@@ -390,14 +398,14 @@ app.Lifetime.ApplicationStarted.Register(() =>
     if (inContainer)
     {
         logger.LogWarning(
-            "Bold Migrate is listening on non-loopback address(es) [{Addresses}] with no BoldMigrate:ApiAccessToken set. " +
+            "Bold Reports Migrate is listening on non-loopback address(es) [{Addresses}] with no BoldReportsMigrate:ApiAccessToken set. " +
             "Ensure the container port is published to 127.0.0.1 only, or set a token.", detail);
         return;
     }
 
     logger.LogCritical(
-        "Refusing to run: Bold Migrate is bound to non-loopback address(es) [{Addresses}] with no BoldMigrate:ApiAccessToken set. " +
-        "Set BoldMigrate__ApiAccessToken, or bind to localhost.", detail);
+        "Refusing to run: Bold Reports Migrate is bound to non-loopback address(es) [{Addresses}] with no BoldReportsMigrate:ApiAccessToken set. " +
+        "Set BoldReportsMigrate__ApiAccessToken, or bind to localhost.", detail);
     app.Lifetime.StopApplication();
 });
 

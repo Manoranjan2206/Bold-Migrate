@@ -151,21 +151,20 @@ public class TransformEngine
         foreach (var sub in subreports)
         {
             var reportNameElem = sub.Elements().FirstOrDefault(e => e.Name.LocalName == "ReportName");
-            if (reportNameElem != null && reportNameElem.Value.Contains('/'))
+            var newVal = NormalizeReportReference(reportNameElem?.Value);
+            if (reportNameElem == null || newVal == null) continue;
+
+            var oldVal = reportNameElem.Value;
+            reportNameElem.Value = newVal;
+            actions.Add(new TransformAction
             {
-                var oldVal = reportNameElem.Value;
-                var newVal = oldVal.TrimStart('/');
-                reportNameElem.Value = newVal;
-                actions.Add(new TransformAction
-                {
-                    Id = Guid.NewGuid(),
-                    ReportId = reportId,
-                    ActionCode = "TR-PATH-SUB",
-                    Before = oldVal,
-                    After = newVal,
-                    AttemptNumber = attempt
-                });
-            }
+                Id = Guid.NewGuid(),
+                ReportId = reportId,
+                ActionCode = "TR-PATH-SUB",
+                Before = oldVal,
+                After = newVal,
+                AttemptNumber = attempt
+            });
         }
 
         // TR-PATH-DRILL: Drillthrough ReportName
@@ -173,21 +172,20 @@ public class TransformEngine
         foreach (var drill in drillthroughs)
         {
             var reportNameElem = drill.Elements().FirstOrDefault(e => e.Name.LocalName == "ReportName");
-            if (reportNameElem != null && reportNameElem.Value.Contains('/'))
+            var newVal = NormalizeReportReference(reportNameElem?.Value);
+            if (reportNameElem == null || newVal == null) continue;
+
+            var oldVal = reportNameElem.Value;
+            reportNameElem.Value = newVal;
+            actions.Add(new TransformAction
             {
-                var oldVal = reportNameElem.Value;
-                var newVal = oldVal.TrimStart('/');
-                reportNameElem.Value = newVal;
-                actions.Add(new TransformAction
-                {
-                    Id = Guid.NewGuid(),
-                    ReportId = reportId,
-                    ActionCode = "TR-PATH-DRILL",
-                    Before = oldVal,
-                    After = newVal,
-                    AttemptNumber = attempt
-                });
-            }
+                Id = Guid.NewGuid(),
+                ReportId = reportId,
+                ActionCode = "TR-PATH-DRILL",
+                Before = oldVal,
+                After = newVal,
+                AttemptNumber = attempt
+            });
         }
 
         // TR-SCHEMA-UP: Upgrade RDL 2008 or 2010 to 2016 if required
@@ -196,11 +194,27 @@ public class TransformEngine
             XNamespace targetNs = "http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition";
             if (doc.Root != null)
             {
-                doc.Root.Name = targetNs + doc.Root.Name.LocalName;
-                foreach (var el in doc.Descendants())
+                var sourceNs = doc.Root.Name.Namespace;
+
+                // Only elements in the RDL namespace move; auxiliary namespaces such as rd: carry
+                // report-designer metadata that must keep its own namespace.
+                foreach (var el in doc.Descendants().Where(e => e.Name.Namespace == sourceNs).ToList())
                 {
                     el.Name = targetNs + el.Name.LocalName;
                 }
+
+                // A namespace declaration survives the rename as an ordinary attribute, so a stale
+                // xmlns="...2008..." on the root would clash with the renamed element and make
+                // XDocument.Save throw ("the prefix '' cannot be redefined"). Drop it and let
+                // XLinq re-emit the declaration for the new namespace.
+                foreach (var declaration in doc.Descendants()
+                             .Attributes()
+                             .Where(a => a.IsNamespaceDeclaration && a.Value == sourceNs.NamespaceName)
+                             .ToList())
+                {
+                    declaration.Remove();
+                }
+
                 actions.Add(new TransformAction
                 {
                     Id = Guid.NewGuid(),
@@ -299,5 +313,34 @@ public class TransformEngine
         result.FeatureTags = featureTags.OrderBy(t => t).ToList();
 
         return result;
+    }
+
+    /// <summary>
+    /// Normalises a <c>Subreport</c> or <c>Drillthrough</c> <c>ReportName</c> for Bold Reports,
+    /// which resolves a value containing '/' as an absolute catalog path. A path-shaped reference
+    /// that does not begin with '/' is not found on the destination server, so the leading slash
+    /// is added here. (An earlier revision trimmed it instead, which is what broke subreports:
+    /// <see cref="Conversion.CrystalConversionService"/> emits "/Name", and this method used to
+    /// strip it straight back off before the report was staged and uploaded.)
+    /// </summary>
+    /// <remarks>
+    /// Two kinds of value are deliberately left untouched:
+    /// a bare name with no '/', because Bold Reports resolves that by name within the containing
+    /// folder and rooting it would point at the catalog root instead; and a Windows or UNC path,
+    /// which is a local worker output that <c>CrystalConversionService.RewriteLocalSubreportPaths</c>
+    /// converts into a catalog path before this runs.
+    /// </remarks>
+    /// <returns>The normalised value, or <c>null</c> when nothing needs to change.</returns>
+    private static string? NormalizeReportReference(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+
+        var trimmed = value.Trim();
+        if (!trimmed.Contains('/')) return null;
+        if (trimmed.Contains('\\')) return null;
+        if (trimmed.Length > 1 && trimmed[1] == ':') return null;
+
+        var normalized = "/" + trimmed.TrimStart('/');
+        return string.Equals(normalized, value, StringComparison.Ordinal) ? null : normalized;
     }
 }

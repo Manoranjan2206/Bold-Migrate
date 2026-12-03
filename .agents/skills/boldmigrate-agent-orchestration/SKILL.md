@@ -2,14 +2,14 @@
 name: boldmigrate-agent-orchestration
 description: >-
   Use this skill when acting as the Master Orchestrator (or coordinating multiple
-  specialist agents) on Bold Migrate tasks spanning backend, frontend, security/QA,
+  specialist agents) on Bold Reports Migrate tasks spanning backend, frontend, security/QA,
   and documentation. Defines delegation matrices, contract freezing, parallel
   execution rules, handoff prompts, and verification gates.
 ---
 
-# Bold Migrate Multi-Agent Orchestration Playbook
+# Bold Reports Migrate Multi-Agent Orchestration Playbook
 
-This skill governs how the **Master Orchestrator** (`boldmigrate-master-orchestrator`) manages the four Bold Migrate specialist agents:
+This skill governs how the **Master Orchestrator** (`boldmigrate-master-orchestrator`) manages the four Bold Reports Migrate specialist agents:
 - `backend-pipeline-engineer`
 - `frontend-ui-engineer`
 - `security-and-qa-reviewer`
