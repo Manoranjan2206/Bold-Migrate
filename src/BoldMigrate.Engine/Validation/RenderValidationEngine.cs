@@ -47,6 +47,20 @@ public class ReportValidationCardDto
     /// not produce one. Lets the UI show whether a side-by-side comparison is ready.
     /// </summary>
     public string? SourceSnapshotUrl { get; set; }
+
+    /// <summary>
+    /// Deterministic ink-based similarity of the two snapshots, 0 to 100, measured server-side by
+    /// <see cref="VisualSimilarityScorer"/>. Null means "not measured" — one of the two renders was
+    /// missing, or the comparison could not be made. It must never be read as 0 or 100.
+    /// </summary>
+    public decimal? VisualSimilarity { get; set; }
+
+    /// <summary>
+    /// The diff PNG for the pair: ink only in the source render is red, ink only in the Bold Reports
+    /// render is blue, shared ink is grey. Null when no score was measured.
+    /// </summary>
+    public string? VisualDiffUrl { get; set; }
+
     public string? ErrorMessage { get; set; }
     public List<string> FeatureTags { get; set; } = new();
     public List<string> PromptParameters { get; set; } = new();
@@ -139,6 +153,54 @@ public class RenderValidationEngine
             _logger.LogInformation(
                 "Source SSRS snapshot unavailable for {Path}: {Message}",
                 report.SourcePath, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Scores the report's two snapshots against each other and fills in the card's
+    /// <see cref="ReportValidationCardDto.VisualSimilarity"/> and
+    /// <see cref="ReportValidationCardDto.VisualDiffUrl"/>.
+    ///
+    /// Advisory only: the score is evidence the operator weighs, never a verdict. When either snapshot
+    /// is missing, or the comparison fails for any reason, the card keeps a null similarity ("not
+    /// measured") and the report's status is left exactly as the render pass set it.
+    /// </summary>
+    /// <returns>The vertical drift alignment absorbed, in pixels, or 0 when nothing was measured.</returns>
+    private int ScoreVisualSimilarity(Guid runId, Guid reportId, string runDir, ReportValidationCardDto card)
+    {
+        try
+        {
+            var sourcePng = Path.Combine(runDir, $"{reportId}-source.png");
+            var destinationPng = Path.Combine(runDir, $"{reportId}.png");
+            var diffPng = Path.Combine(runDir, $"{reportId}-diff.png");
+
+            // A diff left by an earlier validation of this run would otherwise still be served if this
+            // pass measures nothing. Only a diff this pass writes may survive.
+            if (File.Exists(diffPng))
+            {
+                try { File.Delete(diffPng); } catch { /* a stale diff is not worth failing over */ }
+            }
+
+            // A screenshot captured from a failed render shows an error screen, not the report, so
+            // scoring it against the source would produce a meaningless number.
+            if (card.ScreenshotIsFailureEvidence) return 0;
+
+            var score = VisualSimilarityScorer.Score(
+                sourcePng, destinationPng, diffPng, _settings.ValidationPixelTolerance);
+
+            if (score == null) return 0;
+
+            card.VisualSimilarity = score.Value.Similarity;
+            card.VisualDiffUrl = score.Value.DiffPath != null
+                ? $"/api/migration/runs/{runId}/screenshots/{reportId}/visual-diff.png"
+                : null;
+            return score.Value.Drift;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogInformation(
+                "Visual similarity not measured for report {ReportId}: {Message}", reportId, ex.Message);
+            return 0;
         }
     }
 
@@ -654,12 +716,19 @@ public class RenderValidationEngine
                 ? $"/api/migration/runs/{runId}/screenshots/{report.Id}/source.png"
                 : null;
 
+            // Both snapshots are on disk by now, so score the pair before the result is written. The
+            // score is advisory evidence for the operator: it never decides the report's status, and a
+            // scoring failure leaves VisualSimilarity null rather than failing the render.
+            var layoutDrift = ScoreVisualSimilarity(runId, report.Id, runDir, card);
+
             // Persist validation result
             var isPassedOrOffline = card.Status == "Passed" || card.Status == "DataSourceOffline";
             var validationResult = new ValidationResult
             {
                 ReportId = report.Id,
                 DataAccuracy = isPassedOrOffline ? 100 : 0,
+                VisualSimilarity = card.VisualSimilarity,
+                LayoutShifts = layoutDrift,
                 RenderStatus = card.Status,
                 RenderDurationMs = card.DurationMs,
                 ScreenshotRelativePath = card.ScreenshotUrl,

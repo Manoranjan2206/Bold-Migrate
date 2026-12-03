@@ -831,6 +831,27 @@ public class MigrationController : ControllerBase
         return PhysicalFile(filePath, "image/png");
     }
 
+    /// <summary>
+    /// Serves the deterministic ink diff written beside the pair of render snapshots: ink only in the
+    /// source render is red, ink only in the Bold Reports render is blue, shared ink is grey.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/screenshots/{reportId:guid}/visual-diff.png")]
+    public IActionResult GetVisualDiff(Guid id, Guid reportId)
+    {
+        var screenshotsDir = Path.GetFullPath(Path.Combine(_staging.GetRunStagingPath(id), "screenshots"));
+        var prefix = screenshotsDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var filePath = Path.GetFullPath(Path.Combine(screenshotsDir, $"{reportId}-diff.png"));
+
+        // Both route values are GUIDs, so traversal is already impossible; the containment check keeps
+        // that true if the staging path or the file name ever becomes caller-influenced.
+        if (!filePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(filePath))
+        {
+            return NotFound();
+        }
+
+        return PhysicalFile(filePath, "image/png");
+    }
+
     [HttpGet("runs/{id:guid}/review-queue")]
     public async Task<IActionResult> GetReviewQueue(Guid id, CancellationToken ct)
     {
