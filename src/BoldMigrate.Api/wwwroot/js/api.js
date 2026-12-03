@@ -396,6 +396,60 @@ const Api = {
     return await res.json();
   },
 
+  async getSampleDataOptions(runId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/sample-data-options`);
+    if (!res.ok) return { rowsPerDataset: 5, randomSeed: 0 };
+    return await res.json();
+  },
+
+  async setSampleDataOptions(runId, rowsPerDataset, randomSeed) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/sample-data-options`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rowsPerDataset, randomSeed })
+    });
+    if (!res.ok) throw new Error(`Could not save the sample data options (HTTP ${res.status})`);
+    return await res.json();
+  },
+
+  /// Report-level connections, the ones written inside an RDL rather than into a shared .rsds.
+  async getEmbeddedDataSources(runId) {
+    try {
+      const res = await this.request(`${this.baseUrl}/runs/${runId}/embedded-datasources`);
+      if (res.ok) return await res.json();
+      return { total: 0, items: [] };
+    } catch {
+      return { total: 0, items: [] };
+    }
+  },
+
+  async setEmbeddedDataSourceCredentials(runId, reportId, dataSourceName, userName, password, credentialRetrieval) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/embedded-datasources/credentials`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataSourceName, userName, password, credentialRetrieval })
+    });
+    if (!res.ok) {
+      let message = `Failed to save credentials (HTTP ${res.status})`;
+      try {
+        const body = await res.json();
+        if (body && body.message) message = body.message;
+      } catch { }
+      throw new Error(message);
+    }
+    return await res.json();
+  },
+
+  async remapEmbeddedDataSources(runId, request) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/embedded-datasources/remap`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request)
+    });
+    if (!res.ok) throw new Error(`Remap failed (HTTP ${res.status})`);
+    return await res.json();
+  },
+
   async bulkRemapDataSources(runId, request) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/datasources/bulk-remap`, {
       method: "POST",

@@ -1,6 +1,7 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using BoldMigrate.Core;
+using BoldMigrate.Api.Preview;
 using BoldMigrate.Core.Common;
 using BoldMigrate.Core.Dto;
 using BoldMigrate.Core.Enums;
@@ -14,6 +15,7 @@ using BoldMigrate.Engine.LocalFolder;
 using BoldMigrate.Engine.Logging;
 using BoldMigrate.Engine.Orchestrator;
 using BoldMigrate.Engine.Preview;
+using BoldMigrate.Engine.Transform;
 using BoldMigrate.Engine.Upload;
 using BoldMigrate.Infrastructure.Credentials;
 using BoldMigrate.Infrastructure.SourceAdapters;
@@ -43,6 +45,8 @@ public class MigrationController : ControllerBase
     private readonly BoldMigrate.Engine.Ai.AiProviderFactory _aiVisual;
     private readonly BoldMigrate.Engine.Ai.AiVisualValidator _aiVisualValidator;
 
+    private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache _cache;
+
     public MigrationController(
         IMigrationOrchestrator orchestrator,
         IMigrationStore store,
@@ -59,8 +63,10 @@ public class MigrationController : ControllerBase
         ICrystalConversionService crystalConversion,
         CrystalExportService crystalExports,
         BoldMigrate.Engine.Ai.AiProviderFactory aiVisual,
-        BoldMigrate.Engine.Ai.AiVisualValidator aiVisualValidator)
+        BoldMigrate.Engine.Ai.AiVisualValidator aiVisualValidator,
+        Microsoft.Extensions.Caching.Memory.IMemoryCache cache)
     {
+        _cache = cache;
         _aiVisual = aiVisual;
         _aiVisualValidator = aiVisualValidator;
         _orchestrator = orchestrator;
@@ -2011,6 +2017,348 @@ public class MigrationController : ControllerBase
     }
 
     /// <summary>
+    /// Every report-level ("embedded") connection in the run's staged RDLs. These never appeared in
+    /// the Discovered Data Sources drawer, because that drawer lists standalone .rsds files - and
+    /// every Crystal-converted report has only embedded connections, so the whole Crystal estate was
+    /// invisible here.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/embedded-datasources")]
+    public async Task<IActionResult> GetEmbeddedDataSources(Guid id, CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound(new { message = "Run not found." });
+
+        var reports = await _store.GetCatalogItemsAsync(id, ItemType.Report, ct);
+        var rows = new List<object>();
+
+        foreach (var report in reports)
+        {
+            if (string.IsNullOrEmpty(report.StagedFilePath) || !System.IO.File.Exists(report.StagedFilePath))
+            {
+                continue;
+            }
+
+            IReadOnlyList<EmbeddedDataSourceScanner.EmbeddedDataSource> embedded;
+            try
+            {
+                embedded = EmbeddedDataSourceScanner.Read(await System.IO.File.ReadAllBytesAsync(report.StagedFilePath, ct));
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            foreach (var ds in embedded)
+            {
+                if (string.IsNullOrWhiteSpace(ds.DataSourceName)) continue;
+
+                var cred = _credStore.GetDataSourceCredential(
+                    EmbeddedDataSourceScanner.CredentialKey(report.Id, ds.DataSourceName));
+                var safe = ds.Redacted();
+
+                rows.Add(new
+                {
+                    reportId = report.Id,
+                    reportName = report.Name,
+                    reportPath = report.SourcePath,
+                    dataSourceName = safe.DataSourceName,
+                    provider = safe.Provider,
+                    connectString = safe.ConnectString,
+                    hasConnectString = !string.IsNullOrWhiteSpace(safe.ConnectString),
+                    server = safe.Server,
+                    database = safe.Database,
+                    integratedSecurity = safe.IntegratedSecurity,
+                    hasCredentials = cred != null || safe.IntegratedSecurity,
+                    credentialRetrieval = cred != null ? "Store" : (safe.IntegratedSecurity ? "Integrated" : "Prompt"),
+                    userName = cred == null ? null : (string.IsNullOrEmpty(cred.Domain) ? cred.UserName : $"{cred.Domain}\\{cred.UserName}")
+                });
+            }
+        }
+
+        return Ok(new { total = rows.Count, items = rows });
+    }
+
+    /// <summary>
+    /// Stores (or clears) the account one report's embedded connection should use on Bold Reports.
+    /// The password goes to the credential vault and nowhere else: the upload creates a server-side
+    /// data source from it and binds the report by name, so the RDL itself is never rewritten.
+    /// </summary>
+    [HttpPut("runs/{id:guid}/reports/{reportId:guid}/embedded-datasources/credentials")]
+    public async Task<IActionResult> SetEmbeddedDataSourceCredentials(
+        Guid id,
+        Guid reportId,
+        [FromBody] EmbeddedDataSourceCredentialRequest req,
+        CancellationToken ct)
+    {
+        var report = await _store.GetCatalogItemAsync(reportId, ct);
+        if (report == null || report.RunId != id || report.ItemType != ItemType.Report)
+        {
+            return NotFound(new { message = "Report not found." });
+        }
+        if (string.IsNullOrWhiteSpace(req.DataSourceName))
+        {
+            return BadRequest(new { message = "DataSourceName is required." });
+        }
+
+        var key = EmbeddedDataSourceScanner.CredentialKey(reportId, req.DataSourceName.Trim());
+        var mode = string.IsNullOrWhiteSpace(req.CredentialRetrieval)
+            ? (!string.IsNullOrWhiteSpace(req.UserName) ? "Store" : "Prompt")
+            : req.CredentialRetrieval.Trim();
+
+        if (!string.Equals(mode, "Store", StringComparison.OrdinalIgnoreCase))
+        {
+            _credStore.RemoveDataSourceCredential(key);
+            _logger.Log(LogLevel.Information, "CONN-EMB-CRED", id,
+                $"Cleared stored credentials for '{report.Name}' / '{req.DataSourceName.Trim()}' (mode {mode}).");
+            return Ok(new { success = true, hasCredentials = string.Equals(mode, "Integrated", StringComparison.OrdinalIgnoreCase), credentialRetrieval = mode });
+        }
+
+        if (string.IsNullOrWhiteSpace(req.UserName))
+        {
+            return BadRequest(new { message = "A username is required for 'Store (Saved Account)' mode." });
+        }
+
+        var user = req.UserName.Trim();
+        var password = req.Password;
+        if (string.IsNullOrEmpty(password))
+        {
+            // An empty password on an edit means "leave the stored one alone", the same convention
+            // the shared data source editor uses.
+            password = _credStore.GetDataSourceCredential(key)?.Password ?? "";
+        }
+
+        var credential = user.Contains('\\')
+            ? new NetworkCredential(user.Split('\\', 2)[1], password, user.Split('\\', 2)[0])
+            : new NetworkCredential(user, password);
+        _credStore.SetDataSourceCredential(key, credential);
+
+        _logger.Log(LogLevel.Information, "CONN-EMB-CRED", id,
+            $"Stored credentials for '{report.Name}' / '{req.DataSourceName.Trim()}'.");
+
+        return Ok(new { success = true, hasCredentials = true, credentialRetrieval = "Store" });
+    }
+
+    /// <summary>
+    /// Rewrites the server or database inside embedded connection strings, in the staged RDLs only.
+    /// Dry run first, the same shape as the shared data source bulk remap.
+    /// </summary>
+    [HttpPost("runs/{id:guid}/embedded-datasources/remap")]
+    public async Task<IActionResult> RemapEmbeddedDataSources(
+        Guid id,
+        [FromBody] RemapEmbeddedDataSourcesRequest req,
+        CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound(new { message = "Run not found." });
+
+        var reports = (await _store.GetCatalogItemsAsync(id, ItemType.Report, ct)).ToList();
+        if (req.ReportIds is { Length: > 0 })
+        {
+            var wanted = req.ReportIds.ToHashSet();
+            reports = reports.Where(r => wanted.Contains(r.Id)).ToList();
+        }
+
+        var request = new EmbeddedDataSourceScanner.RemapRequest(
+            req.DataSourceNames,
+            req.FindServer,
+            req.ReplaceServer,
+            req.FindDatabase,
+            req.ReplaceDatabase,
+            req.RawFind,
+            req.RawReplace);
+
+        var previews = new List<object>();
+        var changedReports = 0;
+        var writtenReports = 0;
+
+        foreach (var report in reports)
+        {
+            if (string.IsNullOrEmpty(report.StagedFilePath) || !System.IO.File.Exists(report.StagedFilePath))
+            {
+                continue;
+            }
+
+            EmbeddedDataSourceScanner.RemapResult result;
+            try
+            {
+                result = EmbeddedDataSourceScanner.Remap(
+                    await System.IO.File.ReadAllBytesAsync(report.StagedFilePath, ct), request);
+            }
+            catch (Exception ex)
+            {
+                _logger.Log(LogLevel.Warning, "CONN-EMB-REMAP", id,
+                    $"Could not remap '{report.Name}': {Redactor.RedactSecrets(ex.Message)}");
+                continue;
+            }
+
+            if (result.Changes.Count == 0) continue;
+            changedReports++;
+
+            if (!req.DryRun && result.Rewritten != null)
+            {
+                try
+                {
+                    await System.IO.File.WriteAllBytesAsync(report.StagedFilePath, result.Rewritten, ct);
+                    writtenReports++;
+                }
+                catch (Exception ex)
+                {
+                    _logger.Log(LogLevel.Warning, "CONN-EMB-REMAP", id,
+                        $"Could not write the remapped definition for '{report.Name}': {Redactor.RedactSecrets(ex.Message)}");
+                    continue;
+                }
+            }
+
+            previews.Add(new
+            {
+                reportId = report.Id,
+                reportName = report.Name,
+                changes = result.Changes.Select(c => new { dataSourceName = c.DataSourceName, before = c.Before, after = c.After })
+            });
+        }
+
+        if (!req.DryRun && writtenReports > 0)
+        {
+            _logger.Log(LogLevel.Information, "CONN-EMB-REMAP", id,
+                $"Remapped embedded connections in {writtenReports} report(s).");
+        }
+
+        return Ok(new
+        {
+            success = true,
+            dryRun = req.DryRun,
+            total = previews.Count,
+            updatedCount = req.DryRun ? changedReports : writtenReports,
+            items = previews
+        });
+    }
+
+    /// <summary>
+    /// The sample-data choices the Step 2 viewer should use for this run.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/sample-data-options")]
+    public IActionResult GetSampleDataOptions(Guid id)
+    {
+        var options = SampleDataOptionsStore.Get(_cache, id);
+        return Ok(new { rowsPerDataset = options.RowsPerDataset, randomSeed = options.RandomSeed });
+    }
+
+    [HttpPut("runs/{id:guid}/sample-data-options")]
+    public IActionResult SetSampleDataOptions(Guid id, [FromBody] SampleDataOptionsRequest req)
+    {
+        var options = SampleDataOptionsStore.Set(_cache, id, new SampleDataOptions(
+            req.RowsPerDataset ?? 5,
+            RandomSeed: req.RandomSeed ?? 0));
+
+        return Ok(new { success = true, rowsPerDataset = options.RowsPerDataset, randomSeed = options.RandomSeed });
+    }
+
+    /// <summary>
+    /// The same sample rows the viewer invents, as a file.
+    ///
+    /// This is the useful half of "generate me a test database" without requiring one: the customer
+    /// loads these rows into their own system with their own tooling. It is explicitly not a
+    /// migration step - the staged report keeps the data source it was converted with.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/sample-data.{format}")]
+    public async Task<IActionResult> GetReportSampleData(
+        Guid id,
+        Guid reportId,
+        string format,
+        [FromQuery] int? rows,
+        [FromQuery] int? seed,
+        CancellationToken ct)
+    {
+        var isCsv = string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase);
+        if (!isCsv && !string.Equals(format, "json", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "Format must be json or csv." });
+        }
+
+        var item = await _store.GetCatalogItemAsync(reportId, ct);
+        if (item == null || item.RunId != id || item.ItemType != ItemType.Report)
+        {
+            return NotFound(new { message = "Report not found." });
+        }
+
+        var stored = SampleDataOptionsStore.Get(_cache, id);
+        var options = new SampleDataOptions(
+            rows ?? stored.RowsPerDataset,
+            RandomSeed: seed ?? stored.RandomSeed);
+
+        var catalog = new StagedCatalog(id, await _store.GetCatalogItemsAsync(id, ct: ct));
+        StagedSampleDataBuilder.PreparedLocalPreview? prepared;
+        try
+        {
+            prepared = StagedSampleDataBuilder.PrepareLocalPreview(catalog, item.SourcePath, "/", options);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = Redactor.RedactSecrets(ex.Message) });
+        }
+
+        if (prepared == null)
+        {
+            return BadRequest(new { message = "This report is not staged, so no sample data can be generated for it." });
+        }
+        prepared.RdlStream.Dispose();
+
+        var tables = prepared.DataSources
+            .Select(d => d.Value as System.Data.DataTable)
+            .Where(t => t != null)
+            .Select(t => t!)
+            .ToList();
+
+        if (tables.Count == 0)
+        {
+            return BadRequest(new { message = "This report has no datasets to generate sample data for." });
+        }
+
+        var safeName = string.Concat((item.Name ?? "report").Split(Path.GetInvalidFileNameChars()));
+
+        if (isCsv)
+        {
+            // One CSV cannot hold several datasets honestly, so each is written under its own
+            // header block rather than silently flattened into the first one's columns.
+            var csv = new System.Text.StringBuilder();
+            foreach (var table in tables)
+            {
+                csv.Append("# dataset: ").AppendLine(table.TableName);
+                csv.AppendLine(string.Join(",", table.Columns.Cast<System.Data.DataColumn>().Select(c => CsvField(c.ColumnName))));
+                foreach (System.Data.DataRow row in table.Rows)
+                {
+                    csv.AppendLine(string.Join(",", table.Columns.Cast<System.Data.DataColumn>()
+                        .Select(c => CsvField(FormatSampleValue(row[c])))));
+                }
+                csv.AppendLine();
+            }
+            return File(System.Text.Encoding.UTF8.GetBytes(csv.ToString()), "text/csv", $"{safeName}-sample-data.csv");
+        }
+
+        var payload = tables.ToDictionary(
+            t => t.TableName,
+            t => t.Rows.Cast<System.Data.DataRow>()
+                .Select(r => t.Columns.Cast<System.Data.DataColumn>()
+                    .ToDictionary(c => c.ColumnName, c => FormatSampleValue(r[c])))
+                .ToList());
+
+        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+        return File(System.Text.Encoding.UTF8.GetBytes(json), "application/json", $"{safeName}-sample-data.json");
+    }
+
+    private static string FormatSampleValue(object? value) => value switch
+    {
+        null or DBNull => "",
+        DateTime dt => dt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        bool b => b ? "True" : "False",
+        IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? ""
+    };
+
+    private static string CsvField(string value) =>
+        value.Contains(',') || value.Contains('"') || value.Contains('\n')
+            ? "\"" + value.Replace("\"", "\"\"") + "\""
+            : value;
+
+    /// <summary>
     /// Feature 2: Pre-flight dry-run preview of Step 5 upload actions under the selected conflict policy.
     /// </summary>
     [HttpPost("runs/{id:guid}/upload/dry-run")]
@@ -2921,6 +3269,26 @@ public record CredentialModeRequest(string CredentialMode);
 public record ConnectRequest(string SourceUrl, string? Username = null, string? Password = null, string? AuthMode = "Integrated", string? CredentialMode = null);
 public record ConnectDestinationRequest(string DestinationUrl, string? Email = null, string? Password = null, string? BearerToken = null);
 public record DataSourceCredentialRequest(string? UserName = null, string? Password = null, string? CredentialRetrieval = null, string? ConnectString = null, bool? TrustServerCertificate = null);
+/// <summary>The account one report's embedded connection should use. No ConnectString: an embedded
+/// connection is rewritten through the remap endpoint, never through the credential editor.</summary>
+/// <summary>How much sample data the Step 2 viewer should invent. Preview only - it never touches a
+/// staged file or the uploaded report.</summary>
+public record SampleDataOptionsRequest(int? RowsPerDataset = null, int? RandomSeed = null);
+public record EmbeddedDataSourceCredentialRequest(
+    string? DataSourceName = null,
+    string? UserName = null,
+    string? Password = null,
+    string? CredentialRetrieval = null);
+public record RemapEmbeddedDataSourcesRequest(
+    Guid[]? ReportIds = null,
+    string[]? DataSourceNames = null,
+    string? FindServer = null,
+    string? ReplaceServer = null,
+    string? FindDatabase = null,
+    string? ReplaceDatabase = null,
+    string? RawFind = null,
+    string? RawReplace = null,
+    bool DryRun = true);
 public record ApproveRequest(string? UserId, string? UserName, string? Comment);
 public record SelectReportsRequest(Guid[]? SelectedReportIds);
 public record DeleteDestinationReportsRequest(Guid[]? ReportIds = null, string[]? Sections = null, bool DeleteAll = false, bool DeleteCategories = false);

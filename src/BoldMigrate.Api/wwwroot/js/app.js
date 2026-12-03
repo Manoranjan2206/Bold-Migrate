@@ -12,6 +12,8 @@ let selectedReportIds = new Set();
 let selectedReportsInitialized = false;
 let rdlCache = {};
 let dataSourcesCache = [];
+// Report-level connections, which a Crystal run has instead of shared data sources.
+let embeddedDataSourcesCache = [];
 let currentLibFilter = "all";
 let isPaused = false;
 let currentDiffMode = "side-by-side";

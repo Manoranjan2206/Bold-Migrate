@@ -819,6 +819,50 @@
         </table>
       </div>
 
+      <!-- Report-level connections. A Crystal-converted report has only these, so without this
+           section the entire Crystal estate was invisible to the credential editor. -->
+      <section id="conn-embedded-section" style="display:none;margin-top:24px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;">
+          <div>
+            <h4 style="margin:0;font-size:14.5px;">Embedded connections</h4>
+            <p class="sub" style="margin:3px 0 0;">Connection strings written inside a report definition rather than into a shared data source. Give one an account and Bold Reports stores the password on the server; the report itself is uploaded unchanged.</p>
+          </div>
+          <span class="pill orange" id="conn-embedded-count" style="white-space:nowrap;">0 found</span>
+        </div>
+
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Report</th>
+                <th>Data Source</th>
+                <th>Connection</th>
+                <th>Auth Mode</th>
+                <th>Username</th>
+                <th>Password</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="conn-embedded-table"></tbody>
+          </table>
+        </div>
+
+        <details id="conn-embedded-remap" style="margin-top:12px;">
+          <summary style="cursor:pointer;font-size:12.5px;color:var(--br-text-secondary);">Point these connections at a different server or database</summary>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;">
+            <input id="emb-find-server" placeholder="Find server" style="width:170px;">
+            <span style="color:var(--br-text-muted);">→</span>
+            <input id="emb-replace-server" placeholder="Replace with" style="width:170px;">
+            <input id="emb-find-db" placeholder="Find database" style="width:160px;">
+            <span style="color:var(--br-text-muted);">→</span>
+            <input id="emb-replace-db" placeholder="Replace with" style="width:160px;">
+            <button type="button" class="btn-ghost btn-sm" onclick="previewEmbeddedRemap()">Preview changes</button>
+            <button type="button" class="btn btn-sm" id="btn-emb-apply" onclick="applyEmbeddedRemap()" disabled>Apply to staged reports</button>
+          </div>
+          <div id="emb-remap-preview" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;border:1px solid var(--br-border);background:var(--br-surface);font-size:12px;"></div>
+        </details>
+      </section>
+
       <div id="conn-ds-error-box" style="display:none;margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--br-danger);background:var(--br-danger-bg);">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
           <div style="flex:1;min-width:0;">
@@ -1399,6 +1443,24 @@
           <button type="button" class="modal-close-btn" onclick="closeInteractiveViewer()" aria-label="Close viewer">&times;</button>
         </div>
       </div>
+      <!-- Shown only in Sample Data mode: how much data to invent, and a copy of it to take away. -->
+      <div id="viewer-sample-controls" style="display:none;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 18px;border-bottom:1px solid var(--br-border);background:var(--br-surface-alt);font-size:12.5px;">
+        <label style="display:inline-flex;align-items:center;gap:8px;">
+          <span>Rows per dataset</span>
+          <input type="range" id="viewer-sample-rows" min="1" max="100" value="5" style="width:150px;" oninput="onSampleRowsInput(this.value)">
+          <strong id="viewer-sample-rows-value" style="min-width:28px;">5</strong>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;">
+          <span>Seed</span>
+          <input type="number" id="viewer-sample-seed" value="0" min="0" max="9999" style="width:76px;padding:3px 6px;border:1px solid var(--br-border-strong);border-radius:4px;">
+        </label>
+        <button type="button" class="btn2 btn-sm" onclick="regenerateSampleData()">Regenerate</button>
+        <span style="flex:1;"></span>
+        <span style="color:var(--br-text-muted);">Download these rows:</span>
+        <button type="button" class="btn-ghost btn-sm" onclick="downloadSampleData('json')">JSON</button>
+        <button type="button" class="btn-ghost btn-sm" onclick="downloadSampleData('csv')">CSV</button>
+      </div>
+
       <div id="interactive-viewer-offline-banner" class="note note-warn" style="display:none;margin:0;border-radius:0;border-left:0;border-right:0;padding:8px 18px;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
         <span style="font-size:12.5px;"><strong>Database unreachable in local environment.</strong> Render with synthetic sample rows to inspect the converted layout right away.</span>
         <button type="button" class="btn btn-sm" onclick="setInteractiveViewerDataMode(true)">Render with Sample Data →</button>

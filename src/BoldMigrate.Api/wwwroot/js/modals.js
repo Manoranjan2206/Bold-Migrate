@@ -467,6 +467,12 @@ async function openInteractiveViewer(reportId, reportPath, mode = "staged", useS
   if (btnSample) btnSample.classList.toggle("active", effectiveSample);
   if (offlineBanner) offlineBanner.style.display = "none";
 
+  const sampleControls = document.getElementById("viewer-sample-controls");
+  if (sampleControls) {
+    sampleControls.style.display = effectiveSample ? "flex" : "none";
+    if (effectiveSample) hydrateSampleDataControls();
+  }
+
   modal.style.display = "flex";
 
   // Destroy previous viewer if any
@@ -520,6 +526,59 @@ async function openInteractiveViewer(reportId, reportPath, mode = "staged", useS
     serviceAuthorizationToken: cfg.serviceAuthorizationToken,
     reportPath: reportPath
   });
+}
+
+/**
+ * Sample data is a preview device, not a migration step: these choices live in the server's memory
+ * for the run, never in the staged report, and the uploaded report keeps the data source it was
+ * converted with.
+ */
+async function hydrateSampleDataControls() {
+  if (!currentRun) return;
+  const rows = document.getElementById("viewer-sample-rows");
+  const value = document.getElementById("viewer-sample-rows-value");
+  const seed = document.getElementById("viewer-sample-seed");
+  if (!rows || !seed || rows.dataset.loadedFor === currentRun.id) return;
+
+  try {
+    const options = await Api.getSampleDataOptions(currentRun.id);
+    rows.value = options.rowsPerDataset || 5;
+    seed.value = options.randomSeed || 0;
+    if (value) value.textContent = rows.value;
+    rows.dataset.loadedFor = currentRun.id;
+  } catch { }
+}
+
+function onSampleRowsInput(value) {
+  const label = document.getElementById("viewer-sample-rows-value");
+  if (label) label.textContent = value;
+}
+
+async function regenerateSampleData() {
+  const active = window.__activeInspectReport;
+  if (!active || !currentRun) return;
+
+  const rows = Number(document.getElementById("viewer-sample-rows")?.value || 5);
+  const seed = Number(document.getElementById("viewer-sample-seed")?.value || 0);
+
+  try {
+    await Api.setSampleDataOptions(currentRun.id, rows, seed);
+    // Re-opening is what re-runs the generator: the viewer caches the prepared report stream.
+    openInteractiveViewer(active.reportId, active.reportPath, "staged", true);
+  } catch (err) {
+    showToast(err.message || "Could not regenerate the sample data.", true);
+  }
+}
+
+function downloadSampleData(format) {
+  const active = window.__activeInspectReport;
+  if (!active || !currentRun) return;
+
+  const rows = Number(document.getElementById("viewer-sample-rows")?.value || 5);
+  const seed = Number(document.getElementById("viewer-sample-seed")?.value || 0);
+  const url = `/api/migration/runs/${currentRun.id}/reports/${active.reportId}/sample-data.${format}`
+    + `?rows=${encodeURIComponent(rows)}&seed=${encodeURIComponent(seed)}`;
+  window.open(url, "_blank");
 }
 
 function setInteractiveViewerDataMode(useSample) {
