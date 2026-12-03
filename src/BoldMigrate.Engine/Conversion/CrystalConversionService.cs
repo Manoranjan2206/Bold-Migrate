@@ -28,7 +28,10 @@ public sealed record CrystalConvertOverrides(
     bool? AiEnabled = null,
     IReadOnlyList<string>? DataFolders = null,
     string? MarkerStyle = null,
-    bool? RepairExpressions = null);
+    bool? RepairExpressions = null,
+    /// <summary>"full", "essential" or "none". Pass "full" for the proving pass over a report
+    /// that was converted cheaply.</summary>
+    string? Evidence = null);
 
 public sealed record CrystalDiscoveryResult(
     Guid RunId,
@@ -546,6 +549,7 @@ public class CrystalConversionService : ICrystalConversionService
             {
                 KeepEvidence = overrides?.KeepEvidence ?? _settings.ConversionKeepEvidence,
                 DesignerMode = MigrationSettings.NormalizeDesignerMode(overrides?.DesignerMode ?? _settings.ConversionDesignerMode),
+                Evidence = MigrationSettings.NormalizeEvidence(overrides?.Evidence ?? _settings.ConversionEvidence),
                 DesignerSeconds = _settings.ConversionDesignerSeconds,
                 ComparePreview = _settings.ConversionComparePreview,
                 PreviewPages = _settings.ConversionPreviewPages,
@@ -562,6 +566,7 @@ public class CrystalConversionService : ICrystalConversionService
                 AiModel = _settings.ConversionAiModel,
                 AiAttempts = _settings.ConversionAiAttempts,
                 AiStall = _settings.ConversionAiStall,
+                AiBudgetSeconds = _settings.ConversionAiBudgetSeconds,
                 AiImages = _settings.ConversionAiImages
             }
         };

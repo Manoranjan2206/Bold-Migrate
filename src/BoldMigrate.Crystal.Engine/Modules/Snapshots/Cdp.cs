@@ -15,9 +15,18 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
     {
         readonly ClientWebSocket _socket = new ClientWebSocket();
         readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        readonly Dictionary<string, string> _requests = new Dictionary<string, string>();
         int _id;
 
         public List<string> Errors { get; } = new List<string>();
+
+        /// <summary>
+        /// Scripts and documents the network refused to deliver, as "url: reason". Bold's designer and
+        /// viewer scripts come from a CDN, and a blocked, proxied or unreachable CDN cannot be fixed by
+        /// loading the page again — so one of these ends the retry loop at once rather than paying the
+        /// full page timeout three times over. Requires Network.enable.
+        /// </summary>
+        public List<string> BlockedLoads { get; } = new List<string>();
 
         public static Cdp ConnectToPage(int port, TimeSpan timeout)
         {
@@ -77,7 +86,12 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
             return id;
         }
 
-        public void ClearErrors() => Errors.Clear();
+        public void ClearErrors()
+        {
+            Errors.Clear();
+            BlockedLoads.Clear();
+            _requests.Clear();
+        }
 
         public int Number(Dictionary<string, object> value, params string[] path)
         {
@@ -112,6 +126,38 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
             else if ((string)method == "Runtime.consoleAPICalled" && (string)parameters["type"] == "error" && parameters["args"] is System.Collections.ArrayList args)
             {
                 Errors.Add("console error: " + First(string.Join(" ", args.OfType<Dictionary<string, object>>().Select(a => a.TryGetValue("value", out object v) ? Convert.ToString(v) : a.TryGetValue("description", out object desc) ? Convert.ToString(desc) : string.Empty))));
+            }
+            else if ((string)method == "Network.requestWillBeSent")
+            {
+                // Only loadingFailed carries the request id, so the url has to be kept from the request.
+                if (_requests.Count < 500 &&
+                    parameters.TryGetValue("requestId", out object requestId) &&
+                    parameters.TryGetValue("request", out object request) && request is Dictionary<string, object> r &&
+                    r.TryGetValue("url", out object url))
+                {
+                    _requests[Convert.ToString(requestId)] = Convert.ToString(url);
+                }
+            }
+            else if ((string)method == "Network.loadingFailed")
+            {
+                string type = parameters.TryGetValue("type", out object kind) ? Convert.ToString(kind) : string.Empty;
+                // A script or the document itself: a stylesheet or an image that does not arrive is cosmetic
+                // and must not end a run that would otherwise have produced a usable render.
+                if (type == "Script" || type == "Document")
+                {
+                    string reason = parameters.TryGetValue("errorText", out object error) ? Convert.ToString(error) : "the request failed";
+                    // A page that navigates away cancels its own requests; that is not a blocked CDN.
+                    if (reason != "net::ERR_ABORTED")
+                    {
+                        string id = parameters.TryGetValue("requestId", out object failedId) ? Convert.ToString(failedId) : string.Empty;
+                        string address = _requests.TryGetValue(id, out string known) ? known : "(unknown url)";
+                        if (address.Length > 160)
+                        {
+                            address = address.Substring(0, 160) + "…";
+                        }
+                        BlockedLoads.Add(address + ": " + reason);
+                    }
+                }
             }
         }
 

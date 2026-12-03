@@ -1131,9 +1131,34 @@ function buildAiNotice(title, detail, warn) {
 }
 
 function aiReviewButton(label) {
-  return '<div style="display:flex;justify-content:flex-end;margin-top:12px;">'
+  // A Crystal report converted below "full" evidence has no preview renders, so there is nothing for
+  // the model to look at. Proving it captures them; the button sits here because this is where the
+  // operator finds out they are missing.
+  const prove = (typeof isCrystalRun === "function" && isCrystalRun())
+    ? '<button type="button" class="btn btn-ghost" onclick="proveActiveReport(this)" '
+      + 'title="Re-convert this report with the full evidence set: both previews and the diff images.">'
+      + "Prove this report</button>"
+    : "";
+  return '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">'
+    + prove
     + '<button type="button" class="btn btn-ghost" onclick="loadAiVisualVerdict(true)">'
     + escapeHtml(label) + "</button></div>";
+}
+
+// Re-converts just this report with the full evidence set. The conversion runs in the background, so
+// the button reports that it started rather than pretending to wait for it.
+async function proveActiveReport(button) {
+  if (!currentRun || !__cmpActiveReportId) return;
+  const reportId = __cmpActiveReportId;
+  if (button) { button.disabled = true; button.innerText = "Proving…"; }
+  try {
+    await Api.proveCrystalReports(currentRun.id, [reportId]);
+    showToast("Proving this report: the full evidence set is being captured. Reopen the compare view when it finishes.");
+  } catch (err) {
+    showToast(err?.message || "The proving pass could not be started.", true);
+  } finally {
+    if (button) { button.disabled = false; button.innerText = "Prove this report"; }
+  }
 }
 
 function buildAiVerdictHtml(d) {

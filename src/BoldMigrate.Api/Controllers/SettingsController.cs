@@ -87,12 +87,15 @@ public class SettingsController : ControllerBase
                 ? _settings.ConversionMarkerStyle
                 : newSettings.ConversionMarkerStyle.Trim(),
             ConversionRepairExpressions = newSettings.ConversionRepairExpressions,
+            ConversionEvidence = MigrationSettings.NormalizeEvidence(
+                string.IsNullOrWhiteSpace(newSettings.ConversionEvidence) ? _settings.ConversionEvidence : newSettings.ConversionEvidence),
             ConversionAiEnabled = newSettings.ConversionAiEnabled,
             ConversionAiModel = string.IsNullOrWhiteSpace(newSettings.ConversionAiModel)
                 ? _settings.ConversionAiModel
                 : newSettings.ConversionAiModel.Trim(),
             ConversionAiAttempts = newSettings.ConversionAiAttempts,
             ConversionAiStall = newSettings.ConversionAiStall,
+            ConversionAiBudgetSeconds = newSettings.ConversionAiBudgetSeconds,
             ConversionAiImages = newSettings.ConversionAiImages,
             ConversionDataFolders = newSettings.ConversionDataFolders,
             AiVisualProvider = newSettings.AiVisualProvider,
@@ -198,6 +201,8 @@ public class SettingsController : ControllerBase
                 settings.ConversionMarkerStyle = persisted.ConversionMarkerStyle;
             if (persisted.ConversionRepairExpressions.HasValue)
                 settings.ConversionRepairExpressions = persisted.ConversionRepairExpressions.Value;
+            if (!string.IsNullOrWhiteSpace(persisted.ConversionEvidence))
+                settings.ConversionEvidence = persisted.ConversionEvidence;
             if (persisted.ConversionAiEnabled.HasValue)
                 settings.ConversionAiEnabled = persisted.ConversionAiEnabled.Value;
             if (!string.IsNullOrWhiteSpace(persisted.ConversionAiModel))
@@ -206,6 +211,8 @@ public class SettingsController : ControllerBase
                 settings.ConversionAiAttempts = persisted.ConversionAiAttempts.Value;
             if (persisted.ConversionAiStall.HasValue)
                 settings.ConversionAiStall = persisted.ConversionAiStall.Value;
+            if (persisted.ConversionAiBudgetSeconds.HasValue)
+                settings.ConversionAiBudgetSeconds = persisted.ConversionAiBudgetSeconds.Value;
             if (persisted.ConversionAiImages.HasValue)
                 settings.ConversionAiImages = persisted.ConversionAiImages.Value;
             if (persisted.ConversionDataFolders != null)
@@ -270,10 +277,12 @@ public class SettingsController : ControllerBase
                 ConversionExpressionLoops = settings.ConversionExpressionLoops,
                 ConversionMarkerStyle = settings.ConversionMarkerStyle,
                 ConversionRepairExpressions = settings.ConversionRepairExpressions,
+                ConversionEvidence = settings.ConversionEvidence,
                 ConversionAiEnabled = settings.ConversionAiEnabled,
                 ConversionAiModel = settings.ConversionAiModel,
                 ConversionAiAttempts = settings.ConversionAiAttempts,
                 ConversionAiStall = settings.ConversionAiStall,
+                ConversionAiBudgetSeconds = settings.ConversionAiBudgetSeconds,
                 ConversionAiImages = settings.ConversionAiImages,
                 ConversionDataFolders = settings.ConversionDataFolders,
                 AiVisualProvider = settings.AiVisualProvider,
@@ -322,10 +331,12 @@ public class SettingsController : ControllerBase
         dst.ConversionExpressionLoops = src.ConversionExpressionLoops;
         dst.ConversionMarkerStyle = src.ConversionMarkerStyle;
         dst.ConversionRepairExpressions = src.ConversionRepairExpressions;
+        dst.ConversionEvidence = src.ConversionEvidence;
         dst.ConversionAiEnabled = src.ConversionAiEnabled;
         dst.ConversionAiModel = src.ConversionAiModel;
         dst.ConversionAiAttempts = src.ConversionAiAttempts;
         dst.ConversionAiStall = src.ConversionAiStall;
+        dst.ConversionAiBudgetSeconds = src.ConversionAiBudgetSeconds;
         dst.ConversionAiImages = src.ConversionAiImages;
         dst.ConversionDataFolders = src.ConversionDataFolders;
         dst.AiVisualProvider = src.AiVisualProvider;
@@ -393,6 +404,8 @@ public class SettingsController : ControllerBase
         public string? ConversionMarkerStyle { get; set; }
         [JsonPropertyName("Conversion.RepairExpressions")]
         public bool? ConversionRepairExpressions { get; set; }
+        [JsonPropertyName("Conversion.Evidence")]
+        public string? ConversionEvidence { get; set; }
         [JsonPropertyName("Conversion.AiEnabled")]
         public bool? ConversionAiEnabled { get; set; }
         [JsonPropertyName("Conversion.AiModel")]
@@ -401,6 +414,8 @@ public class SettingsController : ControllerBase
         public int? ConversionAiAttempts { get; set; }
         [JsonPropertyName("Conversion.AiStall")]
         public int? ConversionAiStall { get; set; }
+        [JsonPropertyName("Conversion.AiBudgetSeconds")]
+        public int? ConversionAiBudgetSeconds { get; set; }
         [JsonPropertyName("Conversion.AiImages")]
         public bool? ConversionAiImages { get; set; }
         [JsonPropertyName("Conversion.DataFolders")]

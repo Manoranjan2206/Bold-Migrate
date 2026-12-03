@@ -599,6 +599,8 @@
             <strong id="lib-selected-count">0</strong> of <strong id="lib-total-count">0</strong> selected · <span id="lib-footer-status">No reports cataloged yet.</span>
           </span>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" class="btn-ghost btn-sm" id="btn-prove-selected" style="display:none;" onclick="proveSelectedReports()"
+                    title="Re-convert reports with the full evidence set: every report whose first pass left a question open, plus a control sample of the clean ones.">Prove Selected</button>
             <button type="button" class="btn-ghost btn-sm" id="btn-skip-validation" onclick="skipRenderValidationAndUpload()">Skip Visual Check &amp; Publish →</button>
             <button type="button" class="btn" id="btn-footer-migrate" onclick="startMigrationWithSelected()"><span id="btn-footer-migrate-text">Continue to Publish &amp; Cutover (0) →</span></button>
           </div>
@@ -1088,6 +1090,35 @@
                 <label class="f">Design Image Match (0.50–1.00)<input type="number" id="setting-conv-design-image-match" value="0.96" min="0.50" max="1.00" step="0.01"></label>
                 <label class="f">Preview Image Match (0.10–1.00)<input type="number" id="setting-conv-preview-match" value="0.75" min="0.10" max="1.00" step="0.01"></label>
               </div>
+            </div>
+          </div>
+          <div class="grid" style="margin-top:4px;">
+            <div>
+              <label class="f">Evidence per conversion
+                <select id="setting-conv-evidence">
+                  <option value="full" selected>Full &mdash; every snapshot and preview</option>
+                  <option value="essential">Essential &mdash; skip the previews, keep the design comparison</option>
+                  <option value="none">None &mdash; convert and map only</option>
+                </select>
+              </label>
+              <p class="note" style="margin:6px 0 0;">
+                Full is the slowest and the most complete. <strong>Essential</strong> drops the Crystal and
+                Bold preview renders &mdash; the browser, the designer host and the PDF rasteriser &mdash; and
+                keeps the in-process design comparison, which is what decides the design rate.
+                <strong>None</strong> also skips the drawing comparison, which is then recorded as
+                <em>not measured</em> rather than counted as zero. Anything dropped can be captured
+                afterwards with <strong>Prove</strong> in Step&nbsp;2 or a report's compare view.
+              </p>
+            </div>
+            <div>
+              <div class="row2">
+                <label class="f">AI Repair Attempts<input type="number" id="setting-conv-ai-attempts" value="3" min="1" max="10"></label>
+                <label class="f">AI Repair Budget (sec)<input type="number" id="setting-conv-ai-budget" value="900" min="60" max="3600"></label>
+              </div>
+              <p class="note" style="margin:6px 0 0;">
+                The repair loop stops at whichever comes first and keeps its best attempt, so a report that
+                will not improve no longer runs until the worker is killed.
+              </p>
             </div>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">

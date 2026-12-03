@@ -139,7 +139,11 @@ public class HostResolverAndSettingsTests
         Assert.True(s.ConversionRepairExpressions);
         Assert.False(s.ConversionAiEnabled);
         Assert.Equal("claude-opus-5-5", s.ConversionAiModel);
-        Assert.Equal(0, s.ConversionAiAttempts);
+        // The repair loop used to default to 0, meaning "run until something stops you" — which in
+        // practice was the host killing the worker at 630 s and discarding the best attempt it had.
+        Assert.Equal(3, s.ConversionAiAttempts);
+        Assert.Equal(900, s.ConversionAiBudgetSeconds);
+        Assert.Equal("full", s.ConversionEvidence);
         Assert.Equal(3, s.ConversionAiStall);
         Assert.True(s.ConversionAiImages);
         Assert.Null(s.ConversionDataFolders);
@@ -180,7 +184,7 @@ public class HostResolverAndSettingsTests
         Assert.Equal(100, s.ConversionDesignTarget);
         Assert.Equal(10, s.ConversionExpressionLoops);
         Assert.Equal("claude-opus-5-5", s.ConversionAiModel);
-        Assert.Equal(20, s.ConversionAiAttempts);
+        Assert.Equal(10, s.ConversionAiAttempts);
         Assert.Equal(1, s.ConversionAiStall);
         Assert.Equal("C:\\data\\csv", s.ConversionDataFolders);
     }

@@ -425,15 +425,15 @@ const Api = {
     return await res.json();
   },
 
-  /// Per-report upload outcome, including why each report did not reach the destination.
+  // Per-report upload outcome, including why each report did not reach the destination.
   async getUploadOutcome(runId) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/upload/outcome`);
     if (!res.ok) throw new Error(`Upload outcome unavailable (HTTP ${res.status}).`);
     return await res.json();
   },
 
-  /// Server-built configuration for the embedded Bold Reports Viewer / Designer against the
-  /// destination server. POST so the CSRF + same-origin check runs before a token is released.
+  // Server-built configuration for the embedded Bold Reports Viewer / Designer against the
+  // destination server. POST so the CSRF + same-origin check runs before a token is released.
   async getEmbedConfig(runId) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/embed-config`, { method: "POST" });
     const text = await res.text();
@@ -445,10 +445,10 @@ const Api = {
     return payload;
   },
 
-  /// Compares the records behind the SSRS render and the staged render. Unlike most helpers here
-  /// this one reads the body on a non-OK response too, because the server explains WHY a data
-  /// comparison is unavailable (no source server, CSV export refused, credentials missing) and
-  /// that reason is exactly what the operator needs to see.
+  // Compares the records behind the SSRS render and the staged render. Unlike most helpers here
+  // this one reads the body on a non-OK response too, because the server explains WHY a data
+  // comparison is unavailable (no source server, CSV export refused, credentials missing) and
+  // that reason is exactly what the operator needs to see.
   async getReportDataDiff(runId, reportId) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/data-diff`);
     const text = await res.text();
@@ -556,7 +556,9 @@ const Api = {
       aiEnabled: !!options.aiEnabled,
       dataFolders: this._normalizeDataFolders(options.dataFolders),
       markerStyle: options.markerStyle ?? null,
-      repairExpressions: options.repairExpressions ?? null
+      repairExpressions: options.repairExpressions ?? null,
+      // Omitted leaves Conversion.Evidence alone; a proving pass sends "full".
+      evidence: options.evidence ?? null
     };
     const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/convert`, {
       method: "POST",
@@ -566,6 +568,20 @@ const Api = {
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(data?.message || `Failed to start Crystal conversion (HTTP ${res.status}).`);
     return data;
+  },
+
+  // The default selection for a proving pass: every report whose first pass left a question open,
+  // plus a control sample of the clean ones.
+  async getCrystalProofSelection(runId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/proof-selection`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to load the proving selection (HTTP ${res.status}).`);
+    return data;
+  },
+
+  // Re-converts the named reports with the full evidence set, whatever the configured default is.
+  async proveCrystalReports(runId, reportIds, options = {}) {
+    return await this.convertCrystalReports(runId, { ...options, reportIds, evidence: "full" });
   },
 
   async getRunFidelity(runId) {

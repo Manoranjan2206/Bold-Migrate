@@ -543,6 +543,50 @@ function updateSelectedCountUI() {
       ? `Validate Selected (${count})`
       : (total > 0 ? `Validate All (${total})` : "Validate All Reports");
   }
+
+  // Proving re-converts with the full evidence set, which only Crystal produces.
+  const proveBtn = document.getElementById("btn-prove-selected");
+  if (proveBtn) {
+    const crystal = typeof isCrystalRun === "function" && isCrystalRun();
+    proveBtn.style.display = crystal ? "" : "none";
+    proveBtn.innerText = count > 0 ? `Prove Selected (${count})` : "Prove (recommended set)";
+  }
+}
+
+// Captures the full evidence set for reports that were converted without it. With nothing selected it
+// asks the server for the recommended set: every report whose first pass left a question open, plus a
+// 5% control sample of the clean ones — without the control, "clean" is an assertion, not a measurement.
+async function proveSelectedReports() {
+  if (!currentRun) return;
+
+  let ids = Array.from(selectedReportIds);
+  let how = `${ids.length} selected report(s)`;
+
+  if (ids.length === 0) {
+    let selection;
+    try {
+      selection = await Api.getCrystalProofSelection(currentRun.id);
+    } catch (err) {
+      showToast(err?.message || "Could not work out which reports to prove.", true);
+      return;
+    }
+    ids = (selection?.reports || []).map(r => r.reportId);
+    if (ids.length === 0) {
+      showToast("Nothing to prove: no report has been converted yet.");
+      return;
+    }
+    how = `${selection.flaggedCount} report(s) that need a closer look and ${selection.controlCount} clean control(s)`;
+    if (!confirm(`Prove ${how}?\n\nEach one is converted again with every snapshot and diff image, which takes longer than the first pass.`)) {
+      return;
+    }
+  }
+
+  try {
+    await Api.proveCrystalReports(currentRun.id, ids);
+    showToast(`Proving ${how}. The conversion runs in the background; the rows update as it goes.`);
+  } catch (err) {
+    showToast(err?.message || "The proving pass could not be started.", true);
+  }
 }
 
 

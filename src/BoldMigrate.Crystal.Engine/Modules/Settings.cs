@@ -42,6 +42,20 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         /// </summary>
         public string ComparePreview = "auto";
 
+        /// <summary>
+        /// How much proof the conversion produces: "full" (every phase, today's behaviour), "essential" (the
+        /// conversion and the in-process design comparison, without the Crystal preview, the Bold designer host, the
+        /// headless browser or the preview diff) or "none" (essential, and the design drawings are not compared
+        /// either). The evidence a tier drops is recorded as absent, never as a zero score.
+        /// </summary>
+        public string Evidence = "full";
+
+        /// <summary>True when the external proving tools (CrystalPreview, the designer host, the browser) may run.</summary>
+        public bool FullEvidence => string.Equals(Evidence, "full", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>True when the design drawings are rendered and compared.</summary>
+        public bool CompareDesignImages => !string.Equals(Evidence, "none", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>How alike (0..1) the Crystal and RDL design drawings, items only, must be.</summary>
         public double DesignImageMatch = 0.96;
 
@@ -66,14 +80,21 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         public string AiModel = "claude-opus-5-5";
 
         /// <summary>
-        /// How many times at most the AI assistant may propose fixes and the conversion runs again; 0 (the default) is
-        /// no limit: it goes on until the report is 100%, the assistant has nothing new to propose, or AiStall attempts
-        /// in a row brought no better measured result.
+        /// How many times at most the AI assistant may propose fixes and the conversion runs again. Each attempt
+        /// re-runs phases 4-8 from scratch, including a fresh browser, so this is a real multi-minute cost per
+        /// attempt. 0 means "use the default" (3); it used to mean no limit, which left an unbounded tail that the
+        /// host's worker timeout then cut off, discarding the best attempt along with it.
         /// </summary>
-        public int AiAttempts;
+        public int AiAttempts = 3;
 
         /// <summary>The AI attempts in a row without a better measured result after which the assistant stops.</summary>
         public int AiStall = 3;
+
+        /// <summary>
+        /// Wall-clock ceiling, in seconds, on the whole AI repair loop for one report. Checked between attempts, so
+        /// the loop always stops with a measured result in hand rather than part-way through one.
+        /// </summary>
+        public int AiBudgetSeconds = 900;
 
         /// <summary>Whether the AI assistant may search the web (Crystal functions, RDL and Bold Reports behaviour).</summary>
         public bool AiWebSearch = true;
@@ -148,6 +169,9 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             int Number(string key, int fallback) => int.TryParse(Value(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : fallback;
             double Fraction(string key, double fallback) => double.TryParse(Value(key), NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : fallback;
             bool Off(string key) => string.Equals(Value(key), "false", StringComparison.OrdinalIgnoreCase);
+            // 0 and negatives used to mean "no limit" for the AI loop. They now mean "the default",
+            // so an old command line or options file gets a bounded loop rather than an open one.
+            int Bounded(int value, int fallback, int ceiling) => value <= 0 ? fallback : Math.Min(ceiling, value);
             string effort = (Value("aiEffort") ?? "high").ToLowerInvariant();
 
             // The x86 console starts the x86 tools, the x64 console the x64 ones (Crystal runtime, ODBC drivers and DSNs).
@@ -169,6 +193,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                 PreviewRadius = Number("previewRadius", 4),
                 PreviewPages = Math.Max(1, Number("previewPages", 2)),
                 ComparePreview = CompareMode(Value("comparePreview")),
+                Evidence = NormalizeEvidence(Value("evidence")),
                 DataFolders = (Value("dataFolders") ?? string.Empty).Split(';').Select(f => f.Trim()).Where(f => f.Length > 0)
                     .Select(f => Path.IsPathRooted(f) ? f : Path.GetFullPath(Path.Combine(home, f))).ToList(),
                 PreviewMatch = Fraction("previewMatch", 0.75),
@@ -177,8 +202,9 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                 AcceptRate = Fraction("acceptRate", 95),
                 AiAssistant = Value("aiAssistant") ?? Path.Combine(tools, "AiAssistant", "RptToRdlAi.exe"),
                 AiModel = Value("aiModel") ?? "claude-opus-5-5",
-                AiAttempts = Math.Max(0, Number("aiAttempts", 0)),
+                AiAttempts = Bounded(Number("aiAttempts", 3), 3, 10),
                 AiStall = Math.Max(1, Number("aiStall", 3)),
+                AiBudgetSeconds = Bounded(Number("aiBudgetSeconds", 900), 900, 3600),
                 AiWebSearch = !Off("aiWebSearch"),
                 AiSeconds = Math.Max(60, Number("aiSeconds", 1800)),
                 AiEffort = new[] { "low", "medium", "high", "xhigh", "max" }.Contains(effort) ? effort : "high",
@@ -187,6 +213,17 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                 AiImages = !Off("aiImages"),
                 KeepEvidence = string.Equals(Value("keepEvidence"), "true", StringComparison.OrdinalIgnoreCase),
             };
+        }
+
+        /// <summary>Anything unrecognised falls back to "full", so a typo never silently drops evidence.</summary>
+        internal static string NormalizeEvidence(string value)
+        {
+            switch ((value ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "essential": return "essential";
+                case "none": return "none";
+                default: return "full";
+            }
         }
 
         internal static string NormalizeDesignerMode(string value)

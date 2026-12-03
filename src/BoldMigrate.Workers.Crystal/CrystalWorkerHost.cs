@@ -146,6 +146,7 @@ namespace BoldMigrate.Workers.Crystal
                 Settings settings = Settings.Load();
                 settings.KeepEvidence = opt.KeepEvidence;
                 settings.DesignerMode = Settings.NormalizeDesignerMode(opt.DesignerMode);
+                settings.Evidence = Settings.NormalizeEvidence(opt.Evidence);
                 settings.DesignerSeconds = opt.DesignerSeconds > 0 ? opt.DesignerSeconds : settings.DesignerSeconds;
                 settings.ComparePreview = NormalizeComparePreview(opt.ComparePreview);
                 settings.PreviewPages = Math.Max(1, opt.PreviewPages);
@@ -175,8 +176,9 @@ namespace BoldMigrate.Workers.Crystal
                 {
                     settings.AiModel = opt.AiModel.Trim();
                 }
-                settings.AiAttempts = Math.Max(0, opt.AiAttempts);
+                settings.AiAttempts = opt.AiAttempts <= 0 ? 3 : Math.Min(10, opt.AiAttempts);
                 settings.AiStall = Math.Max(1, opt.AiStall);
+                settings.AiBudgetSeconds = opt.AiBudgetSeconds <= 0 ? 900 : Math.Min(3600, opt.AiBudgetSeconds);
                 settings.AiImages = opt.AiImages;
                 if (opt.AiEnabled)
                 {

@@ -227,6 +227,9 @@ async function loadSettingsView() {
     set("setting-conv-design-target", s["Conversion.DesignTarget"]);
     set("setting-conv-design-image-match", s["Conversion.DesignImageMatch"]);
     set("setting-conv-preview-match", s["Conversion.PreviewMatch"]);
+    set("setting-conv-evidence", s["Conversion.Evidence"] || "full");
+    set("setting-conv-ai-attempts", s["Conversion.AiAttempts"]);
+    set("setting-conv-ai-budget", s["Conversion.AiBudgetSeconds"]);
 
     const convKeep = document.getElementById("setting-conv-keep-evidence");
     if (convKeep && s["Conversion.KeepEvidence"] !== undefined) convKeep.checked = !!s["Conversion.KeepEvidence"];
@@ -284,7 +287,10 @@ async function saveSettings() {
         "Conversion.DesignTarget": Math.round(num("setting-conv-design-target", 98)),
         "Conversion.DesignImageMatch": num("setting-conv-design-image-match", 0.96),
         "Conversion.PreviewMatch": num("setting-conv-preview-match", 0.75),
-        "Conversion.AiEnabled": document.getElementById("setting-conv-ai-enabled")?.checked ?? false
+        "Conversion.AiEnabled": document.getElementById("setting-conv-ai-enabled")?.checked ?? false,
+        "Conversion.Evidence": document.getElementById("setting-conv-evidence")?.value || "full",
+        "Conversion.AiAttempts": Math.round(num("setting-conv-ai-attempts", 3)),
+        "Conversion.AiBudgetSeconds": Math.round(num("setting-conv-ai-budget", 900))
       };
 
       await Api.updateSettings(payload);

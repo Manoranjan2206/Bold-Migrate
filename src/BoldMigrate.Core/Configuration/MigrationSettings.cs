@@ -342,14 +342,44 @@ public class MigrationSettings
     [JsonPropertyName("Conversion.RepairExpressions")]
     public bool ConversionRepairExpressions { get; set; } = true;
 
+    /// <summary>
+    /// Conversion.Evidence: how much proof a conversion pass produces.
+    /// "full" runs every phase. "essential" keeps the conversion, the mapping, the expressions,
+    /// the RDL confirmation and the in-process design comparison, and skips the Crystal preview,
+    /// the Bold designer host, the headless browser and the preview diff &#8212; which is where most
+    /// of a report's wall-clock time goes. "none" also leaves the design drawings uncompared.
+    /// What a tier drops is recorded as absent, never as a zero score, and a report converted
+    /// cheaply can be proved afterwards from its compare view.
+    /// Default: "full"
+    /// </summary>
+    [JsonPropertyName("Conversion.Evidence")]
+    public string ConversionEvidence { get; set; } = "full";
+
     [JsonPropertyName("Conversion.AiEnabled")]
     public bool ConversionAiEnabled { get; set; } = false;
 
     [JsonPropertyName("Conversion.AiModel")]
     public string ConversionAiModel { get; set; } = "claude-opus-5-5";
 
+    /// <summary>
+    /// Conversion.AiAttempts: how many times the Crystal AI repair loop may propose fixes and
+    /// re-run phases 4&#8211;8 (1 to 10). Each attempt re-runs those phases from scratch, including a
+    /// fresh browser, so an unbounded loop is a multi-minute tail on one report that the host's
+    /// own worker timeout then cuts off, losing the best attempt with it.
+    /// 0 is read as the default rather than as "unlimited", which is what it used to mean.
+    /// Default: 3
+    /// </summary>
     [JsonPropertyName("Conversion.AiAttempts")]
-    public int ConversionAiAttempts { get; set; } = 0;
+    public int ConversionAiAttempts { get; set; } = 3;
+
+    /// <summary>
+    /// Conversion.AiBudgetSeconds: wall-clock ceiling on the whole AI repair loop for one report
+    /// (60 to 3600). When it is spent the loop stops <em>cleanly</em> between attempts and keeps
+    /// its best result, rather than being killed mid-attempt by the worker timeout.
+    /// Default: 900
+    /// </summary>
+    [JsonPropertyName("Conversion.AiBudgetSeconds")]
+    public int ConversionAiBudgetSeconds { get; set; } = 900;
 
     [JsonPropertyName("Conversion.AiStall")]
     public int ConversionAiStall { get; set; } = 3;
@@ -400,8 +430,12 @@ public class MigrationSettings
         ConversionDesignTarget = Math.Clamp(ConversionDesignTarget, 50, 100);
         ConversionExpressionLoops = Math.Clamp(ConversionExpressionLoops, 0, 10);
         ConversionMarkerStyle = NormalizeMarkerStyle(ConversionMarkerStyle);
+        ConversionEvidence = NormalizeEvidence(ConversionEvidence);
         ConversionAiModel = string.IsNullOrWhiteSpace(ConversionAiModel) ? "claude-opus-5-5" : ConversionAiModel.Trim();
-        ConversionAiAttempts = Math.Clamp(ConversionAiAttempts, 0, 20);
+        // 0 used to mean "no limit". It now means "use the default", so an existing settings file
+        // carrying the old sentinel gets a bounded loop instead of the unbounded one.
+        ConversionAiAttempts = ConversionAiAttempts <= 0 ? 3 : Math.Clamp(ConversionAiAttempts, 1, 10);
+        ConversionAiBudgetSeconds = Math.Clamp(ConversionAiBudgetSeconds, 60, 3600);
         ConversionAiStall = Math.Clamp(ConversionAiStall, 1, 10);
         ConversionDataFolders = string.IsNullOrWhiteSpace(ConversionDataFolders) ? null : ConversionDataFolders.Trim();
 
@@ -477,6 +511,17 @@ public class MigrationSettings
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>Anything unrecognised falls back to "full", so a typo never silently drops evidence.</summary>
+    public static string NormalizeEvidence(string? evidence)
+    {
+        return evidence?.Trim().ToLowerInvariant() switch
+        {
+            "essential" => "essential",
+            "none" => "none",
+            _ => "full"
+        };
+    }
 
     public static string NormalizeMarkerStyle(string? style)
     {

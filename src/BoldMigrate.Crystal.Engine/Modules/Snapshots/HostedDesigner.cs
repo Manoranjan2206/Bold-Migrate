@@ -43,7 +43,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
 
                 // A cached script that will not parse looks exactly like a CDN outage. If the profile was a
                 // reused one, give it one clean run before believing the network is at fault.
-                if (lease.Reused && ScriptLoadFailure(result))
+                if (lease.Reused && !result.NetworkBlocked && ScriptLoadFailure(result))
                 {
                     double spent = result.Seconds;
                     lease.Wipe();
@@ -51,7 +51,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
                     result.Seconds += spent;
                 }
 
-                if (ScriptLoadFailure(result))
+                if (!result.NetworkBlocked && ScriptLoadFailure(result))
                 {
                     lease.Discard();
                 }
@@ -117,6 +117,16 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
                 {
                     page.Send("Page.enable");
                     page.Send("Runtime.enable");
+                    // Network events are what tell a blocked CDN apart from a slow one. Without them a
+                    // firewalled network costs the full page timeout on every one of the attempts below.
+                    try
+                    {
+                        page.Send("Network.enable");
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // An older browser without the domain: the retry loops behave as they always did.
+                    }
                     page.Send("Emulation.setDeviceMetricsOverride", new Dictionary<string, object> { ["width"] = 1600, ["height"] = 1000, ["deviceScaleFactor"] = 1, ["mobile"] = false });
 
                     // 1. The designer opens the report.
@@ -129,6 +139,10 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
                         settled = WaitFor(page, "window.__state && (__state.opened || __state.errors.length > 0)", maxSeconds);
                         Thread.Sleep(2500);
                         state = Evaluate(page, "({opened: __state.opened, errors: __state.errors, dialogs: " + Dialogs + "})");
+                        if (Blocked(page, result, result.Errors, "designer"))
+                        {
+                            break;
+                        }
                         if (state == null || !Strings(state, "errors").Any(e => e.Contains("is not defined") || e.Contains("Failed to load") || e.Contains("Unexpected token '<'")))
                         {
                             break;
@@ -169,6 +183,10 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
                             rendered = WaitFor(page, "window.__state && (__state.rendered || __state.errors.length > 0)", 180);
                             Thread.Sleep(1500);
                             view = Evaluate(page, "({errors: __state.errors})");
+                            if (Blocked(page, result, result.ViewerErrors, "viewer"))
+                            {
+                                break;
+                            }
                             if (view == null || !Strings(view, "errors").Any(e => e.Contains("is not defined") || e.Contains("Failed to load")))
                             {
                                 break;
@@ -441,11 +459,33 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
             page.Send("Page.navigate", new Dictionary<string, object> { ["url"] = url });
         }
 
+        /// <summary>
+        /// True when the network refused a script or the page itself. Loading the page again cannot reach a
+        /// CDN that is blocked, proxied or unreachable, so this ends the attempt loop and says so plainly
+        /// rather than letting the operator read "the designer did not open the report" three times over.
+        /// </summary>
+        static bool Blocked(Cdp page, DesignerResult result, List<string> errors, string what)
+        {
+            if (page.BlockedLoads.Count == 0)
+            {
+                return false;
+            }
+            result.NetworkBlocked = true;
+            errors.Add("the " + what + "'s scripts did not load (" + string.Join("; ", page.BlockedLoads.Distinct().Take(3)) +
+                       "): Bold's scripts come from cdn.boldreports.com, so check the proxy, firewall or internet connection");
+            return true;
+        }
+
         static bool WaitFor(Cdp page, string condition, int seconds)
         {
             DateTime end = DateTime.Now.AddSeconds(seconds);
             while (DateTime.Now < end)
             {
+                // A script that the network refused is never going to arrive: stop waiting for it.
+                if (page.BlockedLoads.Count > 0)
+                {
+                    return false;
+                }
                 try
                 {
                     var value = page.Send("Runtime.evaluate", new Dictionary<string, object> { ["expression"] = "!!(" + condition + ")", ["returnByValue"] = true });

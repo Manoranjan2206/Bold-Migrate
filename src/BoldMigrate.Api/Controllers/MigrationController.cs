@@ -2532,12 +2532,84 @@ public class MigrationController : ControllerBase
                 AiEnabled: req.AiEnabled,
                 DataFolders: req.DataFolders,
                 MarkerStyle: req.MarkerStyle,
-                RepairExpressions: req.RepairExpressions);
+                RepairExpressions: req.RepairExpressions,
+                Evidence: req.Evidence);
 
         QueueBackgroundWork(id, EventCodes.ConvFail, "Crystal conversion", (orch, token) =>
             orch.StartConversionAsync(id, overrides, token));
 
         return Accepted(new { status = "Converting", runId = id });
+    }
+
+    /// <summary>
+    /// The default selection for a proving pass: every report whose first pass left a question open,
+    /// plus a 5% sample of the clean ones as a control. Without the control sample, "clean in pass A"
+    /// is an assertion rather than a measurement. The sample is seeded from the run id, so reloading
+    /// the page does not reshuffle it under the operator.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/crystal/proof-selection")]
+    public async Task<IActionResult> GetCrystalProofSelection(Guid id, CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+
+        var records = await _store.GetReportRecordsAsync(id, ct: ct);
+        var names = (await _store.GetCatalogItemsAsync(id, ItemType.Report, ct))
+            .ToDictionary(i => i.Id, i => i.Name);
+
+        var converted = records
+            .Where(r => !string.IsNullOrWhiteSpace(r.ConversionOutcome))
+            .ToList();
+
+        var flagged = new List<CrystalProofEntry>();
+        var clean = new List<ReportRecord>();
+
+        foreach (var r in converted)
+        {
+            var reasons = new List<string>();
+            if (r.FidelityUnmapped > 0) reasons.Add($"{r.FidelityUnmapped} unmapped construct(s)");
+            if (r.FidelityNoEquivalent > 0) reasons.Add($"{r.FidelityNoEquivalent} construct(s) with no equivalent");
+            if (r.ExpressionRate is < 100) reasons.Add($"expressions {r.ExpressionRate:0.0}%");
+            // DesignRate folds in DesignImagePass on the worker side, so a failed drawing comparison
+            // shows up here as a design rate below 100.
+            if (r.DesignRate is < 100) reasons.Add($"design {r.DesignRate:0.0}%");
+
+            if (reasons.Count == 0)
+            {
+                clean.Add(r);
+                continue;
+            }
+
+            flagged.Add(new CrystalProofEntry(
+                r.CatalogItemId,
+                names.GetValueOrDefault(r.CatalogItemId) ?? r.CatalogItemId.ToString(),
+                string.Join(", ", reasons),
+                false));
+        }
+
+        var sampleSize = clean.Count == 0 ? 0 : Math.Max(1, (int)Math.Ceiling(clean.Count * 0.05));
+        var rng = new Random(id.GetHashCode());
+        var control = clean
+            .OrderBy(_ => rng.Next())
+            .Take(sampleSize)
+            .Select(r => new CrystalProofEntry(
+                r.CatalogItemId,
+                names.GetValueOrDefault(r.CatalogItemId) ?? r.CatalogItemId.ToString(),
+                "control sample",
+                true))
+            .ToList();
+
+        var selection = flagged.Concat(control).ToList();
+
+        return Ok(new
+        {
+            runId = id,
+            convertedCount = converted.Count,
+            flaggedCount = flagged.Count,
+            controlCount = control.Count,
+            cleanCount = clean.Count,
+            reportIds = selection.Select(s => s.ReportId).ToList(),
+            reports = selection
+        });
     }
 
     [HttpGet("runs/{id:guid}/fidelity")]
@@ -2838,7 +2910,13 @@ public record CrystalConvertRequest(
     bool? AiEnabled = null,
     List<string>? DataFolders = null,
     string? MarkerStyle = null,
-    bool? RepairExpressions = null);
+    bool? RepairExpressions = null,
+    /// <summary>"full", "essential" or "none"; omitted uses Conversion.Evidence. A proving pass
+    /// over already-converted reports sends ReportIds together with "full".</summary>
+    string? Evidence = null);
+/// <summary>One row of the default proving selection: why this report is in it, and whether it is
+/// there because something looked wrong or as part of the clean-report control sample.</summary>
+public record CrystalProofEntry(Guid ReportId, string Name, string Reason, bool Control);
 public record CredentialModeRequest(string CredentialMode);
 public record ConnectRequest(string SourceUrl, string? Username = null, string? Password = null, string? AuthMode = "Integrated", string? CredentialMode = null);
 public record ConnectDestinationRequest(string DestinationUrl, string? Email = null, string? Password = null, string? BearerToken = null);
