@@ -198,7 +198,7 @@ function syncTrackCopy(explicitMode = null) {
   const dsSub = document.getElementById("drawer-ds-subtitle");
   if (dsSub) {
     dsSub.textContent = crystal
-      ? "Optional database logins or connection overrides for converted Crystal report sources."
+      ? "Database logins for the connections embedded in each converted Crystal report."
       : (folder
         ? "Validate & store SQL/DB credentials required by local .rds/.rsds data sources."
         : "SSRS never exposes saved database passwords. Validate & store credentials for SQL login sources.");
@@ -206,8 +206,11 @@ function syncTrackCopy(explicitMode = null) {
 
   const dsEmpty = document.getElementById("drawer-ds-empty-row");
   if (dsEmpty) {
+    // Crystal connections live inside each converted report, so they appear under "Embedded
+    // connections" below rather than here. Saying "none required" used to imply there was nothing
+    // to configure at all, which was the opposite of true.
     dsEmpty.textContent = crystal
-      ? "No external shared data sources required; Crystal connections are embedded inside each converted report."
+      ? "No shared data sources. Crystal connections are embedded in each converted report — see Embedded connections below."
       : "No data sources discovered yet. Complete Step 1: Source & Target first.";
   }
 }
