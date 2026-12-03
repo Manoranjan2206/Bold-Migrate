@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Status | Draft for approval |
+| Status | Partially Implemented — Crystal `.rpt` end-to-end conversion, 8-phase proving, worker protocol, fidelity ledger, preflight, and UI integrated under `src/` and `tests/` ([ADR-004](decisions/004-crystal-out-of-process-worker.md)); `converters/rpt-to-rdl/` removed. Phase 0 durable `WorkItems` lease queue / Roslyn CI gates / Prometheus `/metrics` and Phases 4–5 (`ppt-to-rdl`, `word-to-rdl`, installer) remain deferred. |
 | Version | 0.1 (2026-12-01) |
 | Supersedes | `converters/rpt-to-rdl/docs/AI-Assisted-Migration-Workflow.md` (stale — see §2.4) |
 | Related | `docs/application-spec.md`, `docs/api-reference.md`, `docs/decisions/` |

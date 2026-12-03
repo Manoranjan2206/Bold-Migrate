@@ -4,39 +4,51 @@ This file defines the workspace architecture, build/test commands, invariants, a
 
 ## 1. Repository & Solution Structure
 
-- `BoldMigrate.slnx` — .NET 10 (`net10.0`) solution:
-  - `src/BoldMigrate.Core/` — Pure domain layer (models, enums, DTOs, interfaces, `ReportStateMachine`, `MigrationSettings`, `EventCodes`, `ErrorCatalogue`, `HostResolver`, `SqlConnectionHelper`). **Zero external dependencies.**
-  - `src/BoldMigrate.Infrastructure/` — SQLite EF Core persistence (`MigrationDbContext`, `MigrationStoreRepository`), SSRS read-only adapters (`RestV2SourceAdapter`, `SoapSourceAdapter`, `SourceAdapterFactory`), staging (`FileSystemStagingStore`), credential vault (`InMemoryCredentialStore`). Depends on `Core`.
-  - `src/BoldMigrate.Engine/` — Business logic (`MigrationOrchestrator`, `TransformEngine`, `CompatibilityRulesLoader`, `DependencyVerifier`, `StagedCatalog`, `UploadLayer`, `DestinationClient`, `RenderValidationEngine`, `ValidationEngine`, `DeltaSyncEngine`, `LocalFolderMigrationService`, `ExpressionTesterEngine`, `MigrationLogger`, `Redactor`, `MigrationMetrics`). Depends on `Core` + `Infrastructure`.
-  - `src/BoldMigrate.Api/` — ASP.NET Core host (`Program.cs`), REST controllers, `SecurityMiddleware`, `UrlShimMiddleware`, local Bold Reports preview (`StagedReportServer`, `StagedReportSession`, `StagedReportRenderer`), `MigrationHealthChecks`, `FileLoggerProvider`, and vanilla HTML/CSS/JS SPA in `wwwroot/`.
-  - `tests/` — xUnit test suites: `BoldMigrate.Core.Tests`, `BoldMigrate.Engine.Tests`, `BoldMigrate.Api.Tests`.
-- `data/compatibility-rules.json` — Runtime compatibility rules loaded by `CompatibilityRulesLoader`.
+- `BoldMigrate.slnx` — multi-targeting solution (`.NET 10`, `.NET Standard 2.0`, `.NET Framework 4.8`, and `.NET 8+` Crystal helper tools):
+  - `src/BoldMigrate.Core/` (`net10.0`) — Pure domain layer (models including `FidelityFinding` and `ConversionArtifact`, enums `SourceKind`/`SourceCapabilities`/`SourceItemFormat`/`MapStatus`, DTOs, interfaces, `ReportStateMachine`, `MigrationSettings`, `EventCodes`, `ErrorCatalogue`, `HostResolver`, `SqlConnectionHelper`, `LocalFolderGuard`, `UploadPathValidator`, `OutboundUrlGuard`). **Zero external dependencies.**
+  - `src/BoldMigrate.Workers.Protocol/` (`netstandard2.0`) — Shared IPC contract (`CrystalWorkerRequest`, `CrystalWorkerEvent`, `CrystalPreflightReport`, `CrystalWorkerOptions`, `CrystalWorkerResultDto`, `CrystalWorkerFindingDto`, `CrystalWorkerArtifactDto`). **Zero external dependencies.**
+  - `src/BoldMigrate.Infrastructure/` (`net10.0`) — SQLite EF Core persistence (`MigrationDbContext`, `MigrationStoreRepository`), SSRS read-only adapters (`RestV2SourceAdapter`, `SoapSourceAdapter`, `SourceAdapterFactory`), Crystal local ingestion (`CrystalFolderSourceAdapter`, `CrystalOleValidator`), staging (`FileSystemStagingStore`), credential vault (`InMemoryCredentialStore`). Depends on `Core`.
+  - `src/BoldMigrate.Engine/` (`net10.0`) — Business logic (`MigrationOrchestrator`, `CrystalConversionService`, `CrystalPreflightService`, `CrystalWorkerClient`, `CrystalWorkerLocator`, `CrystalWorkerEnvHelper`, `CrystalExportService`, `TransformEngine`, `CompatibilityRulesLoader`, `DependencyVerifier`, `StagedCatalog`, `UploadLayer`, `DestinationClient`, `RenderValidationEngine`, `ValidationEngine`, `DataDiffEngine`, `DeltaSyncEngine`, `LocalFolderMigrationService`, `ExpressionTesterEngine`, `MigrationLogger`, `Redactor`, `MigrationMetrics`). Depends on `Core`, `Infrastructure`, and `Workers.Protocol`.
+  - `src/BoldMigrate.Api/` (`net10.0`, `AssemblyName=BoldMigrate`) — ASP.NET Core host (`Program.cs`), REST controllers (`SourcesController`, `MigrationController`, `BoldDeleteToolController`, `DiagnosticsController`, `ScannerController`, `SettingsController`, `LocalReportViewerController`, `LocalReportDesignerController`), `SecurityMiddleware`, `UrlShimMiddleware`, local Bold Reports preview (`StagedReportServer`, `StagedReportSession`, `StagedReportRenderer`), `MigrationHealthChecks`, `FileLoggerProvider`, and vanilla HTML/CSS/JS SPA in `wwwroot/`.
+  - `src/BoldMigrate.Crystal.Engine/` (`net48`, `Microsoft.NETFramework.ReferenceAssemblies.net48`) — Out-of-process SAP Crystal Reports extraction (`CrystalRuntime` CRPE/RAS STA), semantic formula compiler, `Pipeline`, `Model/Ledger`, 8-phase `ReportJob`, `DesignComparer`, `ImageComparer`, `RDLConverter`, `KeyStore`, `LicenseValidator`, optional `AiSession`, and `CrystalSecretRedactor`.
+  - `src/BoldMigrate.Workers.Crystal/` (`net48`, `x64`/`x86`) — Out-of-process dual-bitness worker host (`BoldMigrate.Workers.Crystal.exe` / `BoldMigrate.Workers.Crystal.x86.exe`, `--worker`, `CrystalWorkerHost`), packaging dependencies under `Dependencies/` and tools under `Dependencies/tools/`.
+  - `src/BoldMigrate.Crystal.Tools/` — External tools built under worker `Dependencies/tools/`: `CrystalPreview` (`net48` `x64`/`x86`), `BoldRender` (`net48` `x64`/`x86` WPF), `BoldDesignerHost` (`net8.0`), and opt-in `AiAssistant` / `RptToRdlAi` (`net8.0`).
+  - `src/BoldMigrate.Crystal.Assemblies/` — Prebuilt `net48` Crystal (`CrystalDecisions.*`) and Bold Reports (`Bold.Licensing.dll`, `BoldReports.WPF.dll`, `Newtonsoft.Json.dll`) assemblies referenced by `Crystal.Engine` and `BoldRender`.
+  - `tests/` — Five xUnit test suites: `BoldMigrate.Core.Tests`, `BoldMigrate.Engine.Tests`, `BoldMigrate.Api.Tests` (`net10.0`), plus `BoldMigrate.Crystal.Engine.Tests` and `BoldMigrate.Crystal.Worker.Tests` (`net48`).
+- `data/compatibility-rules.json` — Runtime compatibility rules (`CF-*` and Crystal `CR-*`) loaded by `CompatibilityRulesLoader`.
 - `docs/` — Authoritative documentation (`application-spec.md`, `api-reference.md`, `deployment-and-operations.md`, `developer-guide.md`, `decisions/`).
 
 ## 2. Build, Run & Test Commands
 
 ```powershell
+# Build full solution (.NET 10, netstandard2.0, net8.0 tools, and x64 net48 Crystal worker/tools)
 dotnet build BoldMigrate.slnx
+
+# Build x86 Crystal worker & tools on Windows (for 32-bit SAP CRRuntime parity)
+dotnet build src/BoldMigrate.Workers.Crystal/BoldMigrate.Workers.Crystal.csproj --configuration Release -p:Platform=x86
+dotnet build src/BoldMigrate.Crystal.Tools/BoldRender/BoldRender.csproj --configuration Release -p:Platform=x86
+dotnet build src/BoldMigrate.Crystal.Tools/CrystalPreview/CrystalPreview.csproj --configuration Release -p:Platform=x86
+
 dotnet test
 dotnet run --project src/BoldMigrate.Api/BoldMigrate.Api.csproj --urls http://localhost:5000
 ```
 
-Before concluding any code change, run `dotnet test` and confirm zero failures across all three test projects.
+Before concluding any code change, run `dotnet test` and confirm zero failures across all five test projects (or across the three `net10.0` test projects when running on Linux/Docker).
 
 ## 3. Non-Negotiable Engineering Invariants
 
-1. **Read-Only Source Server:** `ISourceCatalog` (`RestV2SourceAdapter`, `SoapSourceAdapter`) MUST NEVER issue write operations to SSRS/PBIRS.
-2. **No Plaintext Secrets in DB or Logs:** Credentials go only through `ICredentialStore` (`InMemory` or `DpapiLocal`). Always sanitize errors, connection strings, tokens, and headers with `Redactor.RedactSecrets(...)` before logging.
-3. **XXE Prevention & No Regex on XML:** Parse `.rdl`, `.rsd`, `.rsds`, `.rds`, and SOAP payloads with `XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }` and `XmlResolver = null` (`System.Xml.Linq` / `XmlDocument`). Never rewrite RDL with regex.
+1. **Read-Only Source Server:** `ISourceCatalog` (`RestV2SourceAdapter`, `SoapSourceAdapter`, `CrystalFolderSourceAdapter`) MUST NEVER issue write operations to SSRS/PBIRS or modify source files in place.
+2. **No Plaintext Secrets in DB or Logs:** Credentials go only through `ICredentialStore` (`InMemory` or `DpapiLocal`) and are passed to Crystal workers solely via child `ProcessStartInfo.Environment` (`CrystalWorkerEnvHelper`). Always sanitize errors, connection strings, tokens, and headers with `Redactor.RedactSecrets(...)` (and `CrystalSecretRedactor` in `.net48`) before logging or exporting.
+3. **XXE Prevention & No Regex on XML:** Parse `.rdl`, `.rsd`, `.rsds`, `.rds`, SOAP payloads, and Crystal extraction/data XML with `XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }` and `XmlResolver = null` (`System.Xml.Linq` / `XmlDocument`). Never rewrite RDL with regex.
 4. **State Machine Integrity:** Transition `ReportRecord.State` via `ReportStateMachine.Transition(...)`. Never bypass illegal transition checks.
-5. **Bold Reports JSON Escaping & Version Parity:**
+5. **Bold Reports JSON Escaping, Local Snapshots & Version Parity:**
    - Serialize base64 `ItemContent` payloads with `JavaScriptEncoder.UnsafeRelaxedJsonEscaping` so `+` is preserved.
-   - Keep `BoldReports.*` NuGet version (`15.1.17` in `BoldMigrate.Api.csproj`) aligned with the Bold Reports CDN script/CSS version in `wwwroot/index.html` and `wwwroot/preview-runner.html`.
+   - Keep `BoldReports.*` NuGet version (`15.1.17` in `BoldMigrate.Api.csproj`) aligned with the Bold Reports CDN script/CSS version in `wwwroot/index.html` and `wwwroot/preview-runner.html`. (Never re-enable `demos.boldreports.com` `online` fallback in `DesignerMode`.)
 6. **Security Boundaries:**
    - Frontend mutating calls MUST use `Api.request()` in `wwwroot/js/api.js` so `X-BoldMigrate-Csrf` is attached (`SecurityMiddleware`).
    - Escape all server/user strings with `escapeHtml(...)` before DOM `innerHTML` insertion.
-   - Preserve path-traversal guards in `FileSystemStagingStore`, `LocalFolderMigrationService`, `LocalReportDesignerController`, and `UrlShimMiddleware.IsSafeRedirectDestination`.
-7. **SQLite Schema Evolution:** `Program.cs` uses `EnsureCreated()` plus idempotent `pragma_table_info` / `ALTER TABLE` guards. Any new column on an existing entity requires a matching startup guard in `Program.cs`.
+   - Preserve path-traversal guards in `FileSystemStagingStore`, `LocalFolderMigrationService`, `LocalFolderGuard`, `UploadPathValidator`, `CrystalConversionService`, `MigrationController.DownloadReportCrystalArtifact`, `LocalReportDesignerController`, and `UrlShimMiddleware.IsSafeRedirectDestination`.
+7. **SQLite Schema Evolution:** `Program.cs` uses `EnsureCreated()` plus idempotent `CREATE TABLE IF NOT EXISTS` and `pragma_table_info` / `ALTER TABLE` guards (`EnsureColumnsAsync`). Any new table or column on an existing entity requires a matching startup guard in `Program.cs`.
 8. **Compatibility Rules & Public Contracts:** Every rule in `data/compatibility-rules.json` MUST include a non-empty `"article"` URL. Never repurpose existing `EventCodes` or `ErrorCatalogue` codes.
 
 ## 4. Workspace Skills & Specialist Agents
