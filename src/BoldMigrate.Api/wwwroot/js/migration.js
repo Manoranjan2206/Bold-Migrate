@@ -1,7 +1,22 @@
-// Bold Migrate — Step 5 & 6: Batch Migration Pipeline & Cutover
+// Bold Migrate — Step 3: Batch Upload Pipeline & Cutover
 
 async function refreshMigrationState(knownPoll) {
   if (!currentRun) return;
+  const crystalRun = isCrystalRun();
+  const crystalExports = document.getElementById("crystal-publish-exports");
+  if (crystalExports) {
+    crystalExports.style.display = crystalRun ? "flex" : "none";
+  }
+  const shimWrap = document.getElementById("cutover-ssrs-shim-wrap");
+  const deltaBtn = document.getElementById("btn-delta-sync");
+  const cutoverTitle = document.getElementById("cutover-strip-title");
+  if (shimWrap) shimWrap.style.display = crystalRun ? "none" : "inline-block";
+  if (deltaBtn) deltaBtn.style.display = crystalRun ? "none" : "inline-flex";
+  if (cutoverTitle) {
+    cutoverTitle.textContent = crystalRun
+      ? "Production Cutover & Export Packages"
+      : "URL Compatibility Shim & Cutover Sign-Off";
+  }
   try {
     const poll = knownPoll || await Api.pollState(currentRun.id);
     if (poll) {
@@ -12,6 +27,14 @@ async function refreshMigrationState(knownPoll) {
       const datasets = poll.datasetsCount || 0;
       const repsTotal = poll.reportsTotal || 0;
       const repsUploaded = poll.reportsUploaded || 0;
+
+      const pluralNoun = (n, one, many) => (n === 1 ? one : many);
+      const fCountEl = document.getElementById("stage-folders-label");
+      const dsCountEl = document.getElementById("stage-ds-label");
+      const dsetCountEl = document.getElementById("stage-dset-label");
+      if (fCountEl) fCountEl.innerText = pluralNoun(folders, "Category", "Categories");
+      if (dsCountEl) dsCountEl.innerText = pluralNoun(datasources, "Data Source", "Data Sources");
+      if (dsetCountEl) dsetCountEl.innerText = pluralNoun(datasets, "Shared Dataset", "Shared Datasets");
 
       document.getElementById("stage-folders-count").innerText = folders;
       document.getElementById("stage-ds-count").innerText = datasources;
@@ -26,26 +49,27 @@ async function refreshMigrationState(knownPoll) {
         const itemsTotal = poll.itemsTotal || 0;
         footerInfo.innerText = itemsTotal > 0
           ? `${repsUploaded} of ${repsTotal} reports uploaded (${itemsTotal} catalog items discovered).`
-          : "Nothing discovered yet. Run Step 1: Connect & Discover first.";
+          : "Nothing discovered yet. Complete Step 1: Source & Target first.";
       }
 
       // Mark the non-report stages honestly: they are only "done" if there was
       // something to upload and it completed.
-      setStagePill("stage-folders-pill", folders, poll.status);
-      setStagePill("stage-ds-pill", datasources, poll.status);
-      setStagePill("stage-dset-pill", datasets, poll.status);
+      setStagePill("stage-folders-pill", folders, poll.status, "folders");
+      setStagePill("stage-ds-pill", datasources, poll.status, "datasources");
+      setStagePill("stage-dset-pill", datasets, poll.status, "datasets");
       queueMicrotask(() => {
         [
-          ["stage-folders-pill", "stage-box-folders"],
-          ["stage-ds-pill", "stage-box-ds"],
-          ["stage-dset-pill", "stage-box-dset"],
-          ["stage-rep-pill", "stage-box-rep"],
-        ].forEach(([pillId, boxId]) => {
+          ["stage-folders-pill", "stage-box-folders", folders],
+          ["stage-ds-pill", "stage-box-ds", datasources],
+          ["stage-dset-pill", "stage-box-dset", datasets],
+          ["stage-rep-pill", "stage-box-rep", repsTotal],
+        ].forEach(([pillId, boxId, cnt]) => {
           const pill = document.getElementById(pillId);
           const box = document.getElementById(boxId);
           if (!pill || !box) return;
           box.classList.toggle("done", pill.classList.contains("ok"));
           box.classList.toggle("running", pill.classList.contains("run"));
+          box.classList.toggle("is-na", cnt === 0);
         });
       });
 
@@ -79,7 +103,7 @@ async function refreshMigrationState(knownPoll) {
         setButtonLoading(startBtn, true, `Uploading (${repsUploaded}/${repsTotal})...`);
       } else {
         setButtonLoading(startBtn, false);
-        if (startBtn) startBtn.innerText = repsTotal > 0 && repsUploaded === repsTotal ? "↻ Re-run Upload" : "▶ Start Upload";
+        if (startBtn) startBtn.innerText = repsTotal > 0 && repsUploaded === repsTotal ? "↻ Re-run Upload" : "Start Upload";
       }
     }
 
@@ -231,12 +255,14 @@ async function togglePauseMigration() {
 }
 
 // A stage with nothing to upload is "None", not "Ready" or "Completed".
-function setStagePill(elId, count, status) {
+function setStagePill(elId, count, status, stageKind = "") {
   const el = document.getElementById(elId);
   if (!el) return;
   if (count === 0) {
     el.className = "pill";
-    el.innerText = "None discovered";
+    el.innerText = isCrystalRun()
+      ? (stageKind === "datasets" || stageKind === "datasources" ? "Embedded" : "Auto")
+      : "None";
   } else if (status === "Uploading") {
     el.className = "pill run";
     el.innerText = "Uploading";
@@ -255,7 +281,7 @@ function clearLiveLogViewer() {
 }
 
 // -----------------------------------------------------------------------------
-// Step 4: Automated Render Validation & Interactive Inspection
+// Step 3: Cutover Gates, URL Shims & Publish Confirmation
 // -----------------------------------------------------------------------------
 
 function togglePublishPanel(panelId, btnEl) {
@@ -376,7 +402,7 @@ async function handleConfirmCutover() {
       if (drawer) drawer.style.display = "block";
       await showAlertDialog({
         title: "Cutover Checks Incomplete",
-        message: "Some pre-flight checks are still pending.\n\nReview the expanded Pre-Flight Checks list and ensure Step 4: Start Upload has completed for selected reports.",
+        message: "Some pre-flight checks are still pending.\n\nReview the expanded Pre-Flight Checks list and ensure Step 3: Start Upload has completed for selected reports.",
         danger: true
       });
       return;
@@ -413,6 +439,16 @@ async function downloadReportPdf() {
 async function downloadSupportBundle() {
   if (!currentRun) return;
   window.open(`/api/diagnostics/runs/${currentRun.id}/support-bundle`, "_blank");
+}
+
+function downloadCrystalExport(exportKind) {
+  if (!currentRun) return;
+  try {
+    const url = Api.getCrystalExportUrl(currentRun.id, exportKind);
+    window.open(url, "_blank", "noopener");
+  } catch (err) {
+    showToast(err.message, true);
+  }
 }
 
 // -----------------------------------------------------------------------------

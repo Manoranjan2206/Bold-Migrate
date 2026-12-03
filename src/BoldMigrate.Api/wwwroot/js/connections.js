@@ -1,10 +1,16 @@
-// Bold Migrate — Step 1: Connections & Data Sources
+// Bold Migrate — Step 1: Connections, Crystal Intake & Data Sources
+
+let crystalInputMethod = "upload";
+let crystalDbInputMode = "structured";
+let crystalQueuedFiles = [];
+let crystalPreflightLoaded = false;
+let crystalOptionsDirty = false;
 
 async function refreshConnectionsState() {
+  bindCrystalConnectionsEvents();
   if (!currentRun) return;
   try {
-    // Show the servers this run is ACTUALLY pointed at. Leaving the defaults in the
-    // fields would let "Test connection" silently repoint the run at the wrong host.
+    // Show the servers this run is ACTUALLY pointed at.
     hydrateConnectionFields();
 
     const poll = await Api.pollState(currentRun.id);
@@ -12,22 +18,38 @@ async function refreshConnectionsState() {
     const nextBtn = document.getElementById("btn-step1-next");
     if (poll && poll.itemsTotal > 0) {
       if (banner) banner.style.display = "flex";
-      if (nextBtn) nextBtn.style.display = "inline-flex";
+      if (nextBtn) nextBtn.style.display = (poll.status !== "Converting") ? "inline-flex" : "none";
 
       const titleEl = document.getElementById("discovery-banner-title");
-      if (titleEl) titleEl.innerText = `Active Estate Discovered (${poll.itemsTotal} items)`;
+      if (titleEl) titleEl.innerText = isCrystalRun()
+        ? `Active Crystal Batch (${poll.reportsTotal || poll.itemsTotal} report(s))`
+        : `Active Estate Discovered (${poll.itemsTotal} items)`;
 
       const descEl = document.getElementById("discovery-banner-desc");
       if (descEl) {
         const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-        descEl.innerText = `Discovered ${plural(poll.reportsTotal, "report", "reports")}, `
-          + `${plural(poll.datasourcesCount, "data source", "data sources")}, `
-          + `${plural(poll.datasetsCount, "dataset", "datasets")} across `
-          + `${plural(poll.foldersCount, "folder", "folders")}.`;
+        const rawSummary = (poll.conversionPhaseSummary || "").replace(/\.+$/, "");
+        descEl.innerText = isCrystalRun()
+          ? `Converted ${poll.reportsConverted || 0} of ${plural(poll.reportsTotal || 0, "report", "reports")}${rawSummary ? ` · ${rawSummary}` : ""}.`
+          : `Discovered ${plural(poll.reportsTotal, "report", "reports")}, `
+            + `${plural(poll.datasourcesCount, "data source", "data sources")}, `
+            + `${plural(poll.datasetsCount, "dataset", "datasets")} across `
+            + `${plural(poll.foldersCount, "folder", "folders")}.`;
       }
     } else {
       if (banner) banner.style.display = "none";
       if (nextBtn) nextBtn.style.display = "none";
+    }
+
+    if (isCrystalRun() || currentSourceEntryMode === "crystal") {
+      await refreshCrystalCredStatus();
+      if (!crystalPreflightLoaded) {
+        await runCrystalPreflight(false);
+      }
+      if (poll && poll.status === "Converting") {
+        await refreshCrystalConversionProgress(poll);
+      }
+      syncCrystalSetupSummaryStrip();
     }
 
     // Load real data sources into credentials vault
@@ -52,8 +74,7 @@ function hydrateConnectionFields() {
   }
 
   const emailEl = document.getElementById("conn-dest-email");
-  if (emailEl && currentRun.destinationUserEmail &&
-      currentRun.destinationUserEmail !== "BearerTokenAuth") {
+  if (emailEl && currentRun.destinationUserEmail && currentRun.destinationUserEmail !== "BearerTokenAuth") {
     emailEl.value = currentRun.destinationUserEmail;
   }
 
@@ -61,6 +82,29 @@ function hydrateConnectionFields() {
   if (modeEl && currentRun.credentialMode) {
     modeEl.value = currentRun.credentialMode === "DpapiLocal" ? "DpapiLocal" : "InMemory";
   }
+
+  if (!sourceModeSelected) {
+    if (isCrystalRun()) {
+      currentSourceEntryMode = "crystal";
+    } else if (currentRun.sourceKind === "LocalRdlFolder") {
+      currentSourceEntryMode = "folder";
+    } else {
+      currentSourceEntryMode = "live";
+    }
+  }
+
+  const effectiveMode = currentSourceEntryMode || "live";
+  if (effectiveMode === "crystal") {
+    setCrystalInputMethod(currentRun.sourceKind === "CrystalFolder" ? "folder" : "upload");
+    if (currentRun.sourceFolderPath) {
+      const folderEl = document.getElementById("crystal-folder-path");
+      if (folderEl) folderEl.value = currentRun.sourceFolderPath;
+    }
+  } else if (effectiveMode === "folder") {
+    const lfFolder = document.getElementById("lf-report-folder");
+    if (lfFolder && currentRun.sourceFolderPath) lfFolder.value = currentRun.sourceFolderPath;
+  }
+  setSourceEntryMode(effectiveMode, document.getElementById(`choice-${effectiveMode}`));
 
   // Reflect real connection state instead of the optimistic markup defaults.
   const ssrsConnected = !!currentRun.sourceServerUrl &&
@@ -84,22 +128,61 @@ function hydrateConnectionFields() {
   if (discoveryBanner) discoveryBanner.style.display = hasCatalog ? "flex" : "none";
   if (step1NextBtn) step1NextBtn.style.display = hasCatalog ? "inline-flex" : "none";
   if (hasCatalog && discoveryTitle && discoveryDesc) {
-    discoveryTitle.textContent = `Active Estate Discovered (${currentRun.status})`;
-    discoveryDesc.textContent = currentRun.sourceServerUrl
-      ? `Synced from ${currentRun.sourceServerUrl}`
-      : "Catalog staged and ready for assessment.";
+    discoveryTitle.textContent = isCrystalRun()
+      ? `Crystal Batch Ready (${currentRun.status})`
+      : `Active Estate Discovered (${currentRun.status})`;
+    discoveryDesc.textContent = isCrystalRun()
+      ? (currentRun.sourceFolderPath ? `Converted from ${currentRun.sourceFolderPath}` : "Uploaded .rpt batch staged and converted.")
+      : (currentRun.sourceServerUrl ? `Synced from ${currentRun.sourceServerUrl}` : "Catalog staged and ready for assessment.");
   }
 }
 
 function syncConnectionBridgeUI(ssrsConnected, destConnected) {
+  const crystalMode = currentSourceEntryMode === "crystal" || (!sourceModeSelected && isCrystalRun());
+  const folderMode = currentSourceEntryMode === "folder";
+  const scanMode = currentSourceEntryMode === "scan";
+  const srcTitle = document.getElementById("bridge-source-title");
   const ssrsPill = document.getElementById("bridge-ssrs-pill");
   const ssrsLabel = document.getElementById("bridge-ssrs-label");
+  const engLabel = document.getElementById("bridge-engine-label");
+
+  if (srcTitle) {
+    srcTitle.textContent = crystalMode ? "Crystal .RPT" : folderMode ? "Local .RDL" : scanMode ? "Quick .RDL" : "Source SSRS";
+  }
+  if (engLabel) {
+    engLabel.textContent = crystalMode ? "CRPE + RDL 2016 + Proof" : scanMode ? "Rule Scanner" : "RDL 2016 + Playwright";
+  }
   if (ssrsPill) {
-    ssrsPill.textContent = ssrsConnected ? `Connected · ${currentRun?.sourceVersion || "SSRS"}`.trim() : "Standby";
-    ssrsPill.className = ssrsConnected ? "pill ok" : "pill";
+    if (crystalMode) {
+      if (currentRun?.status === "Converting") {
+        ssrsPill.textContent = "Converting";
+        ssrsPill.className = "pill run";
+      } else if (isCrystalRun() && ["Discovered", "Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"].includes(currentRun?.status)) {
+        ssrsPill.textContent = currentRun.status;
+        ssrsPill.className = "pill ok";
+      } else {
+        ssrsPill.textContent = "Standby";
+        ssrsPill.className = "pill";
+      }
+    } else if (folderMode || scanMode) {
+      ssrsPill.textContent = "Local Disk";
+      ssrsPill.className = "pill";
+    } else {
+      ssrsPill.textContent = ssrsConnected ? `Connected · ${currentRun?.sourceVersion || "SSRS"}`.trim() : "Standby";
+      ssrsPill.className = ssrsConnected ? "pill ok" : "pill";
+    }
   }
   if (ssrsLabel) {
-    ssrsLabel.textContent = currentRun?.sourceServerUrl || "Read-only REST v2 / SOAP";
+    if (crystalMode) {
+      ssrsLabel.textContent = currentRun?.sourceFolderPath
+        || (currentRun?.sourceKind === "CrystalUpload" ? "Uploaded .rpt batch" : "Crystal Reports (.rpt)");
+    } else if (folderMode) {
+      ssrsLabel.textContent = (document.getElementById("lf-report-folder")?.value || "").trim() || "Local RDL / DataSource / Dataset export";
+    } else if (scanMode) {
+      ssrsLabel.textContent = "Single .rdl rule check";
+    } else {
+      ssrsLabel.textContent = currentRun?.sourceServerUrl || "Read-only REST v2 / SOAP";
+    }
   }
 
   const destPill = document.getElementById("bridge-dest-pill");
@@ -109,7 +192,7 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
     destPill.className = destConnected ? "pill ok" : "pill";
   }
   if (destLabel) {
-    destLabel.textContent = currentRun?.destinationServerUrl || "Target Server 15.1.17";
+    destLabel.textContent = currentRun?.destinationServerUrl || (document.getElementById("conn-dest-url")?.value || "").trim() || "Target Server 15.1.17";
   }
 
   const engPill = document.getElementById("bridge-engine-pill");
@@ -119,13 +202,88 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
 }
 
 function setSourceEntryMode(mode, cardEl) {
-  ["live", "folder", "scan"].forEach(m => {
+  currentSourceEntryMode = mode;
+  const isScan = mode === "scan";
+
+  const wsGrid = document.getElementById("s1-workspace-grid");
+  const scanPane = document.getElementById("src-mode-scan");
+  const rail = document.getElementById("milestone-rail");
+  const pipeBar = document.getElementById("s1-pipeline-bar");
+  const modeBadge = document.getElementById("s1-active-mode-badge");
+  const modeTitle = document.getElementById("s1-active-mode-title");
+
+  if (wsGrid) wsGrid.style.display = isScan ? "none" : "block";
+  if (scanPane) scanPane.style.display = isScan ? "block" : "none";
+  if (rail && sourceModeSelected) rail.style.display = isScan ? "none" : "grid";
+  if (pipeBar && sourceModeSelected) pipeBar.style.display = isScan ? "none" : "grid";
+
+  const metaByMode = {
+    live:    { badge: "Live Server",       cls: "pill",        title: "Step 1: Source & Target — SSRS Server" },
+    crystal: { badge: "Convert + Migrate", cls: "pill orange", title: "Step 1: Source & Target — Crystal Reports (.rpt)" },
+    folder:  { badge: "Offline Export",    cls: "pill",        title: "Step 1: Source & Target — Local .RDL Folder" },
+    scan:    { badge: "Instant Check",     cls: "pill ok",     title: "Quick .RDL Compatibility Scan" }
+  };
+  const meta = metaByMode[mode] || metaByMode.live;
+  if (modeBadge) {
+    modeBadge.className = meta.cls;
+    modeBadge.textContent = meta.badge;
+  }
+  if (modeTitle) modeTitle.textContent = meta.title;
+
+  ["live", "folder", "crystal"].forEach(m => {
     const pane = document.getElementById(`src-mode-${m}`);
-    const card = document.getElementById(`choice-${m}`);
     if (pane) pane.style.display = m === mode ? "block" : "none";
-    if (card) card.classList.toggle("selected", m === mode);
   });
-  if (cardEl) cardEl.classList.add("selected");
+
+  ["live", "folder", "crystal", "scan"].forEach(m => {
+    const card = document.getElementById(`choice-${m}`);
+    if (card) card.classList.toggle("selected", sourceModeSelected && m === mode);
+  });
+  if (cardEl && sourceModeSelected) cardEl.classList.add("selected");
+
+  // Show only the matching primary CTA inside the unified Step 1 footer
+  const ctaMap = {
+    live: "btn-discover-primary",
+    crystal: "btn-crystal-convert",
+    folder: "btn-start-lf"
+  };
+  Object.entries(ctaMap).forEach(([k, btnId]) => {
+    const btn = document.getElementById(btnId);
+    if (btn) btn.style.display = k === mode ? "inline-flex" : "none";
+  });
+
+  const targetNote = document.getElementById("s1-target-mode-note");
+  if (targetNote) {
+    targetNote.textContent = mode === "crystal"
+      ? "Optional during .rpt conversion and assessment; required before publishing in Step 3."
+      : (mode === "folder"
+        ? "Used immediately when publishing your scanned local .rdl / .rsds / .rsd folder."
+        : "Required for publishing & server validation in Step 3; reused across source modes.");
+  }
+
+  const footerNote = document.getElementById("s1-footer-note");
+  if (footerNote) {
+    footerNote.textContent = mode === "crystal"
+      ? "Read-only source intake — original .rpt files are never modified."
+      : (mode === "folder"
+        ? "Scans local export directories and publishes to Bold Reports."
+        : "Read-only source access — source SSRS server is never modified.");
+  }
+
+  const ssrsConnected = !!currentRun?.sourceServerUrl &&
+    ["Connected", "Fetching", "Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"]
+      .includes(currentRun?.status);
+  const destConnected = !!currentRun?.destinationServerUrl;
+  syncConnectionBridgeUI(ssrsConnected, destConnected);
+
+  if (mode === "crystal") {
+    if (currentRun) refreshCrystalCredStatus();
+    if (!crystalPreflightLoaded) runCrystalPreflight(false);
+    syncCrystalSetupSummaryStrip();
+  }
+  if (typeof highlightNextAction === "function") {
+    highlightNextAction(currentTab || "connections");
+  }
 }
 
 function setSsrsAuthPill(authValue, btnEl) {
@@ -195,7 +353,7 @@ function updateDataSourceBannerSummary() {
   if (unverified > 0) {
     banner.classList.add("needs-action");
     title.textContent = `${unverified} of ${total} Data Source${total === 1 ? "" : "s"} Need Credential Verification`;
-    sub.textContent = "Some discovered sources require stored database credentials or TLS validation before Step 3 & Step 4.";
+    sub.textContent = "Some discovered sources require stored database credentials or TLS validation before Step 2 & Step 3.";
     if (btn) btn.textContent = `Enter Credentials (${unverified}) →`;
   } else {
     banner.classList.add("resolved");
@@ -227,13 +385,26 @@ function setConnectionIndicator(pillId, dotId, textId, ok, label) {
 function renderDataSourcesTable() {
   const tbody = document.getElementById("conn-datasources-table");
   if (!tbody) return;
+  if (!tbody.dataset.dsBound) {
+    tbody.dataset.dsBound = "1";
+    tbody.addEventListener("change", (ev) => {
+      const select = ev.target.closest("select[data-ds-mode-id]");
+      if (select) onDataSourceModeChange(select.dataset.dsModeId);
+    });
+    tbody.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-ds-save-id]");
+      if (btn) saveDataSourceCredentials(btn.dataset.dsSaveId);
+    });
+  }
   queueMicrotask(updateDataSourceBannerSummary);
 
   if (!dataSourcesCache || dataSourcesCache.length === 0) {
     tbody.innerHTML = `
       <tr>
         <td colspan="7" style="text-align:center;color:var(--br-text-muted);padding:20px;">
-          No data sources discovered yet. Click "Save & Discover Catalog" to scan SSRS.
+          ${escapeHtml(isCrystalRun()
+            ? "No external shared data sources required; Crystal connections are embedded in converted RDL files."
+            : "No data sources discovered yet. Complete Step 1: Source & Target first.")}
         </td>
       </tr>
     `;
@@ -241,6 +412,7 @@ function renderDataSourcesTable() {
   }
 
   tbody.innerHTML = dataSourcesCache.map(ds => {
+    const safeId = escapeHtml(String(ds.id || ""));
     const mode = ds.credentialRetrieval || (ds.hasCredentials ? "Store" : "Prompt");
     const isStore = mode === "Store";
     const isIntegrated = mode === "Integrated";
@@ -251,13 +423,13 @@ function renderDataSourcesTable() {
     <tr>
       <td><strong>${escapeHtml(ds.name)}</strong><br><small style="color:var(--br-text-muted);">${escapeHtml(ds.sourcePath || ds.parentPath || "/")}</small></td>
       <td>
-        <input id="ds-conn-${ds.id}" class="ds-conn-str" value="${escapeHtml(ds.connectString || "")}"
+        <input id="ds-conn-${safeId}" class="ds-conn-str" value="${escapeHtml(ds.connectString || "")}"
                data-initial="${escapeHtml(ds.connectString || "")}"
                placeholder="${ds.hasConnectString ? "Configured in staged .rsds" : "Server=...;Database=..."}">
       </td>
       <td><span class="pill" style="font-size:11px;">${escapeHtml(ds.serverType || ds.itemType || "SQL")}</span></td>
       <td>
-        <select id="ds-mode-${ds.id}" onchange="onDataSourceModeChange('${ds.id}')"
+        <select id="ds-mode-${safeId}" data-ds-mode-id="${safeId}"
                 style="padding:4px 6px;border:1px solid var(--br-border-strong);border-radius:4px;font-size:12px;">
           <option value="Integrated" ${isIntegrated ? "selected" : ""}>Integrated (Windows Login)</option>
           <option value="Store" ${isStore ? "selected" : ""}>Store (Saved Account)</option>
@@ -266,13 +438,13 @@ function renderDataSourcesTable() {
         </select>
       </td>
       <td>
-        <input id="ds-user-${ds.id}" data-ds-id="${ds.id}" class="ds-cred-user" placeholder="${isStore ? "e.g. sa or DOMAIN\\user" : "N/A"}"
+        <input id="ds-user-${safeId}" data-ds-id="${safeId}" class="ds-cred-user" placeholder="${isStore ? "e.g. sa or DOMAIN\\user" : "N/A"}"
                value="${escapeHtml(ds.userName || "")}" aria-label="User for ${escapeHtml(ds.name)}"
                ${!isStore ? "disabled" : ""}
                style="width:130px;padding:4px 8px;border:1px solid var(--br-border-strong);border-radius:4px;${!isStore ? "background:var(--br-surface-hover);opacity:0.6;" : ""}">
       </td>
       <td>
-        <input type="password" id="ds-pass-${ds.id}" data-ds-id="${ds.id}" class="ds-cred-pass"
+        <input type="password" id="ds-pass-${safeId}" data-ds-id="${safeId}" class="ds-cred-pass"
                placeholder="${isStore ? (ds.hasCredentials ? "Stored (unchanged)" : "Password") : "N/A"}"
                aria-label="Password for ${escapeHtml(ds.name)}"
                autocomplete="new-password"
@@ -280,10 +452,10 @@ function renderDataSourcesTable() {
                style="width:120px;padding:4px 8px;border:1px solid var(--br-border-strong);border-radius:4px;${!isStore ? "background:var(--br-surface-hover);opacity:0.6;" : ""}">
       </td>
       <td style="white-space:nowrap;">
-        <span class="pill ${isIntegrated || ds.hasCredentials || isNone ? "ok" : ""}" id="ds-status-${ds.id}">
+        <span class="pill ${isIntegrated || ds.hasCredentials || isNone ? "ok" : ""}" id="ds-status-${safeId}">
           ${isIntegrated ? "Windows Auth" : (ds.hasCredentials ? "Stored" : (isNone ? "None" : "Prompt"))}
         </span>
-        <button class="btn2 btn-sm" id="ds-btn-${ds.id}" style="margin-left:6px;" onclick="saveDataSourceCredentials('${ds.id}')">Validate &amp; Save</button>
+        <button type="button" class="btn2 btn-sm" id="ds-btn-${safeId}" data-ds-save-id="${safeId}" style="margin-left:6px;">Validate &amp; Save</button>
       </td>
     </tr>
   `}).join("");
@@ -513,23 +685,25 @@ async function testSsrsConnection() {
   );
 }
 
-async function testDestConnection() {
+async function testDestConnection(triggerBtnId = "btn-test-dest") {
   if (!currentRun) return;
   if (!validateRequiredInput("conn-dest-url", "Please enter your Bold Reports Server URL.")) return;
-  const url = (document.getElementById("conn-dest-url").value || "").trim();
-  const mode = document.getElementById("conn-dest-auth-mode").value;
+  const url = (document.getElementById("conn-dest-url")?.value || "").trim();
+  const mode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
   if (mode === "credentials" && !validateRequiredInput("conn-dest-email", "Please enter your Bold Reports admin email.")) return;
   if (mode === "token" && !validateRequiredInput("conn-dest-token", "Please enter a Bearer JWT token.")) return;
-  const email = (document.getElementById("conn-dest-email").value || "").trim();
-  const pass = document.getElementById("conn-dest-pass").value;
-  const token = (document.getElementById("conn-dest-token").value || "").trim();
+  const email = (document.getElementById("conn-dest-email")?.value || "").trim();
+  const pass = document.getElementById("conn-dest-pass")?.value || "";
+  const token = (document.getElementById("conn-dest-token")?.value || "").trim();
 
   const pill = document.getElementById("conn-dest-status-pill");
-  pill.className = "pill run";
-  pill.innerText = "Connecting...";
+  if (pill) {
+    pill.className = "pill run";
+    pill.innerText = "Connecting...";
+  }
 
   await withButtonProgress(
-    "btn-test-dest",
+    triggerBtnId,
     "Authenticating...",
     "Connecting to Bold Reports Server",
     async () => {
@@ -547,13 +721,18 @@ async function testDestConnection() {
           destinationUrl: res.destinationUrl || url,
           bearerToken: mode === "token" ? token : ""
         };
-        pill.className = "pill ok";
-        pill.innerText = "Token valid";
+        if (pill) {
+          pill.className = "pill ok";
+          pill.innerText = "Connected";
+        }
+        syncConnectionBridgeUI(!!currentRun.sourceServerUrl, true);
         showToast("Bold Reports connection verified. Ready for upload.");
       } else {
-        pill.className = "pill fail";
-        pill.innerText = "Failed";
-        showToast(`Bold Reports authentication failed: ${res.message}`);
+        if (pill) {
+          pill.className = "pill fail";
+          pill.innerText = "Failed";
+        }
+        showToast(`Bold Reports authentication failed: ${res.message}`, true);
       }
     },
     `Authenticating with ${url}...`
@@ -573,8 +752,9 @@ function resetLocalRunState() {
   selectedReportsInitialized = false;
   libraryLoaded = false;
   libraryLoadError = null;
-  selectedValReportIds = new Set();
   validationSummaryCache = null;
+  if (typeof resetFidelityState === "function") resetFidelityState();
+  if (typeof resetCrystalCompareCaches === "function") resetCrystalCompareCaches();
   isPaused = false;
   if (typeof valPollInterval !== "undefined" && valPollInterval) {
     clearInterval(valPollInterval);
@@ -778,6 +958,717 @@ async function runBulkRemap(dryRun) {
       }
     }
   );
+}
+
+// -----------------------------------------------------------------------------
+// Crystal Reports (.rpt) Step 1 Intake, Preflight, Credentials & Conversion
+// -----------------------------------------------------------------------------
+
+let crystalLastPreflightReport = null;
+let crystalLastCredStatus = null;
+
+function openCrystalSetupDrawer() {
+  document.getElementById("drawer-crystal-backdrop")?.classList.add("open");
+  document.getElementById("drawer-crystal-setup")?.classList.add("open");
+  if (currentRun) refreshCrystalCredStatus();
+  if (!crystalPreflightLoaded) runCrystalPreflight(false);
+}
+
+function closeCrystalSetupDrawer() {
+  document.getElementById("drawer-crystal-backdrop")?.classList.remove("open");
+  document.getElementById("drawer-crystal-setup")?.classList.remove("open");
+  syncCrystalSetupSummaryStrip();
+}
+
+function bindCrystalConnectionsEvents() {
+  const pane = document.getElementById("src-mode-crystal");
+  if (!pane || pane.dataset.crystalBound === "1") return;
+  pane.dataset.crystalBound = "1";
+
+  const inputPills = document.getElementById("crystal-input-pills");
+  if (inputPills) {
+    inputPills.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-crystal-input]");
+      if (!btn) return;
+      setCrystalInputMethod(btn.dataset.crystalInput);
+    });
+  }
+
+  const dbModePills = document.getElementById("crystal-db-mode-pills");
+  if (dbModePills) {
+    dbModePills.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-crystal-db-mode]");
+      if (!btn) return;
+      setCrystalDbMode(btn.dataset.crystalDbMode);
+    });
+  }
+
+  const fileInput = document.getElementById("crystal-file-input");
+  const folderInput = document.getElementById("crystal-folder-input");
+  document.getElementById("btn-crystal-pick-files")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    fileInput?.click();
+  });
+  document.getElementById("btn-crystal-pick-folder")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    folderInput?.click();
+  });
+  fileInput?.addEventListener("change", (ev) => {
+    if (ev.target.files?.length) addCrystalFiles(ev.target.files);
+    ev.target.value = "";
+  });
+  folderInput?.addEventListener("change", (ev) => {
+    if (ev.target.files?.length) addCrystalFiles(ev.target.files);
+    ev.target.value = "";
+  });
+
+  const dropzone = document.getElementById("crystal-dropzone");
+  if (dropzone) {
+    dropzone.addEventListener("click", (ev) => {
+      if (ev.target.closest("button")) return;
+      fileInput?.click();
+    });
+    dropzone.addEventListener("dragover", (ev) => {
+      ev.preventDefault();
+      dropzone.classList.add("dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (ev) => {
+      ev.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (ev.dataTransfer?.files?.length) {
+        addCrystalFiles(ev.dataTransfer.files);
+      }
+    });
+  }
+
+  document.getElementById("btn-crystal-clear-queue")?.addEventListener("click", clearCrystalQueue);
+
+  const queueList = document.getElementById("crystal-queued-list");
+  if (queueList) {
+    queueList.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-crystal-remove-idx]");
+      if (!btn) return;
+      const idx = parseInt(btn.dataset.crystalRemoveIdx, 10);
+      if (Number.isInteger(idx) && idx >= 0 && idx < crystalQueuedFiles.length) {
+        crystalQueuedFiles.splice(idx, 1);
+        renderCrystalQueue();
+      }
+    });
+  }
+
+  document.getElementById("btn-crystal-preflight")?.addEventListener("click", () => runCrystalPreflight(true, "btn-crystal-preflight"));
+  document.getElementById("btn-crystal-drawer-preflight")?.addEventListener("click", () => runCrystalPreflight(true, "btn-crystal-drawer-preflight"));
+  document.getElementById("btn-crystal-save-creds")?.addEventListener("click", () => saveCrystalCredsAction(false));
+  document.getElementById("btn-crystal-convert")?.addEventListener("click", startCrystalDiscoveryAndConversion);
+
+  [
+    "crystal-designer-mode",
+    "crystal-marker-style",
+    "crystal-repair-expressions",
+    "crystal-keep-evidence",
+    "crystal-ai-enabled",
+    "crystal-data-folders"
+  ].forEach(id => {
+    document.getElementById(id)?.addEventListener("change", () => {
+      crystalOptionsDirty = true;
+      syncCrystalSetupSummaryStrip();
+    });
+  });
+}
+
+function syncCrystalSetupSummaryStrip() {
+  const banner = document.getElementById("crystal-setup-banner");
+  const titleEl = document.getElementById("crystal-setup-banner-title");
+  const subEl = document.getElementById("crystal-setup-banner-sub");
+  const btnEl = document.getElementById("btn-open-crystal-drawer");
+  if (!banner || !titleEl || !subEl) return;
+
+  banner.classList.remove("needs-action", "resolved");
+
+  const probes = crystalLastPreflightReport?.probes || [];
+  const hasFail = probes.some(p => (p.status || "").toLowerCase() === "fail");
+  const licOk = !!(crystalLastCredStatus?.licenseConfigured ?? crystalLastCredStatus?.hasLicenseKey ?? crystalLastCredStatus?.boldLicenseConfigured);
+  const dbOk = !!(crystalLastCredStatus?.databaseLogonsConfigured ?? crystalLastCredStatus?.hasDatabaseLogons);
+  const aiOn = !!document.getElementById("crystal-ai-enabled")?.checked;
+  const designerMode = document.getElementById("crystal-designer-mode")?.value || "auto";
+
+  const runtimeState = !crystalPreflightLoaded
+    ? "Checking runtime..."
+    : (crystalLastPreflightReport?.ready ? "Runtime Ready" : "Action Required");
+  const licState = crystalLastCredStatus === null
+    ? "License Checking"
+    : (licOk ? "License Configured" : "License Needed");
+  const dbState = dbOk ? "DB Logons Stored" : "DB Optional";
+  const aiState = aiOn ? "AI On" : "AI Off";
+
+  subEl.textContent = `${runtimeState} · ${licState} · ${dbState} · Designer: ${designerMode} · ${aiState}`;
+
+  if ((crystalPreflightLoaded && hasFail) || (crystalLastCredStatus !== null && !licOk)) {
+    banner.classList.add("needs-action");
+    titleEl.textContent = !licOk ? "Bold Reports License Key Recommended" : "Runtime / Setup Attention Needed";
+    if (btnEl) btnEl.textContent = !licOk ? "Enter License & Setup →" : "Fix Setup →";
+  } else if (crystalPreflightLoaded && crystalLastPreflightReport?.ready && licOk) {
+    banner.classList.add("resolved");
+    titleEl.textContent = "Crystal Runtime, License & Options Ready";
+    if (btnEl) btnEl.textContent = "Setup & Options →";
+  } else {
+    titleEl.textContent = "Runtime, License & Conversion Options";
+    if (btnEl) btnEl.textContent = "Setup & Options →";
+  }
+}
+
+function setCrystalInputMethod(method) {
+  crystalInputMethod = method === "folder" ? "folder" : "upload";
+  const uploadBox = document.getElementById("crystal-input-upload");
+  const folderBox = document.getElementById("crystal-input-folder");
+  if (uploadBox) uploadBox.style.display = crystalInputMethod === "upload" ? "block" : "none";
+  if (folderBox) folderBox.style.display = crystalInputMethod === "folder" ? "block" : "none";
+  document.querySelectorAll("#crystal-input-pills .seg-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.crystalInput === crystalInputMethod);
+  });
+}
+
+function setCrystalDbMode(mode) {
+  crystalDbInputMode = mode === "raw" ? "raw" : "structured";
+  const sBox = document.getElementById("crystal-db-structured");
+  const rBox = document.getElementById("crystal-db-raw");
+  if (sBox) sBox.style.display = crystalDbInputMode === "structured" ? "grid" : "none";
+  if (rBox) rBox.style.display = crystalDbInputMode === "raw" ? "block" : "none";
+  document.querySelectorAll("#crystal-db-mode-pills .seg-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.crystalDbMode === crystalDbInputMode);
+  });
+}
+
+function addCrystalFiles(fileList) {
+  const incoming = Array.from(fileList || []);
+  let added = 0;
+  let skipped = 0;
+  const existingKeys = new Set(crystalQueuedFiles.map(f => `${f.webkitRelativePath || f.name}::${f.size}`));
+
+  for (const file of incoming) {
+    if (!file.name.toLowerCase().endsWith(".rpt")) {
+      skipped++;
+      continue;
+    }
+    const key = `${file.webkitRelativePath || file.name}::${file.size}`;
+    if (!existingKeys.has(key)) {
+      existingKeys.add(key);
+      crystalQueuedFiles.push(file);
+      added++;
+    }
+  }
+
+  renderCrystalQueue();
+  if (added === 0 && skipped > 0) {
+    showToast("No .rpt files found in the selection (non-.rpt files were ignored).", true);
+  } else if (skipped > 0) {
+    showToast(`Queued ${added} .rpt file(s); skipped ${skipped} non-.rpt file(s).`);
+  }
+}
+
+function clearCrystalQueue() {
+  crystalQueuedFiles = [];
+  renderCrystalQueue();
+}
+
+function renderCrystalQueue() {
+  const bar = document.getElementById("crystal-queued-bar");
+  const summary = document.getElementById("crystal-queued-summary");
+  const list = document.getElementById("crystal-queued-list");
+  if (!bar || !summary || !list) return;
+
+  if (crystalQueuedFiles.length === 0) {
+    bar.style.display = "none";
+    list.style.display = "none";
+    list.innerHTML = "";
+    return;
+  }
+
+  const totalBytes = crystalQueuedFiles.reduce((acc, f) => acc + (f.size || 0), 0);
+  const sizeLabel = totalBytes > 1048576 ? `${(totalBytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(totalBytes / 1024))} KB`;
+  bar.style.display = "flex";
+  summary.innerText = `${crystalQueuedFiles.length} .rpt file${crystalQueuedFiles.length === 1 ? "" : "s"} queued (${sizeLabel})`;
+  list.style.display = "block";
+  list.innerHTML = crystalQueuedFiles.map((f, idx) => {
+    const rel = f.webkitRelativePath || f.name;
+    const kb = Math.max(1, Math.round((f.size || 0) / 1024));
+    return `
+      <div class="crystal-queue-item">
+        <span class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(rel)}">${escapeHtml(rel)}</span>
+        <span style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <small style="color:var(--br-text-muted);">${kb} KB</small>
+          <button type="button" class="btn-ghost btn-sm" style="height:24px;padding:0 6px;font-size:11px;" data-crystal-remove-idx="${idx}" aria-label="Remove ${escapeHtml(rel)}">✕</button>
+        </span>
+      </div>`;
+  }).join("");
+}
+
+function syncCrystalOptionDefaultsFromSettings(s) {
+  if (!s || crystalOptionsDirty) return;
+  const designerEl = document.getElementById("crystal-designer-mode");
+  const markerEl = document.getElementById("crystal-marker-style");
+  const repairEl = document.getElementById("crystal-repair-expressions");
+  const keepEl = document.getElementById("crystal-keep-evidence");
+  const aiEl = document.getElementById("crystal-ai-enabled");
+  const dfEl = document.getElementById("crystal-data-folders");
+
+  if (designerEl && s["Conversion.DesignerMode"]) designerEl.value = s["Conversion.DesignerMode"];
+  if (markerEl && s["Conversion.MarkerStyle"]) markerEl.value = s["Conversion.MarkerStyle"];
+  if (repairEl && s["Conversion.RepairExpressions"] !== undefined) repairEl.checked = !!s["Conversion.RepairExpressions"];
+  if (keepEl && s["Conversion.KeepEvidence"] !== undefined) keepEl.checked = !!s["Conversion.KeepEvidence"];
+  if (aiEl && s["Conversion.AiEnabled"] !== undefined) aiEl.checked = !!s["Conversion.AiEnabled"];
+  if (dfEl && s["Conversion.DataFolders"] && !dfEl.value) dfEl.value = s["Conversion.DataFolders"];
+  syncCrystalSetupSummaryStrip();
+}
+
+async function runCrystalPreflight(showProgress = true, btnId = "btn-crystal-preflight") {
+  const listEl = document.getElementById("crystal-preflight-list");
+  const pillEl = document.getElementById("crystal-preflight-pill");
+  const drawerPillEl = document.getElementById("crystal-preflight-drawer-pill");
+  const folderPath = crystalInputMethod === "folder"
+    ? (document.getElementById("crystal-folder-path")?.value || "").trim() || null
+    : null;
+
+  const setPreflightPills = (cls, text) => {
+    [pillEl, drawerPillEl].forEach(el => {
+      if (el) {
+        el.className = cls;
+        el.innerText = text;
+      }
+    });
+  };
+
+  const exec = async () => {
+    try {
+      setPreflightPills("pill run", "Checking...");
+      const report = await Api.getCrystalPreflight(folderPath);
+      crystalLastPreflightReport = report;
+      crystalPreflightLoaded = true;
+      renderCrystalPreflightReport(report);
+      syncCrystalSetupSummaryStrip();
+    } catch (err) {
+      setPreflightPills("pill fail", "Check Failed");
+      if (listEl) {
+        listEl.innerHTML = `<div class="crystal-probe-row is-fail"><div><strong>Preflight Error</strong><div style="margin-top:2px;">${escapeHtml(err.message)}</div></div></div>`;
+      }
+      syncCrystalSetupSummaryStrip();
+    }
+  };
+
+  if (showProgress) {
+    await withButtonProgress(btnId, "Checking...", "Running Crystal Preflight", exec, "Probing Crystal runtime, crpe32.dll, license, and snapshot tools...");
+  } else {
+    await exec();
+  }
+}
+
+function renderCrystalPreflightReport(report) {
+  const listEl = document.getElementById("crystal-preflight-list");
+  const pillEl = document.getElementById("crystal-preflight-pill");
+  const drawerPillEl = document.getElementById("crystal-preflight-drawer-pill");
+  if (!listEl) return;
+
+  const probes = report?.probes || [];
+  const hasFail = probes.some(p => (p.status || "").toLowerCase() === "fail");
+  const hasWarn = probes.some(p => (p.status || "").toLowerCase() === "warn");
+
+  let pillCls = "pill warn";
+  let pillTxt = "Check Probes";
+  if (report?.ready && !hasWarn) {
+    pillCls = "pill ok";
+    pillTxt = "Ready";
+  } else if (hasFail) {
+    pillCls = "pill fail";
+    pillTxt = "Action Required";
+  } else if (hasWarn) {
+    pillCls = "pill ok";
+    pillTxt = "Runtime Ready (Optional)";
+  } else if (report?.ready) {
+    pillCls = "pill ok";
+    pillTxt = "Ready";
+  }
+
+  [pillEl, drawerPillEl].forEach(el => {
+    if (el) {
+      el.className = pillCls;
+      el.innerText = pillTxt;
+    }
+  });
+
+  if (probes.length === 0) {
+    listEl.innerHTML = `<div style="font-size:12.5px;color:var(--br-text-muted);">No preflight probes returned by server.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = probes.map(p => {
+    const st = (p.status || "Pass").toLowerCase();
+    const rowCls = st === "fail" ? " is-fail" : (st === "warn" ? " is-warn" : "");
+    const badgeCls = st === "fail" ? "pill fail" : (st === "warn" ? "pill warn" : "pill ok");
+    const badgeText = st === "fail" ? "✕ Fail" : (st === "warn" ? "⚠ Warn" : "✓ Pass");
+    const safeUrl = sanitizeExternalUrl(p.articleUrl);
+
+    return `
+      <div class="crystal-probe-row${rowCls}">
+        <span class="${badgeCls}" style="font-size:11px;flex-shrink:0;">${badgeText}</span>
+        <div style="min-width:0;flex:1;">
+          <strong style="color:var(--br-text);">${escapeHtml(p.name || p.id)}</strong>
+          ${p.detail ? `<div style="color:var(--br-text-secondary);margin-top:2px;">${escapeHtml(p.detail)}</div>` : ""}
+          ${p.remedy ? `<div style="color:var(--br-text-muted);font-size:11.5px;margin-top:3px;"><strong>Remedy:</strong> ${escapeHtml(p.remedy)}</div>` : ""}
+          ${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px;color:var(--br-accent);font-weight:600;display:inline-block;margin-top:3px;">View Knowledge Base ↗</a>` : ""}
+        </div>
+      </div>`;
+  }).join("");
+}
+
+async function refreshCrystalCredStatus() {
+  if (!currentRun) return;
+  try {
+    const s = await Api.getCrystalCredentialsStatus(currentRun.id);
+    if (!s) return;
+    crystalLastCredStatus = s;
+
+    const licPill = document.getElementById("crystal-license-status-pill");
+    const licOffline = document.getElementById("crystal-license-offline");
+    const dbPill = document.getElementById("crystal-db-status-pill");
+    const aiPill = document.getElementById("crystal-ai-status-pill");
+
+    const licOk = !!(s.licenseConfigured ?? s.hasLicenseKey ?? s.boldLicenseConfigured);
+    const licSrc = s.licenseSource || s.boldLicenseSource || "";
+    if (licPill) {
+      licPill.className = licOk ? "pill ok" : "pill warn";
+      licPill.innerText = licOk ? `Configured${licSrc ? ` from ${licSrc}` : ""}` : "Required";
+    }
+    if (licOffline && s.isOfflineKey !== undefined) {
+      licOffline.checked = !!s.isOfflineKey;
+    }
+
+    const dbOk = !!(s.databaseLogonsConfigured ?? s.hasDatabaseLogons);
+    if (dbPill) {
+      dbPill.className = dbOk ? "pill ok" : "pill";
+      dbPill.innerText = dbOk ? "Configured" : "None stored";
+    }
+
+    const aiOk = !!(s.anthropicKeyConfigured ?? s.hasAnthropicKey ?? s.aiKeyConfigured);
+    if (aiPill) {
+      aiPill.className = aiOk ? "pill ok" : "pill";
+      aiPill.innerText = aiOk ? "Key Configured" : "No Key";
+    }
+    syncCrystalSetupSummaryStrip();
+  } catch { }
+}
+
+function buildCrystalCredentialPayload() {
+  const licenseKey = (document.getElementById("crystal-license-key")?.value || "").trim() || null;
+  const isOfflineKey = !!document.getElementById("crystal-license-offline")?.checked;
+  const anthropicApiKey = (document.getElementById("crystal-ai-key")?.value || "").trim() || null;
+  const clearAnthropicKey = !!document.getElementById("crystal-clear-ai-key")?.checked;
+  const clearDatabaseLogons = !!document.getElementById("crystal-clear-db-logons")?.checked;
+
+  let databaseLogonsJson = null;
+  if (!clearDatabaseLogons) {
+    if (crystalDbInputMode === "raw") {
+      const raw = (document.getElementById("crystal-db-logons")?.value || "").trim();
+      if (raw) {
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          throw new Error("Database Logons JSON is not valid JSON.");
+        }
+        if (!Array.isArray(parsed)) {
+          throw new Error('Database Logons JSON must be a JSON array, e.g. [{"server":"...","database":"...","user":"...","password":"..."}].');
+        }
+        databaseLogonsJson = JSON.stringify(parsed);
+      }
+    } else {
+      const server = (document.getElementById("crystal-db-server")?.value || "").trim();
+      const database = (document.getElementById("crystal-db-name")?.value || "").trim();
+      const user = (document.getElementById("crystal-db-user")?.value || "").trim();
+      const password = document.getElementById("crystal-db-pass")?.value || "";
+      if (server || database || user || password) {
+        databaseLogonsJson = JSON.stringify([{ server, database, user, password }]);
+      }
+    }
+  }
+
+  return {
+    licenseKey,
+    isOfflineKey,
+    databaseLogonsJson,
+    anthropicApiKey,
+    clearAnthropicKey,
+    clearDatabaseLogons
+  };
+}
+
+function clearCrystalSensitiveInputs() {
+  ["crystal-license-key", "crystal-db-logons", "crystal-db-pass", "crystal-ai-key"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  ["crystal-clear-ai-key", "crystal-clear-db-logons"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.checked = false;
+  });
+}
+
+async function saveCrystalCredsAction(silent = false) {
+  if (!currentRun) return;
+  let payload;
+  try {
+    payload = buildCrystalCredentialPayload();
+  } catch (err) {
+    showToast(err.message, true);
+    return false;
+  }
+
+  const exec = async () => {
+    try {
+      await Api.saveCrystalCredentials(currentRun.id, payload);
+      clearCrystalSensitiveInputs();
+      await refreshCrystalCredStatus();
+      await runCrystalPreflight(false);
+      if (!silent) showToast("Crystal keys and options saved (stored securely; never echoed).");
+      return true;
+    } catch (err) {
+      showToast("Failed to save Crystal credentials: " + err.message, true);
+      return false;
+    }
+  };
+
+  if (silent) return await exec();
+  return await withButtonProgress("btn-crystal-save-creds", "Saving Keys...", "Saving Crystal Credentials", exec, "Storing write-only keys in run credential vault...");
+}
+
+async function applyCrystalDestIfEntered() {
+  if (!currentRun) return;
+  const destUrl = (document.getElementById("conn-dest-url")?.value || "").trim();
+  const destMode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
+  const destEmail = (document.getElementById("conn-dest-email")?.value || "").trim();
+  const destPass = document.getElementById("conn-dest-pass")?.value || "";
+  const destToken = (document.getElementById("conn-dest-token")?.value || "").trim();
+
+  if (destUrl && ((destMode === "credentials" && destEmail && destPass) || (destMode === "token" && destToken))) {
+    const res = await Api.testDestinationConnection(
+      currentRun.id,
+      destUrl,
+      destMode === "credentials" ? destEmail : null,
+      destMode === "credentials" ? destPass : null,
+      destMode === "token" ? destToken : null
+    );
+    if (res?.success) {
+      currentRun.destinationServerUrl = res.destinationUrl || destUrl;
+      const pill = document.getElementById("conn-dest-status-pill");
+      if (pill) {
+        pill.className = "pill ok";
+        pill.innerText = "Connected";
+      }
+    }
+  }
+}
+
+async function refreshCrystalConversionProgress(knownPoll = null) {
+  if (!currentRun) return;
+  const card = document.getElementById("crystal-convert-progress-card");
+  const phaseEl = document.getElementById("crystal-progress-phase");
+  const countsEl = document.getElementById("crystal-progress-counts");
+  const barEl = document.getElementById("crystal-progress-bar");
+  const logEl = document.getElementById("crystal-live-log-box");
+  if (!card) return;
+
+  const poll = knownPoll || await Api.pollState(currentRun.id).catch(() => null);
+  if (!poll) return;
+
+  const isConverting = poll.status === "Converting" || (poll.reportsConverting || 0) > 0;
+  if (!isConverting && card.style.display === "none") return;
+
+  card.style.display = "block";
+  const total = poll.reportsTotal || 0;
+  const converted = poll.reportsConverted || 0;
+  const converting = poll.reportsConverting || 0;
+  const pct = total > 0 ? Math.min(isConverting ? 99 : 100, Math.round((converted / total) * 100)) : (isConverting ? 15 : 100);
+
+  if (phaseEl) {
+    phaseEl.innerText = poll.conversionPhaseSummary || (isConverting ? "Converting .rpt reports to RDL..." : "Crystal conversion complete.");
+  }
+  if (countsEl) {
+    countsEl.innerText = `${converted} / ${total} converted${converting > 0 ? ` (${converting} active)` : ""}`;
+  }
+  if (barEl) barEl.style.width = `${pct}%`;
+
+  const spin = document.getElementById("crystal-progress-spin");
+  if (spin) spin.style.display = isConverting ? "inline-block" : "none";
+
+  if (logEl) {
+    try {
+      const logs = await Api.getLiveLog(currentRun.id);
+      if (Array.isArray(logs) && logs.length > 0) {
+        const tail = logs.slice(-40);
+        logEl.innerHTML = tail.map(l => {
+          if (typeof l === "string") return `<div class="log-line">${escapeHtml(l)}</div>`;
+          const timeStr = l.timestamp ? new Date(l.timestamp).toLocaleTimeString() : "";
+          const lvl = (l.level || "INFO").toUpperCase();
+          let lvlClass = "";
+          if (lvl.includes("ERR")) lvlClass = " is-err";
+          else if (lvl.includes("WARN")) lvlClass = " is-warn";
+          else if (lvl.includes("INFO")) lvlClass = " is-info";
+          const code = l.eventCode ? `[${escapeHtml(l.eventCode)}] ` : "";
+          return `<div class="log-line"><span class="log-ts">[${escapeHtml(timeStr)}]</span> <span class="log-lvl${lvlClass}">[${escapeHtml(lvl)}]</span> <span class="log-code">${code}</span><span class="log-msg">${escapeHtml(l.message || "")}</span></div>`;
+        }).join("");
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+    } catch { }
+  }
+}
+
+async function startCrystalDiscoveryAndConversion() {
+  if (!currentRun) return;
+  const targetKind = crystalInputMethod === "folder" ? "CrystalFolder" : "CrystalUpload";
+  const folderPath = (document.getElementById("crystal-folder-path")?.value || "").trim();
+  const recursive = !!document.getElementById("crystal-folder-recursive")?.checked;
+  const dataFolders = (document.getElementById("crystal-data-folders")?.value || "").trim() || null;
+  const designerMode = document.getElementById("crystal-designer-mode")?.value || "auto";
+  const markerStyle = document.getElementById("crystal-marker-style")?.value || "Visible";
+  const repairExpressions = document.getElementById("crystal-repair-expressions")?.checked ?? true;
+  const keepEvidence = !!document.getElementById("crystal-keep-evidence")?.checked;
+  const aiEnabled = !!document.getElementById("crystal-ai-enabled")?.checked;
+
+  if (crystalInputMethod === "folder") {
+    if (!validateRequiredInput("crystal-folder-path", "Enter the local folder path containing .rpt files.")) return;
+  }
+
+  let pendingCreds;
+  try {
+    pendingCreds = buildCrystalCredentialPayload();
+  } catch (err) {
+    showToast(err.message, true);
+    return;
+  }
+
+  const hasPendingCreds = !!(pendingCreds.licenseKey || pendingCreds.databaseLogonsJson || pendingCreds.anthropicApiKey || pendingCreds.clearAnthropicKey || pendingCreds.clearDatabaseLogons);
+
+  const existingPoll = await Api.pollState(currentRun.id).catch(() => null);
+  const reconvertExistingUpload = crystalInputMethod === "upload"
+    && crystalQueuedFiles.length === 0
+    && !!(existingPoll?.reportsTotal > 0 && isCrystalRun());
+
+  if (crystalInputMethod === "upload" && crystalQueuedFiles.length === 0 && !reconvertExistingUpload) {
+    showToast("Select one or more .rpt files or a folder first.", true);
+    return;
+  }
+
+  if (reconvertExistingUpload) {
+    const confirmed = await showConfirmDialog({
+      title: "Re-run Crystal Conversion",
+      message: `Re-convert the ${existingPoll.reportsTotal} already-uploaded .rpt report(s) in this run using the current settings?`,
+      confirmText: "Re-run Conversion"
+    });
+    if (!confirmed) return;
+  } else if (existingPoll && existingPoll.itemsTotal > 0) {
+    const confirmed = await confirmRescanModal(existingPoll);
+    if (!confirmed) return;
+
+    const queuedSnapshot = [...crystalQueuedFiles];
+    await Api.abandonRun(currentRun.id);
+    currentRun = await Api.createOrGetRun("Crystal Reports Migration", folderPath || "", true, targetKind);
+    resetLocalRunState();
+    crystalQueuedFiles = queuedSnapshot;
+  }
+
+  const btn = document.getElementById("btn-crystal-convert");
+  setButtonLoading(btn, true, "Converting .RPT...");
+  beginActivity("crystal-convert-cta", "Crystal Reports (.rpt) Pipeline", "Preparing conversion run...", 5);
+
+  try {
+    if (hasPendingCreds) {
+      updateActivity("crystal-convert-cta", "Saving Crystal keys & database logons...", 10);
+      const saved = await saveCrystalCredsAction(true);
+      if (!saved) return;
+    }
+
+    await applyCrystalDestIfEntered();
+
+    if (crystalInputMethod === "upload" && crystalQueuedFiles.length > 0) {
+      updateActivity("crystal-convert-cta", `Uploading ${crystalQueuedFiles.length} .rpt file(s)...`, 18);
+      const fd = new FormData();
+      for (const file of crystalQueuedFiles) {
+        fd.append("files", file, file.webkitRelativePath || file.name);
+      }
+      await Api.uploadCrystalFiles(currentRun.id, fd);
+      currentRun.sourceKind = "CrystalUpload";
+      clearCrystalQueue();
+    } else if (crystalInputMethod === "folder") {
+      updateActivity("crystal-convert-cta", `Discovering .rpt files in ${folderPath}...`, 18);
+      await Api.discoverCrystalFolder(currentRun.id, folderPath, recursive, dataFolders);
+      currentRun.sourceKind = "CrystalFolder";
+      currentRun.sourceFolderPath = folderPath;
+    }
+
+    // Refresh run metadata from server if available
+    const refreshedRun = await Api.getActiveRun();
+    if (refreshedRun && refreshedRun.id === currentRun.id) {
+      currentRun = refreshedRun;
+    }
+    syncConnectionBridgeUI(false, !!currentRun.destinationServerUrl);
+
+    updateActivity("crystal-convert-cta", "Starting Crystal-to-RDL conversion workers (minutes per report)...", 25);
+    await Api.convertCrystalReports(currentRun.id, {
+      reportIds: null,
+      designerMode,
+      keepEvidence,
+      aiEnabled,
+      dataFolders,
+      markerStyle,
+      repairExpressions
+    });
+
+    const card = document.getElementById("crystal-convert-progress-card");
+    if (card) card.style.display = "block";
+
+    let sawConverting = false;
+    let pollTicks = 0;
+    const result = await pollUntil(
+      p => {
+        pollTicks++;
+        if (p.status === "Converting" || (p.reportsConverting || 0) > 0) sawConverting = true;
+        const doneCondition = p.status !== "Converting" && (p.reportsConverting || 0) === 0;
+        return doneCondition && (sawConverting || pollTicks >= 2 || (p.reportsConverted || 0) > 0);
+      },
+      {
+        intervalMs: 1500,
+        timeoutMs: 1800000,
+        onTick: async (p) => {
+          const total = p.reportsTotal || 0;
+          const converted = p.reportsConverted || 0;
+          const pct = total > 0 ? Math.min(95, 25 + Math.round((converted / total) * 70)) : 35;
+          const summary = p.conversionPhaseSummary || `Converted ${converted} of ${total} report(s)...`;
+          updateActivity("crystal-convert-cta", summary, pct);
+          await refreshCrystalConversionProgress(p);
+        }
+      }
+    );
+
+    await refreshCrystalConversionProgress(result.poll);
+
+    if (result.timedOut) {
+      showToast("Crystal conversion is still running in the background. Check Step 2 shortly.", true);
+      return;
+    }
+
+    updateActivity("crystal-convert-cta", "Loading fidelity ledger and report readiness...", 98);
+    await refreshConnectionsState();
+    await refreshLibraryState();
+    if (typeof loadRunFidelity === "function") await loadRunFidelity();
+
+    showToast("Crystal conversion finished! Review fidelity ledger and readiness in Step 2.");
+    switchTab("assess");
+  } catch (err) {
+    showToast("Crystal conversion failed: " + err.message, true);
+  } finally {
+    endActivity("crystal-convert-cta");
+    setButtonLoading(btn, false);
+  }
 }
 
 // -----------------------------------------------------------------------------

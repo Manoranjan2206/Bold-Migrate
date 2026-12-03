@@ -1,87 +1,83 @@
-// Bold Migrate — Step 4: Validation & Preview
+// Bold Migrate — Step 2: Assess & Verify Actions & Unified Compare Helpers
 
 let validationSummaryCache = null;
 let currentValFilter = "all";
 let currentValSearch = "";
 let valPollInterval = null;
+let currentValViewMode = "details";
 
-function selectReportForValidation(reportId) {
+function inspectFlaggedReport(reportId) {
   selectedValidationReportId = reportId;
   const r = (reportsCache || []).find(x => x.id === reportId);
-  if (r) {
-    openInteractiveViewer(r.id, r.path, "staged");
-  } else {
-    switchTab("validation");
+  const valRec = validationSummaryCache?.reports?.find(x => x.reportId === reportId);
+
+  if (!r) {
+    switchTab("assess");
+    return;
   }
+
+  if (typeof isCrystalRun === "function" && isCrystalRun()) {
+    const filter = Number(r.fidelity?.noEquivalent || 0) > 0
+      ? "noequivalent"
+      : (Number(r.fidelity?.unmapped || 0) > 0
+        ? "unmapped"
+        : (Number(r.fidelity?.approximated || 0) > 0 ? "approximated" : "all"));
+    openVisualCompareModal(reportId, false, "fidelity", filter);
+    return;
+  }
+
+  if (valRec && valRec.screenshotUrl) {
+    openVisualCompareModal(reportId, false, "side");
+  } else {
+    openRdlDiffModal(reportId);
+  }
+}
+
+function selectReportForValidation(reportId) {
+  inspectFlaggedReport(reportId);
 }
 
 async function refreshValidationState() {
   await loadValidationSummary(true);
 }
 
-async function loadValidationSummary(force = false) {
-  if (!currentRun) return;
+function applyValidationSummary(summary) {
+  if (!summary) return;
+  validationSummaryCache = summary;
 
-  const grid = document.getElementById("val-evidence-grid");
-  if (!grid) return;
-
-  try {
-    const summary = await Api.getValidationSummary(currentRun.id);
-    validationSummaryCache = summary;
-
+  const statusSelect = document.getElementById("val-status-filter");
+  if (statusSelect && statusSelect.options.length >= 5) {
     const reports = summary.reports || [];
     const offlineCount = summary.dataSourceOffline || reports.filter(r => r.status === "DataSourceOffline").length || 0;
-
-    // Update Filter Status Counts (Unified Strip)
-    const passEl = document.getElementById("val-stat-passed");
-    const offEl = document.getElementById("val-stat-offline");
-    const manEl = document.getElementById("val-stat-manual");
-    const failEl = document.getElementById("val-stat-failed");
-    const totEl = document.getElementById("val-stat-total");
-
-    if (passEl) passEl.innerText = summary.passed || 0;
-    if (offEl) offEl.innerText = offlineCount;
-    if (manEl) manEl.innerText = summary.needsManualCheck || 0;
-    if (failEl) failEl.innerText = summary.failed || 0;
-    if (totEl) totEl.innerText = summary.total || 0;
-
-    updateValSelectedCountUI();
-
-    const footStatus = document.getElementById("val-footer-status");
-    if (footStatus) {
-      const readyTotal = (summary.passed || 0) + offlineCount;
-      if (readyTotal > 0 && (summary.failed || 0) === 0) {
-        footStatus.innerText = `${readyTotal} of ${summary.total} reports verified and ready for upload.`;
-      } else if ((summary.failed || 0) > 0) {
-        footStatus.innerText = `${readyTotal} reports ready for upload; ${summary.failed} report(s) require review or syntax edit.`;
-      } else {
-        footStatus.innerText = `Ready to run automated validation on ${summary.total} reports, or skip directly to upload.`;
-      }
-    }
-
-    renderValidationEvidenceGrid();
-  } catch (err) {
-    console.error("Failed loading validation summary:", err);
-    if (grid) {
-      grid.innerHTML = `
-        <div class="card" style="grid-column: 1 / -1; padding: 24px; text-align: center; color: var(--br-danger);">
-          <p style="margin: 0; font-size: 14px;">Error loading validation summary: ${escapeHtml(err.message)}</p>
-          <button class="btn2 btn-sm" onclick="loadValidationSummary(true)" style="margin-top: 10px;">Retry</button>
-        </div>`;
-    }
+    statusSelect.options[0].text = `Check: All (${summary.total || 0})`;
+    statusSelect.options[1].text = `Check: Passed (${summary.passed || 0})`;
+    statusSelect.options[2].text = `Check: DB Offline (${offlineCount})`;
+    statusSelect.options[3].text = `Check: Needs Params (${summary.needsManualCheck || 0})`;
+    statusSelect.options[4].text = `Check: Errors (${summary.failed || 0})`;
   }
 }
 
-let currentValViewMode = "details";
-let selectedValReportIds = new Set();
+async function loadValidationSummary(force = false) {
+  if (!currentRun) return;
+  try {
+    const summary = await Api.getValidationSummary(currentRun.id);
+    applyValidationSummary(summary);
+
+    if (typeof updateSelectedCountUI === "function") updateSelectedCountUI();
+    if (typeof renderReportLibrary === "function") renderReportLibrary();
+    if (typeof renderAssessmentTiles === "function") renderAssessmentTiles();
+  } catch (err) {
+    console.error("Failed loading validation summary:", err);
+  }
+}
 
 function setValidationViewMode(mode) {
-  currentValViewMode = mode;
+  currentValViewMode = mode === "cards" ? "cards" : "details";
   const detBtn = document.getElementById("val-view-details-btn");
   const crdBtn = document.getElementById("val-view-cards-btn");
-  if (detBtn) detBtn.classList.toggle("active", mode === "details");
-  if (crdBtn) crdBtn.classList.toggle("active", mode === "cards");
-  renderValidationEvidenceGrid();
+  if (detBtn) detBtn.classList.toggle("active", currentValViewMode === "details");
+  if (crdBtn) crdBtn.classList.toggle("active", currentValViewMode === "cards");
+  if (typeof renderReportLibrary === "function") renderReportLibrary();
 }
 
 function toggleValActionMenu(btnEl, ev) {
@@ -101,233 +97,56 @@ if (!window.__bmMenuCloserBound) {
   });
 }
 
-function toggleValReportSelection(reportId, checked) {
-  if (checked) selectedValReportIds.add(reportId);
-  else selectedValReportIds.delete(reportId);
-  updateValSelectedCountUI();
-}
-
-function toggleAllValReports(checked) {
-  const reports = (validationSummaryCache && validationSummaryCache.reports) ? validationSummaryCache.reports : [];
-  if (checked) {
-    reports.forEach(r => selectedValReportIds.add(r.reportId));
-  } else {
-    selectedValReportIds.clear();
-  }
-  renderValidationEvidenceGrid();
-  updateValSelectedCountUI();
-}
-
-function updateValSelectedCountUI() {
-  const runTextEl = document.getElementById("btn-run-validation-text");
-  if (runTextEl) {
-    const sel = selectedValReportIds.size;
-    const total = validationSummaryCache?.total || 0;
-    runTextEl.innerText = sel > 0
-      ? `Validate Selected (${sel})`
-      : (total > 0 ? `Validate All (${total})` : "Validate All Reports");
-  }
-}
-
 function startSmartRenderValidation() {
-  return startAutomatedRenderValidation(selectedValReportIds.size > 0);
+  const selectableSelected = (reportsCache || [])
+    .filter(r => selectedReportIds.has(r.id) && r.bucket !== "Blocked")
+    .map(r => r.id);
+  return startAutomatedRenderValidation(selectableSelected.length > 0, selectableSelected);
 }
 
 function filterValidationCards(filter) {
-  currentValFilter = filter;
-  ["all", "passed", "offline", "manual", "failed"].forEach(f => {
-    const btn = document.getElementById(`val-btn-filter-${f}`);
-    if (btn) btn.classList.toggle("active", f === filter);
-  });
-  renderValidationEvidenceGrid();
+  currentValFilter = filter || "all";
+  if (typeof renderReportLibrary === "function") renderReportLibrary();
 }
 
-function onValidationSearch(query) {
-  currentValSearch = (query || "").trim().toLowerCase();
-  renderValidationEvidenceGrid();
-}
-
-function getValidationStatusBadge(r) {
+function getValidationStatusBadge(r, crystalRun = false) {
   if (r.status === "Passed" || r.status === "Approved") {
     const dur = r.durationMs ? `${(r.durationMs / 1000).toFixed(1)}s` : "OK";
-    return `<span class="pill ok" style="font-size:11px;font-weight:600;">✓ Passed (${dur})</span>`;
+    return `<span class="pill ok" style="font-size:11px;font-weight:600;">Passed (${dur})</span>`;
   } else if (r.status === "DataSourceOffline") {
-    return `<span class="pill" style="background:var(--br-info-bg);color:var(--br-primary);border:1px solid var(--br-info-border);font-size:11px;font-weight:600;">⚡ Data Source Offline</span>`;
+    return `<span class="pill" style="background:var(--br-info-bg);color:var(--br-primary);border:1px solid var(--br-info-border);font-size:11px;font-weight:600;">DB Offline</span>`;
   } else if (r.status === "NeedsManualCheck") {
-    return `<span class="pill warn" style="font-size:11px;font-weight:600;" title="Requires parameters without defaults">⚠ Needs Parameters</span>`;
+    return `<span class="pill warn" style="font-size:11px;font-weight:600;" title="Requires parameters without defaults">Needs Params</span>`;
   } else if (r.status === "Failed") {
-    return `<span class="pill fail" style="font-size:11px;font-weight:600;cursor:pointer;" data-val-action="logs" data-report-id="${r.reportId}" title="Click to view render log">⚠ Render Error</span>`;
+    return `<span class="pill fail" style="font-size:11px;font-weight:600;cursor:pointer;" data-val-action="logs" data-report-id="${escapeHtml(r.reportId)}" title="Click to view render log">Render Error</span>`;
   }
-  return `<span class="pill" style="font-size:11px;color:var(--br-text-muted);">⚪ Not Validated</span>`;
+  if (crystalRun && (r.crystalPreviewThumbUrl || r.crystalDesignThumbUrl || r.conversionVerdict)) {
+    return `<span class="pill run" style="font-size:11px;font-weight:600;" title="Crystal conversion proof captured; browser render optional">Crystal Proof</span>`;
+  }
+  return `<span class="pill" style="font-size:11px;color:var(--br-text-muted);">Pending Check</span>`;
 }
 
-function renderValidationEvidenceGrid() {
-  const grid = document.getElementById("val-evidence-grid");
-  if (!grid || !validationSummaryCache) return;
-
-  updateValSelectedCountUI();
-  const reports = validationSummaryCache.reports || [];
-  let filtered = reports;
-
-  if (currentValFilter === "passed") {
-    filtered = filtered.filter(r => r.status === "Passed" || r.status === "Approved");
-  } else if (currentValFilter === "offline") {
-    filtered = filtered.filter(r => r.status === "DataSourceOffline");
-  } else if (currentValFilter === "manual") {
-    filtered = filtered.filter(r => r.status === "NeedsManualCheck");
-  } else if (currentValFilter === "failed") {
-    filtered = filtered.filter(r => r.status === "Failed");
-  }
-
-  if (currentValSearch) {
-    filtered = filtered.filter(r =>
-      (r.name && r.name.toLowerCase().includes(currentValSearch)) ||
-      (r.path && r.path.toLowerCase().includes(currentValSearch))
-    );
-  }
-
-  if (filtered.length === 0) {
-    grid.style.display = "grid";
-    const noReportsAtAll = reports.length === 0;
-    grid.innerHTML = `
-      <div class="card" style="grid-column: 1 / -1; padding: 36px; text-align: center; color: var(--br-text-muted);">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom: 8px; opacity: 0.6;">
-          <circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-        </svg>
-        <p style="margin: 0; font-size: 14px; font-weight: 500;">${noReportsAtAll ? "No reports discovered yet. Connect your SSRS server in Step 1 first." : `No reports match the current filter (${escapeHtml(currentValFilter)}).`}</p>
-        ${noReportsAtAll ? `<button type="button" class="btn2 btn-sm empty-state-cta" onclick="switchTab('connections')">Go to Step 1: Connect &amp; Discover →</button>` : ""}
-      </div>`;
-    return;
-  }
-
-  const buildValActionsHtml = (r) => {
-    // Failed renders now carry diagnostic evidence, so Compare is offered for them too: that is
-    // where the operator sees the error screen beside the SSRS render and can run the data diff.
-    const primaryBtn = r.screenshotUrl
-      ? `<button type="button" class="btn2 btn-sm" data-val-action="compare" data-report-id="${escapeHtml(r.reportId)}" title="${r.screenshotIsFailureEvidence ? "See what the viewer showed, beside the SSRS render" : "Compare Source SSRS vs Bold Reports"}">◫ Compare</button>`
-      : `<button type="button" class="btn2 btn-sm" data-val-action="viewer" data-report-id="${r.reportId}" title="Preview in interactive local viewer">👁 Preview</button>`;
-    const showLogItem = r.status === "Failed" || r.status === "DataSourceOffline";
-    return `
-      ${primaryBtn}
-      <button type="button" class="btn2 btn-sm" data-val-action="designer" data-report-id="${r.reportId}" style="margin-left:4px;" title="Edit report layout">✏ Edit</button>
-      <div class="bm-menu-wrap" style="margin-left:4px;">
+function buildUnifiedReportActionsHtml(r, crystalRun = false) {
+  const safeId = escapeHtml(r.reportId);
+  const hasVisualOrProof = Boolean(r.screenshotUrl || crystalRun || r.crystalDesignThumbUrl || r.boldDesignerThumbUrl);
+  const compareBtn = hasVisualOrProof
+    ? `<button type="button" class="btn2 btn-sm" data-val-action="compare" data-report-id="${safeId}" title="${crystalRun ? "Compare Crystal vs Bold Design, Previews, Fidelity &amp; Evidence" : "Compare source vs migrated render"}">Compare</button>`
+    : "";
+  const showLogItem = r.status === "Failed" || r.status === "DataSourceOffline";
+  return `
+    <div class="val-actions-group">
+      <button type="button" class="btn2 btn-sm" data-val-action="viewer" data-report-id="${safeId}" title="View report in Bold Reports Interactive Viewer">View</button>
+      <button type="button" class="btn2 btn-sm" data-val-action="designer" data-report-id="${safeId}" title="Edit report layout in Bold Reports Designer">Edit</button>
+      ${compareBtn}
+      <div class="bm-menu-wrap">
         <button type="button" class="btn-ghost btn-sm" style="padding:0 8px;height:32px;border:1px solid var(--br-border);" onclick="toggleValActionMenu(this, event)" aria-label="More report actions">···</button>
         <div class="bm-menu" role="menu">
-          <button type="button" class="bm-menu-item" role="menuitem" data-val-action="validate" data-report-id="${r.reportId}">▶ Run Visual Check</button>
-          <button type="button" class="bm-menu-item" role="menuitem" data-val-action="diff" data-report-id="${r.reportId}">{ } View RDL XML Diff</button>
-          ${r.screenshotUrl ? `<button type="button" class="bm-menu-item" role="menuitem" data-val-action="viewer" data-report-id="${r.reportId}">👁 Interactive Viewer</button>` : ""}
-          ${showLogItem ? `<button type="button" class="bm-menu-item" role="menuitem" data-val-action="logs" data-report-id="${r.reportId}">📜 View Render Log</button>` : ""}
-        </div>
-      </div>`;
-  };
-
-  if (currentValViewMode === "details") {
-    grid.style.display = "block";
-    const allChecked = filtered.length > 0 && filtered.every(r => selectedValReportIds.has(r.reportId));
-    grid.innerHTML = `
-      <div class="card table-scroll" style="padding:0;">
-        <table>
-          <thead>
-            <tr>
-              <th class="check-cell"><input type="checkbox" ${allChecked ? "checked" : ""} onchange="toggleAllValReports(this.checked)" title="Select / Deselect All"></th>
-              <th>Snapshot</th>
-              <th>Report &amp; Path</th>
-              <th>Status</th>
-              <th style="text-align:right;">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${filtered.map(r => {
-              const isSel = selectedValReportIds.has(r.reportId);
-              const evidence = r.screenshotIsFailureEvidence === true;
-              const thumbCell = r.screenshotUrl
-                ? `<img src="${escapeHtml(r.screenshotUrl)}?t=${valRenderVersion}" alt="${evidence ? "Failure evidence for " : ""}${escapeHtml(r.name)}" data-val-action="zoom" data-report-id="${escapeHtml(r.reportId)}" style="width:68px;height:42px;object-fit:cover;object-position:top;border-radius:6px;border:1px solid ${evidence ? "var(--br-danger-border)" : "var(--br-border)"};cursor:pointer;" title="${evidence ? "What the viewer showed when the render failed — click to expand" : "Click to expand snapshot"}">`
-                : `<span style="font-size:11px;color:var(--br-text-subtle);">—</span>`;
-              const subNote = r.status === "DataSourceOffline"
-                ? `<div style="font-size:11.5px;color:var(--br-info-text);margin-top:3px;">RDL valid (DB offline locally)</div>`
-                : (r.errorMessage ? `<div style="font-size:11.5px;color:var(--br-warning-text);margin-top:3px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(r.errorMessage)}</div>` : "");
-
-              return `
-                <tr>
-                  <td class="check-cell"><input type="checkbox" ${isSel ? "checked" : ""} onchange="toggleValReportSelection('${r.reportId}', this.checked)"></td>
-                  <td>${thumbCell}</td>
-                  <td><strong>${escapeHtml(r.name)}</strong><br><small class="mono" style="color:var(--br-text-muted);">${escapeHtml(r.path)}</small></td>
-                  <td>${getValidationStatusBadge(r)}${subNote}</td>
-                  <td style="text-align:right;white-space:nowrap;">${buildValActionsHtml(r)}</td>
-                </tr>
-              `;
-            }).join("")}
-          </tbody>
-        </table>
-      </div>
-    `;
-    return;
-  }
-
-  grid.style.display = "grid";
-  grid.innerHTML = filtered.map(r => {
-    const isSel = selectedValReportIds.has(r.reportId);
-    const statusBadge = getValidationStatusBadge(r);
-    let borderStyle = "border: 1px solid var(--br-border);";
-    if (r.status === "Passed" || r.status === "Approved") borderStyle = "border: 1px solid var(--br-success-border);";
-    else if (r.status === "DataSourceOffline") borderStyle = "border: 1px solid var(--br-info-border);";
-    else if (r.status === "NeedsManualCheck") borderStyle = "border: 1px solid var(--br-warning-border);";
-    else if (r.status === "Failed") borderStyle = "border: 1px solid var(--br-danger-border);";
-
-    let thumbHtml = "";
-    if (r.screenshotUrl) {
-      // A screenshot captured from a FAILED render must never read as a good preview.
-      const evidence = r.screenshotIsFailureEvidence === true;
-      thumbHtml = `
-        <div style="height:150px;width:100%;background:var(--br-surface-alt);border-bottom:1px solid ${evidence ? "var(--br-danger-border)" : "var(--br-border)"};position:relative;overflow:hidden;cursor:pointer;" data-val-action="zoom" data-report-id="${escapeHtml(r.reportId)}">
-          <img src="${escapeHtml(r.screenshotUrl)}?t=${valRenderVersion}" alt="${evidence ? "Failure evidence for " : ""}${escapeHtml(r.name)}" style="width:100%;height:100%;object-fit:cover;object-position:top;" loading="lazy">
-          ${evidence ? `<div style="position:absolute;top:6px;left:6px;background:var(--br-danger);color:#fff;font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:4px;">What the viewer showed</div>` : ""}
-          <div style="position:absolute;bottom:6px;right:6px;background:rgba(15,23,42,0.7);color:var(--br-text-inverse);font-size:10.5px;padding:2px 6px;border-radius:4px;">Expand</div>
-        </div>`;
-    } else if (r.status === "DataSourceOffline") {
-      thumbHtml = `
-        <div style="height:125px;width:100%;background:var(--br-info-bg);border-bottom:1px solid var(--br-info-border);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--br-info);padding:12px;text-align:center;">
-          <span style="font-size:12.5px;font-weight:600;color:var(--br-info-text);">⚡ DB Offline in Local Preview</span>
-          <small style="font-size:11px;color:var(--br-info);margin-top:3px;">RDL verified · Ready for server</small>
-        </div>`;
-    } else if (r.status === "NeedsManualCheck") {
-      thumbHtml = `
-        <div style="height:125px;width:100%;background:var(--br-warning-bg);border-bottom:1px solid var(--br-warning-border);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--br-warning);padding:12px;text-align:center;">
-          <span style="font-size:12.5px;font-weight:600;">⚠ Parameters Required</span>
-          <small style="font-size:11px;color:var(--br-warning-text);margin-top:3px;">Preview in Viewer to test inputs</small>
-        </div>`;
-    } else if (r.status === "Failed") {
-      thumbHtml = `
-        <div style="height:125px;width:100%;background:var(--br-danger-bg);border-bottom:1px solid var(--br-danger-border);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--br-danger);padding:12px;text-align:center;cursor:pointer;" data-val-action="logs" data-report-id="${r.reportId}">
-          <span style="font-size:12.5px;font-weight:600;">⚠ Render Error</span>
-          <small style="font-size:11px;color:var(--br-danger-text);margin-top:3px;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(r.errorMessage || "Click to inspect log")}</small>
-        </div>`;
-    } else {
-      thumbHtml = `
-        <div style="height:110px;width:100%;background:var(--br-surface-alt);border-bottom:1px solid var(--br-border);display:flex;align-items:center;justify-content:center;color:var(--br-text-subtle);font-size:12px;">
-          Not checked yet
-        </div>`;
-    }
-
-    return `
-      <div class="card" style="padding:0;overflow:visible;display:flex;flex-direction:column;border-radius:12px;${borderStyle}">
-        ${thumbHtml}
-        <div style="padding:14px;flex:1;display:flex;flex-direction:column;">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;gap:8px;">
-            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;font-size:14px;color:var(--br-text);word-break:break-word;">
-              <input type="checkbox" ${isSel ? "checked" : ""} onchange="toggleValReportSelection('${r.reportId}', this.checked)">
-              <span>${escapeHtml(r.name)}</span>
-            </label>
-            ${statusBadge}
-          </div>
-          <div class="mono" style="font-size:11.5px;color:var(--br-text-muted);margin-bottom:10px;">${escapeHtml(r.path)}</div>
-          <div style="margin-top:auto;display:flex;justify-content:flex-end;align-items:center;padding-top:10px;border-top:1px solid var(--br-border-subtle);">
-            ${buildValActionsHtml(r)}
-          </div>
+          <button type="button" class="bm-menu-item" role="menuitem" data-val-action="validate" data-report-id="${safeId}">Run Visual Check</button>
+          <button type="button" class="bm-menu-item" role="menuitem" data-val-action="diff" data-report-id="${safeId}">${crystalRun ? "View Converted RDL" : "View RDL XML Diff"}</button>
+          ${showLogItem ? `<button type="button" class="bm-menu-item" role="menuitem" data-val-action="logs" data-report-id="${safeId}">View Render Log</button>` : ""}
         </div>
       </div>
-    `;
-  }).join("");
+    </div>`;
 }
 
 function setValidationProgressBanner(visible, title = "", detail = "", pct = 0) {
@@ -351,7 +170,8 @@ function setValidationProgressBanner(visible, title = "", detail = "", pct = 0) 
 
 async function runSingleReportValidation(reportId) {
   if (!currentRun) return;
-  const rep = validationSummaryCache?.reports?.find(x => x.reportId === reportId);
+  const rep = (reportsCache || []).find(x => x.id === reportId)
+    || validationSummaryCache?.reports?.find(x => x.reportId === reportId);
   const btn = document.querySelector(`[data-val-action="validate"][data-report-id="${reportId}"]`);
   setButtonLoading(btn, true, "Validating...");
   beginActivity(`val-single-${reportId}`, `Validating '${rep?.name || "Report"}'`, "Launching Playwright render validation...", 20);
@@ -382,21 +202,21 @@ async function runSingleReportValidation(reportId) {
   }
 }
 
-async function startAutomatedRenderValidation(selectedOnly = true) {
+async function startAutomatedRenderValidation(selectedOnly = true, explicitIds = null) {
   if (!currentRun) return;
 
-  const targetIds = selectedOnly ? Array.from(selectedValReportIds) : null;
+  const targetIds = selectedOnly ? (explicitIds || Array.from(selectedReportIds)) : null;
   if (selectedOnly && (!targetIds || targetIds.length === 0)) {
-    showToast("Select one or more reports first, or click 'Run All'.", true);
+    showToast("Select one or more non-blocked reports first.", true);
     return;
   }
 
   const btnAll = document.getElementById("btn-run-render-validation");
   setButtonLoading(btnAll, true, selectedOnly ? `Validating (${targetIds.length})...` : "Validating All...");
 
-  const targetCount = selectedOnly ? targetIds.length : (validationSummaryCache?.total || 0);
+  const targetCount = selectedOnly ? targetIds.length : (reportsCache?.length || 0);
   beginActivity("val-batch", "Automated Render Validation", `Starting validation for ${targetCount || "all"} report(s)...`, 5);
-  setValidationProgressBanner(true, `Validating ${targetCount || "all"} report(s) via headless Playwright...`, "Starting worker tabs...", 5);
+  setValidationProgressBanner(true, `Validating ${targetCount || "all"} report(s)...`, "Starting headless Playwright tabs...", 5);
 
   try {
     valRenderVersion = Date.now();
@@ -419,14 +239,11 @@ async function startAutomatedRenderValidation(selectedOnly = true) {
         const pct = subset.length > 0 ? Math.min(99, Math.max(10, Math.round((done / subset.length) * 100))) : 50;
 
         updateActivity("val-batch", `Validated ${done} of ${subset.length} reports (Passed: ${summary.passed}, Errors: ${summary.failed})`, pct);
-        setValidationProgressBanner(true, "Automated Playwright Render Validation in progress...",
+        setValidationProgressBanner(true, "Visual Verification in progress...",
           `Completed ${done} of ${subset.length} reports · Passed: ${summary.passed} · Offline: ${summary.dataSourceOffline || 0} · Render Errors: ${summary.failed}`, pct);
 
-        // Wait at least 2 poll cycles so re-runs on already-validated reports complete before
-        // closing the timer. The old loop also stopped at 40 ticks (~80s) and announced
-        // "Validation finished!" even with reports still unvalidated — report that honestly.
         const complete = notDone === 0 && attempts >= 2;
-        const gaveUp = attempts >= 300; // ~10 minutes
+        const gaveUp = attempts >= 300;
 
         if (complete || gaveUp) {
           clearInterval(valPollInterval);
@@ -434,12 +251,12 @@ async function startAutomatedRenderValidation(selectedOnly = true) {
           endActivity("val-batch");
           setValidationProgressBanner(false);
           setButtonLoading(btnAll, false);
-          updateValSelectedCountUI();
+          if (typeof updateSelectedCountUI === "function") updateSelectedCountUI();
 
           if (complete) {
-            showToast(`Validation finished. Passed: ${summary.passed}, Render Errors: ${summary.failed}, Needs Params: ${summary.needsManualCheck}`);
+            showToast(`Visual verification finished. Passed: ${summary.passed}, Errors: ${summary.failed}, Needs Params: ${summary.needsManualCheck}`);
           } else {
-            showToast(`Still validating on the server: ${done} of ${subset.length} done. Reopen this step to see the rest.`, true);
+            showToast(`Still validating on the server: ${done} of ${subset.length} done.`, true);
           }
         }
       }
@@ -448,27 +265,32 @@ async function startAutomatedRenderValidation(selectedOnly = true) {
     endActivity("val-batch");
     setValidationProgressBanner(false);
     setButtonLoading(btnAll, false);
-    updateValSelectedCountUI();
+    if (typeof updateSelectedCountUI === "function") updateSelectedCountUI();
     showToast("Validation failed to start: " + err.message, true);
   }
 }
 
 async function skipRenderValidationAndUpload() {
   if (!currentRun) return;
+  if (selectedReportIds.size === 0) {
+    showToast("Select at least one non-blocked report to publish.", true);
+    return;
+  }
   const confirmed = await showConfirmDialog({
-    title: "Skip Visual Check?",
-    message: "Skip optional local Playwright rendering and proceed directly to Step 4: Publish & Cutover?",
+    title: "Skip Visual Check & Publish?",
+    message: "Skip optional Playwright visual rendering for unverified reports and proceed directly to Step 3: Publish & Cutover?",
     confirmText: "Proceed to Publish"
   });
   if (!confirmed) return;
 
-  await withButtonProgress("btn-skip-validation", "Skipping...", "Approving Reports for Upload", async () => {
+  await withButtonProgress("btn-skip-validation", "Preparing...", "Approving Selected Reports for Publish", async () => {
     try {
+      await Api.selectReports(currentRun.id, Array.from(selectedReportIds));
       await Api.skipValidation(currentRun.id);
-      showToast("Validation skipped. Switching to Step 4: Publish & Cutover...");
+      showToast("Proceeding to Step 3: Publish & Cutover...");
       switchTab("publish");
     } catch (err) {
-      showToast("Error skipping validation: " + err.message);
+      showToast("Error preparing publish: " + err.message, true);
     }
   });
 }
@@ -476,16 +298,15 @@ async function skipRenderValidationAndUpload() {
 async function resetValidationResults() {
   if (!currentRun) return;
   const confirmed = await showConfirmDialog({
-    title: "Reset Validation Results",
-    message: "Clear cached validation results and snapshots? Reports will return to 'Not Validated' until you run validation.",
-    confirmText: "Reset Results",
+    title: "Clear Validation Snapshots?",
+    message: "Clear cached Playwright snapshots and validation results? Reports will reset to Pending Check until validated again.",
+    confirmText: "Clear Checks",
     danger: true
   });
   if (!confirmed) return;
-  beginActivity("val-reset", "Resetting Validation Cache", "Clearing cached results and screenshot PNGs...", null);
+  beginActivity("val-reset", "Clearing Validation Cache", "Removing cached results and screenshot PNGs...", null);
   try {
     await Api.clearValidationResults(currentRun.id);
-    selectedValReportIds.clear();
     valRenderVersion = Date.now();
     await loadValidationSummary(true);
     showToast("Validation results and cached screenshots cleared.");
@@ -506,7 +327,6 @@ async function bulkApproveQueue() {
   try {
     const res = await Api.bulkApprove(currentRun.id);
     showToast(`Bulk-approved ${res?.approved ?? 0} report(s) meeting accuracy threshold.`);
-    await loadValidationSummary(true);
     await refreshLibraryState();
   } catch (err) {
     showToast("Bulk approve failed: " + err.message);
@@ -527,11 +347,13 @@ async function loadReportRdlDiff(report) {
 
     if (origEl) {
       origEl.innerText = data.originalRdl
-        || "The source RDL for this report is not available in staging. Re-run Step 1: Connect & Discover to stage it.";
+        || (isCrystalRun()
+          ? "Source report is a Crystal Reports (.rpt) binary. Open 'Crystal Evidence' in Compare to inspect Extraction XML & Fidelity Ledger; the converted Bold Reports RDL is shown on the right."
+          : "The source RDL for this report is not available in staging. Re-run Step 1: Source & Target to stage it.");
     }
     if (xfrmEl) {
       xfrmEl.innerText = data.transformedRdl
-        || "No transformed RDL was produced. This report was uploaded unchanged, or the assessment in Step 3 has not run yet.";
+        || "No transformed RDL was produced. This report was uploaded unchanged, or the assessment in Step 2 has not run yet.";
     }
   } catch (err) {
     if (origEl) origEl.innerText = `Error loading RDL: ${err.message}`;
@@ -546,7 +368,6 @@ async function approveReportValidation() {
     await Api.approveReport(currentRun.id, selectedValidationReportId, "Approved via Validation viewer");
     showToast("Report validation approved.");
     closeRdlDiffModal();
-    await loadValidationSummary(true);
     await refreshLibraryState();
   } finally {
     endActivity("approve-report");
@@ -560,13 +381,8 @@ async function flagReportReview() {
     await Api.flagReport(currentRun.id, selectedValidationReportId, "Flagged for Report Designer inspection");
     showToast("Report flagged for Report Designer review.");
     closeRdlDiffModal();
-    await loadValidationSummary(true);
     await refreshLibraryState();
   } finally {
     endActivity("flag-report");
   }
 }
-
-// -----------------------------------------------------------------------------
-// Step 6: Cutover & Audit
-// -----------------------------------------------------------------------------

@@ -19,6 +19,217 @@ let selectedValidationReportId = null;
 let latestValidation = null;
 let destinationSessionCache = { destinationUrl: "", bearerToken: "" };
 let valRenderVersion = Date.now();
+let currentSourceEntryMode = "live";
+let sourceModeSelected = false;
+let latestPollCache = null;
+
+function getRunEntryMode(run) {
+  if (!run) return "live";
+  if (isCrystalSourceKind(run.sourceKind)) return "crystal";
+  if (run.sourceKind === "LocalRdlFolder") return "folder";
+  return "live";
+}
+
+function getModeDisplayLabel(mode) {
+  if (mode === "crystal") return "Crystal Reports (.rpt)";
+  if (mode === "folder") return "Local .RDL Folder";
+  if (mode === "scan") return "Quick .RDL Scan";
+  return "SSRS Server";
+}
+
+function getRunDisplayName(run) {
+  if (!run) return "Migration Run";
+  const mode = getRunEntryMode(run);
+  const raw = (run.name || "").trim();
+  if (mode === "crystal") {
+    return (raw && !/ssrs|migration run/i.test(raw)) ? raw : "Crystal Reports (.rpt)";
+  }
+  if (mode === "folder") {
+    return (raw && !/ssrs|migration run/i.test(raw)) ? raw : "Local .RDL Folder";
+  }
+  return (raw && !/^migration run$/i.test(raw)) ? raw : "SSRS Server";
+}
+
+function formatRunSourceSummary(run) {
+  if (!run) return "";
+  if (run.sourceFolderPath) return run.sourceFolderPath;
+  if (run.sourceServerUrl === "uploaded-crystal-reports") return "Uploaded .rpt files";
+  return run.sourceServerUrl || "";
+}
+
+function getDefaultRunMetaForMode(mode) {
+  if (mode === "crystal") return { name: "Crystal Reports Migration", kind: "CrystalUpload" };
+  if (mode === "folder") return { name: "Local .RDL Folder", kind: "LocalRdlFolder" };
+  return { name: "SSRS Server Migration", kind: "SsrsRest" };
+}
+
+function hasActiveRunProgress(run, poll = null) {
+  if (!run) return false;
+  if ((poll?.itemsTotal || 0) > 0 || (poll?.reportsTotal || 0) > 0 || (reportsCache?.length || 0) > 0) return true;
+  if (run.sourceServerUrl || run.sourceFolderPath) return true;
+  if (run.status && run.status !== "Draft" && run.status !== "Created") return true;
+  return false;
+}
+
+async function selectMigrationType(mode, focusTab = true) {
+  if (mode !== "scan" && currentRun) {
+    const activeMode = getRunEntryMode(currentRun);
+    const hasProgress = hasActiveRunProgress(currentRun);
+    const meta = getDefaultRunMetaForMode(mode);
+    if (hasProgress && activeMode !== mode) {
+      const confirmed = await showConfirmDialog({
+        title: `Switch to ${getModeDisplayLabel(mode)}?`,
+        message: `You have an active ${getModeDisplayLabel(activeMode)} run in progress. Archive it and start a fresh run for ${getModeDisplayLabel(mode)}?`,
+        confirmText: `Start ${getModeDisplayLabel(mode)}`
+      });
+      if (!confirmed) return;
+      currentRun = await Api.createOrGetRun(meta.name, "", true, meta.kind);
+      resetLocalRunState();
+      destinationSessionCache = { destinationUrl: "", bearerToken: "" };
+      await refreshConnectionsState();
+      await refreshLibraryState();
+      await refreshDashboardState();
+    } else if (!hasProgress && (isCrystalRun() !== (mode === "crystal") || /ssrs|migration run/i.test(currentRun.name || ""))) {
+      currentRun = await Api.createOrGetRun(meta.name, "", true, meta.kind);
+      resetLocalRunState();
+    }
+  }
+
+  sourceModeSelected = true;
+  const chooser = document.getElementById("s1-mode-chooser");
+  const activeShell = document.getElementById("s1-active-shell");
+  const rail = document.getElementById("milestone-rail");
+  const pipeBar = document.getElementById("s1-pipeline-bar");
+
+  if (chooser) chooser.style.display = "none";
+  if (activeShell) activeShell.style.display = "block";
+  if (rail) rail.style.display = mode === "scan" ? "none" : "grid";
+  if (pipeBar) pipeBar.style.display = mode === "scan" ? "none" : "grid";
+
+  if (typeof setSourceEntryMode === "function") {
+    setSourceEntryMode(mode, document.getElementById(`choice-${mode}`));
+  }
+  syncTrackCopy(mode);
+  updateJourneyBadges(latestPollCache || { status: currentRun?.status || "Draft", reportsTotal: reportsCache?.length || 0 });
+  if (focusTab && currentTab !== "connections") {
+    switchTab("connections");
+  }
+}
+
+async function resumeConfiguredRun() {
+  if (!currentRun) return;
+  const mode = getRunEntryMode(currentRun);
+  await selectMigrationType(mode, false);
+  const status = currentRun.status || "Draft";
+  if (["CutOver", "Uploaded", "Uploading"].includes(status)) {
+    switchTab("publish");
+  } else if (["Discovered", "Analysed", "Validating", "Validated"].includes(status) && (reportsCache?.length || 0) > 0) {
+    switchTab("assess");
+  } else {
+    switchTab("connections");
+  }
+}
+
+function showMigrationModeChooser(poll = null) {
+  sourceModeSelected = false;
+  const chooser = document.getElementById("s1-mode-chooser");
+  const activeShell = document.getElementById("s1-active-shell");
+  const rail = document.getElementById("milestone-rail");
+
+  if (chooser) {
+    chooser.style.display = "block";
+    chooser.querySelectorAll(".choice-card.selected").forEach(c => c.classList.remove("selected"));
+  }
+  if (activeShell) activeShell.style.display = "none";
+  if (rail) rail.style.display = "none";
+
+  const resumeBanner = document.getElementById("s1-resume-banner");
+  if (resumeBanner) {
+    if (hasActiveRunProgress(currentRun, poll)) {
+      const mode = getRunEntryMode(currentRun);
+      const pillEl = document.getElementById("s1-resume-pill");
+      const titleEl = document.getElementById("s1-resume-title");
+      const descEl = document.getElementById("s1-resume-desc");
+      if (pillEl) {
+        pillEl.className = mode === "crystal" ? "pill orange" : "pill";
+        pillEl.textContent = getModeDisplayLabel(mode);
+      }
+      if (titleEl) {
+        titleEl.textContent = `Resume Previous Run — ${getRunDisplayName(currentRun)}`;
+      }
+      const repCount = poll?.reportsTotal ?? reportsCache?.length ?? 0;
+      const statusText = currentRun?.status || "In Progress";
+      const srcSummary = formatRunSourceSummary(currentRun);
+      if (descEl) {
+        descEl.textContent = `${repCount} report(s) · Status: ${statusText}${srcSummary ? ` · ${srcSummary}` : ""}`;
+      }
+      resumeBanner.style.display = "flex";
+    } else {
+      resumeBanner.style.display = "none";
+    }
+  }
+
+  syncTrackCopy(hasActiveRunProgress(currentRun, poll) ? getRunEntryMode(currentRun) : null);
+  updateJourneyBadges(poll || { status: currentRun?.status || "Draft", reportsTotal: reportsCache?.length || 0 });
+  highlightNextAction("connections");
+}
+
+function syncTrackCopy(explicitMode = null) {
+  const mode = explicitMode || (sourceModeSelected ? currentSourceEntryMode : (isCrystalRun() ? "crystal" : (currentRun?.sourceKind === "LocalRdlFolder" ? "folder" : "live")));
+  const crystal = mode === "crystal";
+  const folder = mode === "folder";
+
+  const assessSub = document.getElementById("assess-subtitle");
+  if (assessSub) {
+    assessSub.textContent = crystal
+      ? "Review Crystal fidelity & design proofs, inspect or edit converted RDL, and choose reports to publish."
+      : "Review compatibility readiness, verify visual output, edit RDL if needed, and choose reports to publish.";
+  }
+
+  const pubSub = document.getElementById("publish-subtitle");
+  if (pubSub) {
+    pubSub.textContent = crystal
+      ? "Publish converted reports to Bold Reports Server, export RDL/HTML/CSV packages, or finalize cutover."
+      : "Publish in dependency order (Folders → Data Sources → Shared Datasets → Reports), or finalize cutover.";
+  }
+
+  const dsSub = document.getElementById("drawer-ds-subtitle");
+  if (dsSub) {
+    dsSub.textContent = crystal
+      ? "Optional database logins or connection overrides for converted Crystal report sources."
+      : (folder
+        ? "Validate & store SQL/DB credentials required by local .rds/.rsds data sources."
+        : "SSRS never exposes saved database passwords. Validate & store credentials for SQL login sources.");
+  }
+
+  const dsEmpty = document.getElementById("drawer-ds-empty-row");
+  if (dsEmpty) {
+    dsEmpty.textContent = crystal
+      ? "No external shared data sources required; Crystal connections are embedded inside each converted report."
+      : "No data sources discovered yet. Complete Step 1: Source & Target first.";
+  }
+}
+
+function isCrystalSourceKind(sourceKind) {
+  return sourceKind === "CrystalFolder" || sourceKind === "CrystalUpload";
+}
+
+function isCrystalRun() {
+  return isCrystalSourceKind(currentRun?.sourceKind);
+}
+
+function sanitizeExternalUrl(url) {
+  if (!url || typeof url !== "string") return "";
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : "";
+}
+
+function sanitizeAppUrl(url) {
+  if (!url || typeof url !== "string") return "";
+  const trimmed = url.trim();
+  if (/^\/(?!\/)/.test(trimmed)) return trimmed;
+  return /^https?:\/\//i.test(trimmed) ? trimmed : "";
+}
 
 document.addEventListener("DOMContentLoaded", async () => {
   // Chrome first: these are pure DOM and must not depend on the API coming up.
@@ -31,27 +242,84 @@ document.addEventListener("DOMContentLoaded", async () => {
 });
 
 function bindDynamicActionDelegation() {
-  const libBody = document.getElementById("library-table-body");
-  if (libBody && !libBody.dataset.delegated) {
-    libBody.dataset.delegated = "1";
-    libBody.addEventListener("change", (ev) => {
-      const box = ev.target.closest("[data-lib-action='toggle']");
-      if (!box) return;
-      handleReportCheckboxChange(box.dataset.reportId, box.checked);
+  const resolveAssessReport = (id) => {
+    const v = validationSummaryCache?.reports?.find(x => x.reportId === id);
+    const r = (reportsCache || []).find(x => x.id === id);
+    if (!v && !r) return null;
+    return {
+      reportId: id,
+      name: v?.name || r?.name || "Report",
+      path: v?.path || r?.path || "",
+      screenshotUrl: v?.screenshotUrl || null,
+      crystalPreviewThumbUrl: v?.crystalPreviewThumbUrl || null,
+      crystalDesignThumbUrl: v?.crystalDesignThumbUrl || null
+    };
+  };
+
+  const handleAssessAction = (action, id) => {
+    const rep = resolveAssessReport(id);
+    if (!rep) return;
+    if (action === "validate") runSingleReportValidation(rep.reportId);
+    else if (action === "viewer") openInteractiveViewer(rep.reportId, rep.path, "staged");
+    else if (action === "designer") openInteractiveDesigner(rep.reportId, rep.path, "staged");
+    else if (action === "diff") openRdlDiffModal(rep.reportId);
+    else if (action === "compare") openVisualCompareModal(rep.reportId);
+    else if (action === "crystal-inspect") openVisualCompareModal(rep.reportId, false, "crystal-design");
+    else if (action === "logs") openRenderLogs(rep.path);
+    else if (action === "zoom") {
+      const thumb = rep.screenshotUrl || rep.crystalPreviewThumbUrl || rep.crystalDesignThumbUrl;
+      if (thumb) openSnapshotZoom(`${thumb}?t=${valRenderVersion}`, rep.name);
+    }
+  };
+
+  const assessPane = document.getElementById("tab-assess");
+  if (assessPane && !assessPane.dataset.delegated) {
+    assessPane.dataset.delegated = "1";
+    assessPane.addEventListener("change", (ev) => {
+      const box = ev.target.closest("[data-lib-action='toggle'], [data-val-select-id]");
+      if (box) {
+        const id = box.dataset.reportId || box.dataset.valSelectId;
+        handleReportCheckboxChange(id, box.checked);
+        return;
+      }
+      const master = ev.target.closest("[data-val-select-all]");
+      if (master) {
+        toggleSelectAllReports(master.checked);
+      }
     });
-    libBody.addEventListener("click", (ev) => {
+    assessPane.addEventListener("click", (ev) => {
       const empty = ev.target.closest("[data-lib-empty-action]");
       if (empty) {
         if (empty.dataset.libEmptyAction === "retry") refreshLibraryState();
         else switchTab("connections");
         return;
       }
-      const btn = ev.target.closest("[data-lib-action]");
+      const btn = ev.target.closest("[data-val-action], [data-lib-action]");
       if (!btn) return;
+      const action = btn.dataset.valAction || btn.dataset.libAction;
+      if (!action || action === "toggle") return;
       const id = btn.dataset.reportId;
-      const action = btn.dataset.libAction;
-      const rep = (reportsCache || []).find(x => x.id === id);
-      if (action === "validate") selectReportForValidation(id);
+      handleAssessAction(action, id);
+    });
+  }
+
+  const cmpChips = document.getElementById("cmp-mode-chips");
+  if (cmpChips && !cmpChips.dataset.delegated) {
+    cmpChips.dataset.delegated = "1";
+    cmpChips.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-cmp-mode]");
+      if (!btn || typeof setCompareMode !== "function") return;
+      setCompareMode(btn.dataset.cmpMode);
+    });
+  }
+
+  const crystalExports = document.getElementById("crystal-publish-exports");
+  if (crystalExports && !crystalExports.dataset.delegated) {
+    crystalExports.dataset.delegated = "1";
+    crystalExports.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-crystal-export]");
+      if (!btn || typeof downloadCrystalExport !== "function") return;
+      downloadCrystalExport(btn.dataset.crystalExport);
     });
   }
 
@@ -82,29 +350,17 @@ function bindDynamicActionDelegation() {
   if (flaggedHost && !flaggedHost.dataset.delegated) {
     flaggedHost.dataset.delegated = "1";
     flaggedHost.addEventListener("click", (ev) => {
-      const btn = ev.target.closest("[data-flagged-action='inspect']");
+      const btn = ev.target.closest("[data-flagged-action]");
       if (!btn) return;
-      selectReportForValidation(btn.dataset.reportId);
-    });
-  }
-
-  const valGrid = document.getElementById("val-evidence-grid");
-  if (valGrid && !valGrid.dataset.delegated) {
-    valGrid.dataset.delegated = "1";
-    valGrid.addEventListener("click", (ev) => {
-      const el = ev.target.closest("[data-val-action]");
-      if (!el) return;
-      const action = el.dataset.valAction;
-      const id = el.dataset.reportId;
-      const r = validationSummaryCache?.reports?.find(x => x.reportId === id);
-      if (!r) return;
-      if (action === "validate") runSingleReportValidation(r.reportId);
-      else if (action === "viewer") openInteractiveViewer(r.reportId, r.path, "staged");
-      else if (action === "designer") openInteractiveDesigner(r.reportId, r.path, "staged");
-      else if (action === "diff") openRdlDiffModal(r.reportId);
-      else if (action === "compare") openVisualCompareModal(r.reportId);
-      else if (action === "logs") openRenderLogs(r.path);
-      else if (action === "zoom" && r.screenshotUrl) openSnapshotZoom(`${r.screenshotUrl}?t=${valRenderVersion}`, r.name);
+      const id = btn.dataset.reportId;
+      const action = btn.dataset.flaggedAction;
+      if (action === "designer") {
+        const rep = resolveAssessReport(id);
+        if (rep) openInteractiveDesigner(rep.reportId, rep.path, "staged");
+      } else if (action === "inspect") {
+        if (typeof inspectFlaggedReport === "function") inspectFlaggedReport(id);
+        else selectReportForValidation(id);
+      }
     });
   }
 
@@ -232,7 +488,7 @@ async function initApp() {
   try {
     // Resume existing active migration run across reloads; explicit New Run is available in sidebar.
     const existingRun = await Api.getActiveRun();
-    currentRun = existingRun || await Api.createOrGetRun("SSRS Live Migration", "");
+    currentRun = existingRun || await Api.createOrGetRun("Migration Run", "");
 
     // Load global security/preview checkbox & conflict policy state
     try {
@@ -241,6 +497,9 @@ async function initApp() {
       if (trustCb && s) trustCb.checked = !!s["Preview.AllowUntrustedSqlCert"];
       const policyEl = document.getElementById("upload-conflict-policy");
       if (policyEl && s && s["Upload.ConflictPolicy"]) policyEl.value = s["Upload.ConflictPolicy"];
+      if (s && typeof syncCrystalOptionDefaultsFromSettings === "function") {
+        syncCrystalOptionDefaultsFromSettings(s);
+      }
     } catch { }
 
     // Initial polling and refresh
@@ -251,11 +510,15 @@ async function initApp() {
     // Start background status poller
     startPoller();
 
-    // Default to Step 1: Connections
+    const poll = await Api.pollState(currentRun.id);
+
+    // Always land on the Migration Type Chooser so the operator can inspect and pick
+    // the workflow intentionally; any active in-progress run appears in the Resume bar.
+    showMigrationModeChooser(poll);
+
+    // Default to Step 1: Connections / Migration Chooser
     switchTab("connections");
 
-    // If active catalog already has discovered items, update badges
-    const poll = await Api.pollState(currentRun.id);
     if (poll && poll.reportsTotal > 0) {
       updateJourneyBadges(poll);
     }
@@ -273,16 +536,16 @@ async function startFreshRun() {
   if (!confirmed) return;
   beginActivity("new-run", "Starting Fresh Migration Run", "Archiving previous run and initializing workspace...", null);
   try {
-    const ssrsUrl = (document.getElementById("conn-ssrs-url")?.value || "").trim();
-    currentRun = await Api.createOrGetRun("SSRS Live Migration", ssrsUrl, true);
+    currentRun = await Api.createOrGetRun("Migration Run", "", true);
     resetLocalRunState();
     destinationSessionCache = { destinationUrl: "", bearerToken: "" };
     valRenderVersion = Date.now();
     await refreshConnectionsState();
     await refreshLibraryState();
     await refreshDashboardState();
+    showMigrationModeChooser();
     switchTab("connections");
-    showToast("Started a fresh migration run.");
+    showToast("Started a fresh migration run. Select a migration type to begin.");
   } catch (err) {
     showToast("Could not start fresh run: " + err.message);
   } finally {
@@ -291,11 +554,12 @@ async function startFreshRun() {
 }
 
 // -----------------------------------------------------------------------------
-// View & Tab Switching (4-Step Guided Studio + Settings Utilities Modal)
+// View & Tab Switching (3-Step Guided Studio + Settings Utilities Modal)
 // -----------------------------------------------------------------------------
 const TAB_ALIASES = {
   library: "assess",
   dashboard: "assess",
+  validation: "assess",
   migration: "publish",
   cutover: "publish",
 };
@@ -314,9 +578,18 @@ function switchTab(tabName) {
   }
 
   currentTab = resolvedTab;
+  if (resolvedTab !== "connections") {
+    sourceModeSelected = true;
+    const rail = document.getElementById("milestone-rail");
+    if (rail) rail.style.display = "grid";
+  } else {
+    const rail = document.getElementById("milestone-rail");
+    if (rail) rail.style.display = (sourceModeSelected && currentSourceEntryMode !== "scan") ? "grid" : "none";
+  }
+
   updateMilestoneProgression(resolvedTab);
 
-  // Update main 4-step panes with smooth slide animation
+  // Update main 3-step panes with smooth slide animation
   document.querySelectorAll(".tab-pane").forEach(pane => {
     pane.classList.remove("is-active");
     pane.style.display = "none";
@@ -328,11 +601,11 @@ function switchTab(tabName) {
     targetPane.classList.add("is-active");
   }
 
-  if (tabName === "local-folder" && typeof setSourceEntryMode === "function") {
-    setSourceEntryMode("folder", document.getElementById("choice-folder"));
+  if (tabName === "local-folder") {
+    selectMigrationType("folder", false);
   }
 
-  // Keep Step 2 multi-select floating bar scoped to Assess step
+  // Keep Step 2 multi-select bar scoped cleanly
   if (typeof updateSelectedCountUI === "function") {
     updateSelectedCountUI();
   }
@@ -343,7 +616,6 @@ function switchTab(tabName) {
     refreshLibraryState();
     refreshDashboardState();
   }
-  if (resolvedTab === "validation") refreshValidationState();
   if (resolvedTab === "publish") {
     refreshMigrationState();
     refreshCutoverState();
@@ -352,24 +624,37 @@ function switchTab(tabName) {
   highlightNextAction(resolvedTab);
 }
 
-/// Marks the single control that moves the journey forward on the current step.
-/// Nothing previously distinguished "the button that continues" from the half-dozen other
-/// buttons on a pane, which is the reported "I wasn't sure which button to click next".
 const NEXT_ACTION_BY_STEP = {
   connections: "btn-discover-primary",
   assess: "btn-footer-migrate",
-  validation: "btn-validation-continue",
   publish: "btn-start-migration-tab"
 };
 
 function highlightNextAction(tabName) {
   document.querySelectorAll(".is-next-action").forEach(el => el.classList.remove("is-next-action"));
+  if (tabName === "connections" && !sourceModeSelected) return;
 
-  const id = NEXT_ACTION_BY_STEP[tabName];
+  let id = NEXT_ACTION_BY_STEP[tabName];
+  if (tabName === "connections") {
+    if (currentSourceEntryMode === "crystal") id = "btn-crystal-convert";
+    else if (currentSourceEntryMode === "folder") id = "btn-start-lf";
+    else if (currentSourceEntryMode === "scan") id = null;
+  }
   if (!id) return;
   const el = document.getElementById(id);
-  // Only cue a control the operator can actually use right now.
-  if (el && !el.disabled) el.classList.add("is-next-action");
+  if (el && !el.disabled && el.offsetParent !== null) el.classList.add("is-next-action");
+}
+
+function handleStep1PrimaryAction(forceRerun = false) {
+  if (currentSourceEntryMode === "crystal" && typeof startCrystalDiscoveryAndConversion === "function") {
+    return startCrystalDiscoveryAndConversion();
+  }
+  if (currentSourceEntryMode === "folder" && typeof executeLocalFolderMigration === "function") {
+    return executeLocalFolderMigration();
+  }
+  if (typeof saveAndDiscoverCatalog === "function") {
+    return saveAndDiscoverCatalog(!!forceRerun);
+  }
 }
 
 function syncBulkDeleteFromActiveRun() {
@@ -397,8 +682,7 @@ function syncBulkDeleteFromActiveRun() {
 // instead of six hand-maintained copies.
 const JOURNEY_STEPS = [
   { tab: "connections", name: "Source & Target" },
-  { tab: "assess",      name: "Assess & Resolve" },
-  { tab: "validation",  name: "Visual Verify" },
+  { tab: "assess",      name: "Assess & Verify" },
   { tab: "publish",     name: "Publish & Cutover" },
 ];
 
@@ -415,14 +699,21 @@ function updateMilestoneProgression(activeTab) {
 
 function renderSteppers() {
   const markup = JOURNEY_STEPS.map((s, i) =>
-    `<button type="button" class="journey-step" onclick="switchTab('${s.tab}')">` +
+    `<button type="button" class="journey-step" data-step-tab="${escapeHtml(s.tab)}">` +
       `<span class="jstep-num">${i + 1}</span>` +
-      `<span class="jstep-name">${s.name}</span>` +
+      `<span class="jstep-name">${escapeHtml(s.name)}</span>` +
     `</button>`
   ).join('<div class="jstep-divider"></div>');
 
   document.querySelectorAll(".journey-stepper[data-stepper]").forEach(el => {
     el.innerHTML = markup;
+    if (!el.dataset.bound) {
+      el.dataset.bound = "1";
+      el.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-step-tab]");
+        if (btn) switchTab(btn.dataset.stepTab);
+      });
+    }
   });
 }
 
@@ -472,8 +763,13 @@ function startPoller() {
     try {
       const poll = await Api.pollState(currentRun.id);
       if (poll) {
+        if (currentRun && poll.status) currentRun.status = poll.status;
+        if (currentRun && poll.conversionPhaseSummary !== undefined) currentRun.conversionPhaseSummary = poll.conversionPhaseSummary;
         updateJourneyBadges(poll);
         syncServerStageActivity(poll);
+        if (currentTab === "connections" && typeof refreshCrystalConversionProgress === "function") {
+          refreshCrystalConversionProgress(poll);
+        }
         if (currentTab === "assess") {
           refreshDashboardState(poll);
         }
@@ -499,10 +795,29 @@ function syncServerStageActivity(poll) {
   } else if (activeOperations.has("upload-pipeline")) {
     endActivity("upload-pipeline");
   }
+
+  if (poll.status === "Converting") {
+    const total = poll.reportsTotal || 0;
+    const done = poll.reportsConverted || 0;
+    const converting = poll.reportsConverting || 0;
+    const pct = total > 0 ? Math.min(99, Math.round((done / total) * 100)) : null;
+    const detail = `Converted ${done} of ${total} (${converting} active)${poll.conversionPhaseSummary ? " · " + poll.conversionPhaseSummary : ""}`;
+    if (!activeOperations.has("crystal-convert-cta")) {
+      if (activeOperations.has("poll-crystal-convert")) {
+        updateActivity("poll-crystal-convert", detail, pct);
+      } else {
+        beginActivity("poll-crystal-convert", "Converting Crystal Reports (.rpt)", detail, pct);
+      }
+    }
+  } else if (activeOperations.has("poll-crystal-convert")) {
+    endActivity("poll-crystal-convert");
+  }
 }
 
 function updateJourneyBadges(poll) {
-  const ssrsOk = ["Connected", "Fetching", "Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"].includes(poll.status);
+  if (!poll) return;
+  latestPollCache = poll;
+  const ssrsOk = ["Connected", "Fetching", "Converting", "Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"].includes(poll.status);
   const setMilestone = (id, isDone) => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle("done", !!isDone);
@@ -510,31 +825,53 @@ function updateJourneyBadges(poll) {
   const reportsTotal = poll.reportsTotal || 0;
   const reportsValidated = poll.reportsValidated || 0;
   const reportsUploaded = poll.reportsUploaded || 0;
+  const reportsConverted = poll.reportsConverted || 0;
 
   setMilestone("mstep-connections", ssrsOk || (poll.itemsTotal || 0) > 0);
-  setMilestone("mstep-assess", reportsTotal > 0);
-  setMilestone("mstep-validation", reportsValidated > 0);
+  setMilestone("mstep-assess", (reportsTotal > 0 && poll.status !== "Converting") && reportsValidated > 0);
   setMilestone("mstep-publish", poll.status === "CutOver");
 
   const sub1 = document.getElementById("mstep1-sub");
   const sub2 = document.getElementById("mstep2-sub");
-  const sub3 = document.getElementById("mstep3-sub");
   const sub4 = document.getElementById("mstep4-sub");
-  if (sub1) sub1.textContent = reportsTotal > 0 ? `${reportsTotal} Reports Loaded` : (ssrsOk ? "Connected" : "Connect or Drop .RDL");
-  if (sub2) sub2.textContent = reportsTotal > 0 ? `${reportsTotal} Assessed` : "Catalog & Links";
-  if (sub3) sub3.textContent = reportsValidated > 0 ? `${reportsValidated}/${reportsTotal || 0} Validated` : "Playwright & Diff";
-  if (sub4) sub4.textContent = poll.status === "CutOver" ? "Cutover Complete" : (reportsUploaded > 0 ? `${reportsUploaded}/${reportsTotal || 0} Uploaded` : "4-Stage & URL Shim");
+  if (sub1) {
+    sub1.textContent = poll.status === "Converting"
+      ? `Converting ${reportsConverted}/${reportsTotal || 0}`
+      : (reportsTotal > 0 ? `${reportsTotal} Reports Loaded` : (ssrsOk ? "Connected" : "Source Intake & Options"));
+  }
+  if (sub2) {
+    sub2.textContent = reportsValidated > 0
+      ? `${reportsTotal} Assessed · ${reportsValidated} Verified`
+      : (reportsTotal > 0 ? `${reportsTotal} Assessed` : "Readiness, Compare & Edit");
+  }
+  if (sub4) sub4.textContent = poll.status === "CutOver"
+    ? "Cutover Complete"
+    : (reportsUploaded > 0
+      ? `${reportsUploaded}/${reportsTotal || 0} Uploaded`
+      : (isCrystalRun() ? "Upload & Export Package" : "Upload & URL Shim"));
 
   const topbarStatus = document.getElementById("topbar-run-status");
   const topbarDot = document.getElementById("topbar-pulse-dot");
   if (topbarStatus) {
-    const runName = (currentRun && currentRun.name) ? currentRun.name : "Active Run";
-    const countSuffix = reportsTotal > 0 ? ` · ${reportsTotal} reports` : "";
-    topbarStatus.textContent = `${runName} · ${poll.status || "Ready"}${countSuffix}`;
+    const activeChooserOnly = !sourceModeSelected && !hasActiveRunProgress(currentRun, poll);
+    if (activeChooserOnly) {
+      topbarStatus.textContent = "Select a migration workflow";
+    } else {
+      const runName = sourceModeSelected
+        ? getModeDisplayLabel(currentSourceEntryMode)
+        : getRunDisplayName(currentRun);
+      if (poll.status === "Converting") {
+        const phase = poll.conversionPhaseSummary ? ` · ${poll.conversionPhaseSummary}` : "";
+        topbarStatus.textContent = `${runName} · Converting ${reportsConverted}/${reportsTotal}${phase}`;
+      } else {
+        const countSuffix = reportsTotal > 0 ? ` · ${reportsTotal} reports` : "";
+        topbarStatus.textContent = `${runName} · ${poll.status || "Ready"}${countSuffix}`;
+      }
+    }
   }
   if (topbarDot) {
     topbarDot.classList.remove("warn", "info");
-    if (["Fetching", "Validating", "Uploading"].includes(poll.status)) {
+    if (["Fetching", "Validating", "Uploading", "Converting"].includes(poll.status)) {
       topbarDot.classList.add("info");
     } else if (poll.status !== "CutOver" && !ssrsOk) {
       topbarDot.classList.add("warn");
