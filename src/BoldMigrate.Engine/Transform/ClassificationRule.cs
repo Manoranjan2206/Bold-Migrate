@@ -22,6 +22,9 @@ public class ClassificationRule
 
     [JsonPropertyName("article")]
     public string Article { get; set; } = string.Empty;
+
+    [JsonPropertyName("appliesTo")]
+    public string[]? AppliesTo { get; set; }
 }
 
 public class RulesFileFormat

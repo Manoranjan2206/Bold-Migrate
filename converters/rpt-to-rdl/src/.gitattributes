@@ -1,9 +1,0 @@
-# Ported byte for byte from the improved converter (T-063). Multi-line verbatim strings in these files become the
-# RDL <Code> element, so their line endings are output bytes; core.autocrlf must not rewrite them on checkout.
-Pipeline.cs -text
-Extraction/** -text
-Formula/** -text
-Mapping/** -text
-Model/** -text
-Rdl/** -text
-Validation/** -text

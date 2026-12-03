@@ -21,6 +21,14 @@ public static class ErrorCatalogue
     public const string Src007 = "SRC-007";
     public const string Src008 = "SRC-008";
     public const string Src009 = "SRC-009";
+    public const string Src010 = "SRC-010";
+
+    // Crystal Reports Conversion Errors (CRY) & Licensing (LIC)
+    public const string Cry001 = "CRY-001";
+    public const string Cry002 = "CRY-002";
+    public const string Cry003 = "CRY-003";
+    public const string Cry004 = "CRY-004";
+    public const string Lic001 = "LIC-001";
 
     // Destination Server Errors (DST)
     public const string Dst001 = "DST-001";
@@ -100,6 +108,38 @@ public static class ErrorCatalogue
             "Source Server",
             "Repeated 429 or 503 from the source",
             "The SSRS server is refusing requests because it is busy. We have slowed down and will keep going. If this continues, run the migration outside business hours."),
+        [Src010] = new(
+            Src010,
+            "Source Server",
+            "Crystal .rpt file is not a valid OLE compound document",
+            "The file '{fileName}' is not a valid Crystal Reports OLE compound document and was skipped before conversion. It may be corrupt, an XML template, or renamed from another format. Re-save the report in SAP Crystal Reports or remove it from the source folder."),
+
+        // Crystal Reports Conversion & Licensing
+        [Cry001] = new(
+            Cry001,
+            "Crystal Conversion",
+            "Crystal conversion attempted on a non-Windows host",
+            "Crystal Reports (.rpt) conversion cannot run on this non-Windows host. SAP Crystal Reports relies on a Windows-only native print engine. Run Bold Migrate on a Windows machine with the SAP Crystal Reports runtime installed to convert .rpt files."),
+        [Cry002] = new(
+            Cry002,
+            "Crystal Conversion",
+            "SAP Crystal Reports runtime is not installed in the GAC",
+            "The SAP Crystal Reports runtime assemblies were not found on this machine. Bold Migrate requires CrystalDecisions.CrystalReports.Engine in the .NET Framework GAC to read .rpt files. Install the SAP Crystal Reports runtime MSI (CRRuntime_32bit or CRRuntime_64bit) and re-run preflight."),
+        [Cry003] = new(
+            Cry003,
+            "Crystal Conversion",
+            "No Crystal conversion worker matches the installed runtime bitness",
+            "No compatible Crystal conversion worker binary was found for the installed Crystal Reports runtime. The worker process bitness (x86 or x64) must match the installed CRRuntime MSI. Deploy the matching worker binaries or install the matching Crystal runtime, then run preflight again."),
+        [Cry004] = new(
+            Cry004,
+            "Crystal Conversion",
+            "crpe32.dll failed to load on an STA thread",
+            "The Crystal Reports native print engine (crpe32.dll) failed to initialize. A Crystal runtime file or Visual C++ redistributable may be missing or damaged. Repair the SAP Crystal Reports runtime installation and re-run preflight."),
+        [Lic001] = new(
+            Lic001,
+            "Licensing",
+            "Bold Reports license key is missing, expired, or invalid",
+            "A valid Bold Reports license key was not found for Crystal RDL verification. Bold Reports requires an active license to validate converted RDL output and capture previews. Add your Bold Reports license key in the Crystal credentials setup and run preflight again."),
 
         // Destination
         [Dst001] = new(

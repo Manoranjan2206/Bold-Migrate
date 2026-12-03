@@ -44,7 +44,7 @@ public sealed class SharedDataSourceDefinition
         {
             using var stream = new MemoryStream(content);
             // DTDs are never legitimate in a data source definition; refusing them blocks XXE.
-            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             doc = XDocument.Load(reader);
         }
         catch (XmlException)

@@ -1,9 +1,0 @@
-.job-output {
-    max-height: 24rem;
-    overflow-y: auto;
-    white-space: pre-wrap;
-}
-
-#convertForm .form-control {
-    max-width: 32rem;
-}

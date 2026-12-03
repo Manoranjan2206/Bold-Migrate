@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\BoldMigrate.Core\BoldMigrate.Core.csproj" />
     <ProjectReference Include="..\BoldMigrate.Infrastructure\BoldMigrate.Infrastructure.csproj" />
+    <ProjectReference Include="..\BoldMigrate.Workers.Protocol\BoldMigrate.Workers.Protocol.csproj" />
   </ItemGroup>
 
   <ItemGroup>

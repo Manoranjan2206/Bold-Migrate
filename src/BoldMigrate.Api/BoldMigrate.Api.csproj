@@ -37,6 +37,7 @@
     <ProjectReference Include="..\BoldMigrate.Core\BoldMigrate.Core.csproj" />
     <ProjectReference Include="..\BoldMigrate.Infrastructure\BoldMigrate.Infrastructure.csproj" />
     <ProjectReference Include="..\BoldMigrate.Engine\BoldMigrate.Engine.csproj" />
+    <ProjectReference Include="..\BoldMigrate.Workers.Protocol\BoldMigrate.Workers.Protocol.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -45,5 +46,22 @@
       <Link>data\compatibility-rules.json</Link>
     </None>
   </ItemGroup>
+
+  <Target Name="CopyCrystalWorkerIfBuilt" AfterTargets="Build;Publish">
+    <PropertyGroup>
+      <_WorkerBinDir>$(MSBuildThisFileDirectory)..\BoldMigrate.Workers.Crystal\bin\$(Configuration)\</_WorkerBinDir>
+    </PropertyGroup>
+    <ItemGroup Condition="Exists('$(_WorkerBinDir)BoldMigrate.Workers.Crystal.exe')">
+      <_CrystalWorkerFiles Include="$(_WorkerBinDir)**\*" Exclude="$(_WorkerBinDir)Logs\**\*;$(_WorkerBinDir).env" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_CrystalWorkerFiles)"
+          DestinationFiles="@(_CrystalWorkerFiles->'$(OutputPath)crystal-worker\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_WorkerBinDir)BoldMigrate.Workers.Crystal.exe')" />
+    <Copy SourceFiles="@(_CrystalWorkerFiles)"
+          DestinationFiles="@(_CrystalWorkerFiles->'$(PublishDir)crystal-worker\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_WorkerBinDir)BoldMigrate.Workers.Crystal.exe') And '$(PublishDir)' != ''" />
+  </Target>
 
 </Project>

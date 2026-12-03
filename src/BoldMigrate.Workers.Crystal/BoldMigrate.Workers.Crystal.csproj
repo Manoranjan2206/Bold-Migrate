@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <Platforms>x64;x86</Platforms>
+    <LangVersion>latest</LangVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <ApplicationIcon>boldicon.ico</ApplicationIcon>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+    <RootNamespace>BoldMigrate.Workers.Crystal</RootNamespace>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Platform)' == 'x86'">
+    <PlatformTarget>x86</PlatformTarget>
+    <AssemblyName>BoldMigrate.Workers.Crystal.x86</AssemblyName>
+    <AppConfig>App.x86.config</AppConfig>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Platform)' != 'x86'">
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>BoldMigrate.Workers.Crystal</AssemblyName>
+    <AppConfig>App.config</AppConfig>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>..\BoldMigrate.Crystal.Assemblies\Newtonsoft.Json.dll</HintPath>
+    </Reference>
+    <Reference Include="BoldReports.WPF">
+      <HintPath>..\BoldMigrate.Crystal.Assemblies\BoldReports.WPF.dll</HintPath>
+    </Reference>
+    <Reference Include="Bold.Licensing">
+      <HintPath>..\BoldMigrate.Crystal.Assemblies\Bold.Licensing.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BoldMigrate.Crystal.Engine\BoldMigrate.Crystal.Engine.csproj" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="Platform" />
+    <ProjectReference Include="..\BoldMigrate.Workers.Protocol\BoldMigrate.Workers.Protocol.csproj" SetPlatform="Platform=AnyCPU" GlobalPropertiesToRemove="Platform" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="App.config" />
+    <None Include="App.x86.config" />
+    <None Include="studio.settings.ini" />
+    <None Include="env.template.json" />
+  </ItemGroup>
+
+  <!-- Keep .env cleanly in the output root (developers' .env if present, else tracked env.template.json when no .env exists). -->
+  <Target Name="GenerateLicenseFile" AfterTargets="Build">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory).env" DestinationFiles="$(OutputPath).env" OverwriteReadOnlyFiles="true" Condition="Exists('$(MSBuildThisFileDirectory).env')" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)env.template.json" DestinationFiles="$(OutputPath).env" Condition="!Exists('$(MSBuildThisFileDirectory).env') And !Exists('$(OutputPath).env')" />
+  </Target>
+
+  <Target Name="OrganizeBuildOutput" AfterTargets="GenerateLicenseFile">
+    <MakeDir Directories="$(OutputPath)Dependencies" />
+    <ItemGroup>
+      <DependenciesToMove Include="$(OutputPath)*.dll" Exclude="$(OutputPath)Dependencies\**\*.*" />
+      <DependenciesToMove Include="$(OutputPath)*.pdb" Exclude="$(OutputPath)Dependencies\**\*.*" />
+      <DependenciesToMove Include="$(OutputPath)*.xml" Exclude="$(OutputPath)Dependencies\**\*.*" />
+    </ItemGroup>
+    <Move SourceFiles="@(DependenciesToMove)" DestinationFiles="@(DependenciesToMove -> '$(OutputPath)Dependencies\%(Filename)%(Extension)')" OverwriteReadOnlyFiles="true" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)studio.settings.ini" DestinationFolder="$(OutputPath)Dependencies" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

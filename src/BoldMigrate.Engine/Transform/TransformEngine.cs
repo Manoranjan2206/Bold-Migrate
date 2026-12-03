@@ -71,7 +71,7 @@ public class TransformEngine
         try
         {
             using var ms = new MemoryStream(cleanBytes);
-            using var reader = XmlReader.Create(ms, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+            using var reader = XmlReader.Create(ms, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             doc = XDocument.Load(reader);
         }
         catch (Exception ex)

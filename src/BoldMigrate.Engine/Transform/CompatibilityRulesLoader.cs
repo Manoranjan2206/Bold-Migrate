@@ -106,7 +106,12 @@ public class CompatibilityRulesLoader
                 new() { Code = "CF-SHARED-DSET", XPath = "//*[local-name()='SharedDataSet']", BucketStr = "Clean", Message = "Uses a shared dataset.", Article = "https://support.boldreports.com/kb/shared-datasets" },
                 new() { Code = "CF-SHARED-DS", XPath = "//*[local-name()='DataSourceReference']", BucketStr = "Clean", Message = "Uses a shared data source.", Article = "https://support.boldreports.com/kb/shared-datasources" },
                 new() { Code = "CF-DOCMAP", XPath = "//*[local-name()='DocumentMapLabel']", BucketStr = "Clean", Message = "Uses a document map.", Article = "https://support.boldreports.com/kb/document-maps" },
-                new() { Code = "CF-UNSUPPORTED-TYPE", XPath = "", BucketStr = "NeedsReview", Message = "Uses an item type that needs review.", Article = "https://support.boldreports.com/kb/unsupported-types" }
+                new() { Code = "CF-UNSUPPORTED-TYPE", XPath = "", BucketStr = "NeedsReview", Message = "Uses an item type that needs review.", Article = "https://support.boldreports.com/kb/unsupported-types" },
+                new() { Code = "CR-UNMAPPED", XPath = "", BucketStr = "NeedsReview", Message = "One or more Crystal report properties or formula expressions did not have an automated mapping and need manual verification.", Article = "https://support.boldreports.com/kb/crystal-reports-formulas", AppliesTo = ["Rpt"] },
+                new() { Code = "CR-NO-EQUIV", XPath = "", BucketStr = "NeedsReview", Message = "The Crystal report uses constructs with no direct SSRS RDL equivalent; review the fidelity ledger before cutover.", Article = "https://support.boldreports.com/kb/unsupported-types", AppliesTo = ["Rpt"] },
+                new() { Code = "CR-SUBREPORT-ONDEMAND", XPath = "", BucketStr = "NeedsReview", Message = "On-demand Crystal subreports render inline or via drillthrough actions in RDL.", Article = "https://support.boldreports.com/kb/subreports", AppliesTo = ["Rpt"] },
+                new() { Code = "CR-CROSSTAB", XPath = "", BucketStr = "AutoFixed", Message = "Crystal Cross-Tab recovered into an RDL Tablix matrix.", Article = "https://support.boldreports.com/kb/crystal-reports-crosstabs", AppliesTo = ["Rpt"] },
+                new() { Code = "CR-CHART-TEMPLATE", XPath = "", BucketStr = "AutoFixed", Message = "Crystal chart template colors and styles recovered into an RDL Chart.", Article = "https://support.boldreports.com/kb/crystal-reports-charts", AppliesTo = ["Rpt"] }
             }
         };
     }

@@ -28,4 +28,13 @@ public class CatalogItemDto
 
     [JsonPropertyName("modifiedUtc")]
     public DateTime ModifiedUtc { get; set; }
+
+    [JsonPropertyName("sourceFormat")]
+    public SourceItemFormat SourceFormat { get; set; } = SourceItemFormat.Unknown;
+
+    [JsonPropertyName("sourceContentHash")]
+    public string? SourceContentHash { get; set; }
+
+    [JsonPropertyName("errorCode")]
+    public string? ErrorCode { get; set; }
 }

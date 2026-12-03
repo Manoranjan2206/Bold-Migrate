@@ -1,7 +1,11 @@
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using BoldMigrate.Core.Configuration;
+using BoldMigrate.Core.Enums;
 using BoldMigrate.Core.Interfaces;
+using BoldMigrate.Engine.Conversion;
+using BoldMigrate.Engine.Logging;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BoldMigrate.Api.Controllers;
@@ -10,11 +14,19 @@ namespace BoldMigrate.Api.Controllers;
 [Route("api/diagnostics")]
 public class DiagnosticsController : ControllerBase
 {
+    private static readonly JsonSerializerOptions PrettyJson = new() { WriteIndented = true };
     private readonly IMigrationStore _store;
+    private readonly ICrystalPreflightService _preflight;
+    private readonly MigrationSettings _settings;
 
-    public DiagnosticsController(IMigrationStore store)
+    public DiagnosticsController(
+        IMigrationStore store,
+        ICrystalPreflightService preflight,
+        MigrationSettings settings)
     {
         _store = store;
+        _preflight = preflight;
+        _settings = settings;
     }
 
     [HttpGet("runs/{id:guid}/support-bundle")]
@@ -33,21 +45,40 @@ public class DiagnosticsController : ControllerBase
             var runEntry = archive.CreateEntry("run.json");
             using (var writer = new StreamWriter(runEntry.Open()))
             {
-                await writer.WriteAsync(JsonSerializer.Serialize(run, new JsonSerializerOptions { WriteIndented = true }));
+                await writer.WriteAsync(Redactor.RedactSecrets(JsonSerializer.Serialize(run, PrettyJson)));
             }
 
             // 2. reports.json
             var reportsEntry = archive.CreateEntry("reports.json");
             using (var writer = new StreamWriter(reportsEntry.Open()))
             {
-                await writer.WriteAsync(JsonSerializer.Serialize(reports, new JsonSerializerOptions { WriteIndented = true }));
+                await writer.WriteAsync(Redactor.RedactSecrets(JsonSerializer.Serialize(reports, PrettyJson)));
             }
 
             // 3. audit-events.json
             var auditEntry = archive.CreateEntry("audit-events.json");
             using (var writer = new StreamWriter(auditEntry.Open()))
             {
-                await writer.WriteAsync(JsonSerializer.Serialize(audits, new JsonSerializerOptions { WriteIndented = true }));
+                await writer.WriteAsync(Redactor.RedactSecrets(JsonSerializer.Serialize(audits, PrettyJson)));
+            }
+
+            // 4. Crystal fidelity findings & preflight diagnostics when SourceKind is Crystal
+            if (run.SourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload)
+            {
+                var findings = await _store.GetFidelityFindingsByRunAsync(id, ct);
+                var findingsEntry = archive.CreateEntry("fidelity-findings.json");
+                using (var writer = new StreamWriter(findingsEntry.Open()))
+                {
+                    await writer.WriteAsync(Redactor.RedactSecrets(JsonSerializer.Serialize(findings, PrettyJson)));
+                }
+
+                var preflight = await _preflight.RunPreflightAsync(
+                    run.SourceKind, run.SourceFolderPath, _settings.AllowedLocalFolderRoots, ct);
+                var preflightEntry = archive.CreateEntry("crystal-preflight.json");
+                using (var writer = new StreamWriter(preflightEntry.Open()))
+                {
+                    await writer.WriteAsync(Redactor.RedactSecrets(JsonSerializer.Serialize(preflight, PrettyJson)));
+                }
             }
         }
 

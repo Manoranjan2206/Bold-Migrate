@@ -27,6 +27,9 @@ public sealed class StagedReportServer : ReportingServer
     private readonly ILogger _logger;
     private readonly bool _allowUntrustedSqlCert;
 
+    internal StagedCatalog Catalog => _catalog;
+    internal string CurrentFolder => CurrentContextFolder;
+
     // Folder of the report currently being processed; data source, dataset and subreport
     // references inside it are relative to this folder (isolated per async execution context).
     private readonly AsyncLocal<string?> _contextFolder = new();

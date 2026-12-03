@@ -44,6 +44,15 @@ public class CatalogItem
     [JsonPropertyName("destinationItemId")]
     public string? DestinationItemId { get; set; }
 
+    [JsonPropertyName("sourceFormat")]
+    public SourceItemFormat SourceFormat { get; set; } = SourceItemFormat.Rdl;
+
+    [JsonPropertyName("sourceContentHash")]
+    public string? SourceContentHash { get; set; }
+
+    [JsonPropertyName("convertedRelativePath")]
+    public string? ConvertedRelativePath { get; set; }
+
     [JsonIgnore]
     public MigrationRun? MigrationRun { get; set; }
 

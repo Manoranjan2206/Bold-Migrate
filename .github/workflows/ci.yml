@@ -42,7 +42,15 @@ jobs:
       - name: Build
         run: dotnet build BoldMigrate.slnx --configuration Release --no-restore
 
-      - name: Test
+      - name: Build x86 Crystal worker & tools (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          dotnet build src/BoldMigrate.Workers.Crystal/BoldMigrate.Workers.Crystal.csproj --configuration Release -p:Platform=x86
+          dotnet build src/BoldMigrate.Crystal.Tools/BoldRender/BoldRender.csproj --configuration Release -p:Platform=x86
+          dotnet build src/BoldMigrate.Crystal.Tools/CrystalPreview/CrystalPreview.csproj --configuration Release -p:Platform=x86
+
+      - name: Test (Windows — full solution including net48 Crystal suite)
+        if: runner.os == 'Windows'
         run: >
           dotnet test BoldMigrate.slnx
           --configuration Release
@@ -50,6 +58,13 @@ jobs:
           --logger "trx;LogFileName=test-results.trx"
           --collect:"XPlat Code Coverage"
           --results-directory ./TestResults
+
+      - name: Test (Linux — .NET 10 platform suites)
+        if: runner.os != 'Windows'
+        run: |
+          dotnet test tests/BoldMigrate.Core.Tests/BoldMigrate.Core.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=core-results.trx" --collect:"XPlat Code Coverage" --results-directory ./TestResults
+          dotnet test tests/BoldMigrate.Engine.Tests/BoldMigrate.Engine.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=engine-results.trx" --collect:"XPlat Code Coverage" --results-directory ./TestResults
+          dotnet test tests/BoldMigrate.Api.Tests/BoldMigrate.Api.Tests.csproj --configuration Release --no-build --logger "trx;LogFileName=api-results.trx" --collect:"XPlat Code Coverage" --results-directory ./TestResults
 
       - name: Upload test results
         if: always()

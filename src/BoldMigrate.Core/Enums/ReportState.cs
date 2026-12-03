@@ -22,5 +22,6 @@ public enum ReportState
     ValidationFailed,
     Approved,
     Flagged,
-    Excluded
+    Excluded,
+    Converting
 }

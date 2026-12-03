@@ -71,6 +71,13 @@ public static class ReportStateMachine
         (ReportState.Queued, ReportState.Analysed),
         (ReportState.Uploaded, ReportState.Analysed),
         (ReportState.UploadFailed, ReportState.Analysed),
+        // Non-RDL source conversion lifecycle transitions (e.g. Crystal .rpt -> RDL)
+        (ReportState.Discovered, ReportState.Converting),
+        (ReportState.Converting, ReportState.Analysed),
+        (ReportState.Converting, ReportState.Blocked),
+        (ReportState.Converting, ReportState.Discovered),
+        (ReportState.Analysed, ReportState.Converting),
+        (ReportState.Blocked, ReportState.Analysed),
     };
 
     /// <summary>

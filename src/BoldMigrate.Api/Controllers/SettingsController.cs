@@ -65,7 +65,36 @@ public class SettingsController : ControllerBase
             ValidationRenderDpi = _settings.ValidationRenderDpi,
             UrlShimEnabled = newSettings.UrlShimEnabled,
             UrlShimListenPath = newSettings.UrlShimListenPath,
-            PreviewAllowUntrustedSqlCert = newSettings.PreviewAllowUntrustedSqlCert
+            PreviewAllowUntrustedSqlCert = newSettings.PreviewAllowUntrustedSqlCert,
+            ConversionKeepEvidence = newSettings.ConversionKeepEvidence,
+            ConversionMaxParallel = newSettings.ConversionMaxParallel,
+            ConversionTimeoutSeconds = newSettings.ConversionTimeoutSeconds,
+            ConversionDesignerMode = string.IsNullOrWhiteSpace(newSettings.ConversionDesignerMode)
+                ? _settings.ConversionDesignerMode
+                : newSettings.ConversionDesignerMode.Trim(),
+            ConversionDesignerSeconds = newSettings.ConversionDesignerSeconds,
+            ConversionComparePreview = string.IsNullOrWhiteSpace(newSettings.ConversionComparePreview)
+                ? _settings.ConversionComparePreview
+                : newSettings.ConversionComparePreview.Trim(),
+            ConversionPreviewPages = newSettings.ConversionPreviewPages,
+            ConversionDesignImageMatch = newSettings.ConversionDesignImageMatch,
+            ConversionPreviewMatch = newSettings.ConversionPreviewMatch,
+            ConversionPreviewRadius = newSettings.ConversionPreviewRadius,
+            ConversionAcceptRate = newSettings.ConversionAcceptRate,
+            ConversionDesignTarget = newSettings.ConversionDesignTarget,
+            ConversionExpressionLoops = newSettings.ConversionExpressionLoops,
+            ConversionMarkerStyle = string.IsNullOrWhiteSpace(newSettings.ConversionMarkerStyle)
+                ? _settings.ConversionMarkerStyle
+                : newSettings.ConversionMarkerStyle.Trim(),
+            ConversionRepairExpressions = newSettings.ConversionRepairExpressions,
+            ConversionAiEnabled = newSettings.ConversionAiEnabled,
+            ConversionAiModel = string.IsNullOrWhiteSpace(newSettings.ConversionAiModel)
+                ? _settings.ConversionAiModel
+                : newSettings.ConversionAiModel.Trim(),
+            ConversionAiAttempts = newSettings.ConversionAiAttempts,
+            ConversionAiStall = newSettings.ConversionAiStall,
+            ConversionAiImages = newSettings.ConversionAiImages,
+            ConversionDataFolders = newSettings.ConversionDataFolders
         };
 
         var (valid, error) = candidate.ValidateAndNormalize();
@@ -132,6 +161,48 @@ public class SettingsController : ControllerBase
                 settings.UrlShimListenPath = persisted.UrlShimListenPath;
             if (persisted.PreviewAllowUntrustedSqlCert.HasValue)
                 settings.PreviewAllowUntrustedSqlCert = persisted.PreviewAllowUntrustedSqlCert.Value;
+            if (persisted.ConversionKeepEvidence.HasValue)
+                settings.ConversionKeepEvidence = persisted.ConversionKeepEvidence.Value;
+            if (persisted.ConversionMaxParallel.HasValue)
+                settings.ConversionMaxParallel = persisted.ConversionMaxParallel.Value;
+            if (persisted.ConversionTimeoutSeconds.HasValue)
+                settings.ConversionTimeoutSeconds = persisted.ConversionTimeoutSeconds.Value;
+            if (!string.IsNullOrWhiteSpace(persisted.ConversionDesignerMode))
+                settings.ConversionDesignerMode = persisted.ConversionDesignerMode;
+            if (persisted.ConversionDesignerSeconds.HasValue)
+                settings.ConversionDesignerSeconds = persisted.ConversionDesignerSeconds.Value;
+            if (!string.IsNullOrWhiteSpace(persisted.ConversionComparePreview))
+                settings.ConversionComparePreview = persisted.ConversionComparePreview;
+            if (persisted.ConversionPreviewPages.HasValue)
+                settings.ConversionPreviewPages = persisted.ConversionPreviewPages.Value;
+            if (persisted.ConversionDesignImageMatch.HasValue)
+                settings.ConversionDesignImageMatch = persisted.ConversionDesignImageMatch.Value;
+            if (persisted.ConversionPreviewMatch.HasValue)
+                settings.ConversionPreviewMatch = persisted.ConversionPreviewMatch.Value;
+            if (persisted.ConversionPreviewRadius.HasValue)
+                settings.ConversionPreviewRadius = persisted.ConversionPreviewRadius.Value;
+            if (persisted.ConversionAcceptRate.HasValue)
+                settings.ConversionAcceptRate = persisted.ConversionAcceptRate.Value;
+            if (persisted.ConversionDesignTarget.HasValue)
+                settings.ConversionDesignTarget = persisted.ConversionDesignTarget.Value;
+            if (persisted.ConversionExpressionLoops.HasValue)
+                settings.ConversionExpressionLoops = persisted.ConversionExpressionLoops.Value;
+            if (!string.IsNullOrWhiteSpace(persisted.ConversionMarkerStyle))
+                settings.ConversionMarkerStyle = persisted.ConversionMarkerStyle;
+            if (persisted.ConversionRepairExpressions.HasValue)
+                settings.ConversionRepairExpressions = persisted.ConversionRepairExpressions.Value;
+            if (persisted.ConversionAiEnabled.HasValue)
+                settings.ConversionAiEnabled = persisted.ConversionAiEnabled.Value;
+            if (!string.IsNullOrWhiteSpace(persisted.ConversionAiModel))
+                settings.ConversionAiModel = persisted.ConversionAiModel;
+            if (persisted.ConversionAiAttempts.HasValue)
+                settings.ConversionAiAttempts = persisted.ConversionAiAttempts.Value;
+            if (persisted.ConversionAiStall.HasValue)
+                settings.ConversionAiStall = persisted.ConversionAiStall.Value;
+            if (persisted.ConversionAiImages.HasValue)
+                settings.ConversionAiImages = persisted.ConversionAiImages.Value;
+            if (persisted.ConversionDataFolders != null)
+                settings.ConversionDataFolders = persisted.ConversionDataFolders;
 
             settings.ValidateAndNormalize();
         }
@@ -162,7 +233,28 @@ public class SettingsController : ControllerBase
                 StagingDeleteOnClose = settings.StagingDeleteOnClose,
                 UrlShimEnabled = settings.UrlShimEnabled,
                 UrlShimListenPath = settings.UrlShimListenPath,
-                PreviewAllowUntrustedSqlCert = settings.PreviewAllowUntrustedSqlCert
+                PreviewAllowUntrustedSqlCert = settings.PreviewAllowUntrustedSqlCert,
+                ConversionKeepEvidence = settings.ConversionKeepEvidence,
+                ConversionMaxParallel = settings.ConversionMaxParallel,
+                ConversionTimeoutSeconds = settings.ConversionTimeoutSeconds,
+                ConversionDesignerMode = settings.ConversionDesignerMode,
+                ConversionDesignerSeconds = settings.ConversionDesignerSeconds,
+                ConversionComparePreview = settings.ConversionComparePreview,
+                ConversionPreviewPages = settings.ConversionPreviewPages,
+                ConversionDesignImageMatch = settings.ConversionDesignImageMatch,
+                ConversionPreviewMatch = settings.ConversionPreviewMatch,
+                ConversionPreviewRadius = settings.ConversionPreviewRadius,
+                ConversionAcceptRate = settings.ConversionAcceptRate,
+                ConversionDesignTarget = settings.ConversionDesignTarget,
+                ConversionExpressionLoops = settings.ConversionExpressionLoops,
+                ConversionMarkerStyle = settings.ConversionMarkerStyle,
+                ConversionRepairExpressions = settings.ConversionRepairExpressions,
+                ConversionAiEnabled = settings.ConversionAiEnabled,
+                ConversionAiModel = settings.ConversionAiModel,
+                ConversionAiAttempts = settings.ConversionAiAttempts,
+                ConversionAiStall = settings.ConversionAiStall,
+                ConversionAiImages = settings.ConversionAiImages,
+                ConversionDataFolders = settings.ConversionDataFolders
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             System.IO.File.WriteAllText(path, json);
@@ -187,6 +279,27 @@ public class SettingsController : ControllerBase
         dst.UrlShimEnabled = src.UrlShimEnabled;
         dst.UrlShimListenPath = src.UrlShimListenPath;
         dst.PreviewAllowUntrustedSqlCert = src.PreviewAllowUntrustedSqlCert;
+        dst.ConversionKeepEvidence = src.ConversionKeepEvidence;
+        dst.ConversionMaxParallel = src.ConversionMaxParallel;
+        dst.ConversionTimeoutSeconds = src.ConversionTimeoutSeconds;
+        dst.ConversionDesignerMode = src.ConversionDesignerMode;
+        dst.ConversionDesignerSeconds = src.ConversionDesignerSeconds;
+        dst.ConversionComparePreview = src.ConversionComparePreview;
+        dst.ConversionPreviewPages = src.ConversionPreviewPages;
+        dst.ConversionDesignImageMatch = src.ConversionDesignImageMatch;
+        dst.ConversionPreviewMatch = src.ConversionPreviewMatch;
+        dst.ConversionPreviewRadius = src.ConversionPreviewRadius;
+        dst.ConversionAcceptRate = src.ConversionAcceptRate;
+        dst.ConversionDesignTarget = src.ConversionDesignTarget;
+        dst.ConversionExpressionLoops = src.ConversionExpressionLoops;
+        dst.ConversionMarkerStyle = src.ConversionMarkerStyle;
+        dst.ConversionRepairExpressions = src.ConversionRepairExpressions;
+        dst.ConversionAiEnabled = src.ConversionAiEnabled;
+        dst.ConversionAiModel = src.ConversionAiModel;
+        dst.ConversionAiAttempts = src.ConversionAiAttempts;
+        dst.ConversionAiStall = src.ConversionAiStall;
+        dst.ConversionAiImages = src.ConversionAiImages;
+        dst.ConversionDataFolders = src.ConversionDataFolders;
     }
 
     private sealed class PersistedSettingsDto
@@ -215,5 +328,47 @@ public class SettingsController : ControllerBase
         public string? UrlShimListenPath { get; set; }
         [JsonPropertyName("Preview.AllowUntrustedSqlCert")]
         public bool? PreviewAllowUntrustedSqlCert { get; set; }
+        [JsonPropertyName("Conversion.KeepEvidence")]
+        public bool? ConversionKeepEvidence { get; set; }
+        [JsonPropertyName("Conversion.MaxParallel")]
+        public int? ConversionMaxParallel { get; set; }
+        [JsonPropertyName("Conversion.TimeoutSeconds")]
+        public int? ConversionTimeoutSeconds { get; set; }
+        [JsonPropertyName("Conversion.DesignerMode")]
+        public string? ConversionDesignerMode { get; set; }
+        [JsonPropertyName("Conversion.DesignerSeconds")]
+        public int? ConversionDesignerSeconds { get; set; }
+        [JsonPropertyName("Conversion.ComparePreview")]
+        public string? ConversionComparePreview { get; set; }
+        [JsonPropertyName("Conversion.PreviewPages")]
+        public int? ConversionPreviewPages { get; set; }
+        [JsonPropertyName("Conversion.DesignImageMatch")]
+        public decimal? ConversionDesignImageMatch { get; set; }
+        [JsonPropertyName("Conversion.PreviewMatch")]
+        public decimal? ConversionPreviewMatch { get; set; }
+        [JsonPropertyName("Conversion.PreviewRadius")]
+        public int? ConversionPreviewRadius { get; set; }
+        [JsonPropertyName("Conversion.AcceptRate")]
+        public int? ConversionAcceptRate { get; set; }
+        [JsonPropertyName("Conversion.DesignTarget")]
+        public int? ConversionDesignTarget { get; set; }
+        [JsonPropertyName("Conversion.ExpressionLoops")]
+        public int? ConversionExpressionLoops { get; set; }
+        [JsonPropertyName("Conversion.MarkerStyle")]
+        public string? ConversionMarkerStyle { get; set; }
+        [JsonPropertyName("Conversion.RepairExpressions")]
+        public bool? ConversionRepairExpressions { get; set; }
+        [JsonPropertyName("Conversion.AiEnabled")]
+        public bool? ConversionAiEnabled { get; set; }
+        [JsonPropertyName("Conversion.AiModel")]
+        public string? ConversionAiModel { get; set; }
+        [JsonPropertyName("Conversion.AiAttempts")]
+        public int? ConversionAiAttempts { get; set; }
+        [JsonPropertyName("Conversion.AiStall")]
+        public int? ConversionAiStall { get; set; }
+        [JsonPropertyName("Conversion.AiImages")]
+        public bool? ConversionAiImages { get; set; }
+        [JsonPropertyName("Conversion.DataFolders")]
+        public string? ConversionDataFolders { get; set; }
     }
 }

@@ -129,7 +129,7 @@ public class LocalFolderMigrationService
     {
         var xml = new XmlDocument { XmlResolver = null };
         using var fs = File.OpenRead(filePath);
-        using var reader = XmlReader.Create(fs, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+        using var reader = XmlReader.Create(fs, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         xml.Load(reader);
         return xml;
     }

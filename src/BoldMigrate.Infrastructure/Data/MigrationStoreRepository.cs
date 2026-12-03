@@ -50,6 +50,12 @@ public class MigrationStoreRepository : IMigrationStore
         var run = await _db.MigrationRuns.FindAsync(new object[] { runId }, ct);
         if (run != null)
         {
+            var findings = await _db.FidelityFindings.Where(f => f.RunId == runId).ToListAsync(ct);
+            if (findings.Count > 0) _db.FidelityFindings.RemoveRange(findings);
+
+            var artifacts = await _db.ConversionArtifacts.Where(a => a.RunId == runId).ToListAsync(ct);
+            if (artifacts.Count > 0) _db.ConversionArtifacts.RemoveRange(artifacts);
+
             _db.MigrationRuns.Remove(run);
             await _db.SaveChangesAsync(ct);
         }
@@ -258,5 +264,81 @@ public class MigrationStoreRepository : IMigrationStore
     public async Task<IReadOnlyList<UrlMapping>> GetUrlMappingsAsync(Guid runId, CancellationToken ct = default)
     {
         return await _db.UrlMappings.Where(u => u.RunId == runId).ToListAsync(ct);
+    }
+
+    public async Task AddFidelityFindingsAsync(IEnumerable<FidelityFinding> findings, CancellationToken ct = default)
+    {
+        var list = findings.ToList();
+        if (list.Count == 0) return;
+        await _db.FidelityFindings.AddRangeAsync(list, ct);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<FidelityFinding>> GetFidelityFindingsByRunAsync(Guid runId, CancellationToken ct = default)
+    {
+        return await _db.FidelityFindings
+            .AsNoTracking()
+            .Where(f => f.RunId == runId)
+            .OrderBy(f => f.Path)
+            .ThenBy(f => f.Construct)
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<FidelityFinding>> GetFidelityFindingsByReportAsync(Guid catalogItemId, CancellationToken ct = default)
+    {
+        return await _db.FidelityFindings
+            .AsNoTracking()
+            .Where(f => f.CatalogItemId == catalogItemId)
+            .OrderBy(f => f.Path)
+            .ThenBy(f => f.Construct)
+            .ToListAsync(ct);
+    }
+
+    public async Task DeleteFidelityFindingsByReportAsync(Guid catalogItemId, CancellationToken ct = default)
+    {
+        var existing = await _db.FidelityFindings
+            .Where(f => f.CatalogItemId == catalogItemId)
+            .ToListAsync(ct);
+        if (existing.Count == 0) return;
+
+        _db.FidelityFindings.RemoveRange(existing);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task AddConversionArtifactsAsync(IEnumerable<ConversionArtifact> artifacts, CancellationToken ct = default)
+    {
+        var list = artifacts.ToList();
+        if (list.Count == 0) return;
+        await _db.ConversionArtifacts.AddRangeAsync(list, ct);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<ConversionArtifact>> GetConversionArtifactsByRunAsync(Guid runId, CancellationToken ct = default)
+    {
+        return await _db.ConversionArtifacts
+            .AsNoTracking()
+            .Where(a => a.RunId == runId)
+            .OrderBy(a => a.CreatedUtc)
+            .ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<ConversionArtifact>> GetConversionArtifactsByReportAsync(Guid catalogItemId, CancellationToken ct = default)
+    {
+        return await _db.ConversionArtifacts
+            .AsNoTracking()
+            .Where(a => a.CatalogItemId == catalogItemId)
+            .OrderBy(a => a.CreatedUtc)
+            .ToListAsync(ct);
+    }
+
+    public async Task DeleteConversionArtifactsByReportAsync(Guid catalogItemId, CancellationToken ct = default)
+    {
+        var existing = await _db.ConversionArtifacts
+            .Where(a => a.CatalogItemId == catalogItemId)
+            .ToListAsync(ct);
+        if (existing.Count == 0) return;
+
+        _db.ConversionArtifacts.RemoveRange(existing);
+        await _db.SaveChangesAsync(ct);
     }
 }

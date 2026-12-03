@@ -91,6 +91,46 @@
       "bucket": "NeedsReview",
       "message": "Uses an item type that needs review.",
       "article": "https://support.boldreports.com/kb/unsupported-types"
+    },
+    {
+      "code": "CR-UNMAPPED",
+      "xpath": "",
+      "bucket": "NeedsReview",
+      "message": "One or more Crystal report properties or formula expressions did not have an automated mapping and need manual verification.",
+      "article": "https://support.boldreports.com/kb/crystal-reports-formulas",
+      "appliesTo": [ "Rpt" ]
+    },
+    {
+      "code": "CR-NO-EQUIV",
+      "xpath": "",
+      "bucket": "NeedsReview",
+      "message": "The Crystal report uses constructs with no direct SSRS RDL equivalent; review the fidelity ledger before cutover.",
+      "article": "https://support.boldreports.com/kb/unsupported-types",
+      "appliesTo": [ "Rpt" ]
+    },
+    {
+      "code": "CR-SUBREPORT-ONDEMAND",
+      "xpath": "",
+      "bucket": "NeedsReview",
+      "message": "On-demand Crystal subreports render inline or via drillthrough actions in RDL.",
+      "article": "https://support.boldreports.com/kb/subreports",
+      "appliesTo": [ "Rpt" ]
+    },
+    {
+      "code": "CR-CROSSTAB",
+      "xpath": "",
+      "bucket": "AutoFixed",
+      "message": "Crystal Cross-Tab recovered into an RDL Tablix matrix.",
+      "article": "https://support.boldreports.com/kb/crystal-reports-crosstabs",
+      "appliesTo": [ "Rpt" ]
+    },
+    {
+      "code": "CR-CHART-TEMPLATE",
+      "xpath": "",
+      "bucket": "AutoFixed",
+      "message": "Crystal chart template colors and styles recovered into an RDL Chart.",
+      "article": "https://support.boldreports.com/kb/crystal-reports-charts",
+      "appliesTo": [ "Rpt" ]
     }
   ]
 }

@@ -230,6 +230,69 @@ public class MigrationSettings
     [JsonPropertyName("Preview.AllowUntrustedSqlCert")]
     public bool PreviewAllowUntrustedSqlCert { get; set; } = false;
 
+    [JsonPropertyName("Conversion.KeepEvidence")]
+    public bool ConversionKeepEvidence { get; set; } = true;
+
+    [JsonPropertyName("Conversion.MaxParallel")]
+    public int ConversionMaxParallel { get; set; } = 2;
+
+    [JsonPropertyName("Conversion.TimeoutSeconds")]
+    public int ConversionTimeoutSeconds { get; set; } = 600;
+
+    [JsonPropertyName("Conversion.DesignerMode")]
+    public string ConversionDesignerMode { get; set; } = "auto";
+
+    [JsonPropertyName("Conversion.DesignerSeconds")]
+    public int ConversionDesignerSeconds { get; set; } = 90;
+
+    [JsonPropertyName("Conversion.ComparePreview")]
+    public string ConversionComparePreview { get; set; } = "auto";
+
+    [JsonPropertyName("Conversion.PreviewPages")]
+    public int ConversionPreviewPages { get; set; } = 2;
+
+    [JsonPropertyName("Conversion.DesignImageMatch")]
+    public decimal ConversionDesignImageMatch { get; set; } = 0.96m;
+
+    [JsonPropertyName("Conversion.PreviewMatch")]
+    public decimal ConversionPreviewMatch { get; set; } = 0.75m;
+
+    [JsonPropertyName("Conversion.PreviewRadius")]
+    public int ConversionPreviewRadius { get; set; } = 4;
+
+    [JsonPropertyName("Conversion.AcceptRate")]
+    public int ConversionAcceptRate { get; set; } = 95;
+
+    [JsonPropertyName("Conversion.DesignTarget")]
+    public int ConversionDesignTarget { get; set; } = 98;
+
+    [JsonPropertyName("Conversion.ExpressionLoops")]
+    public int ConversionExpressionLoops { get; set; } = 5;
+
+    [JsonPropertyName("Conversion.MarkerStyle")]
+    public string ConversionMarkerStyle { get; set; } = "Visible";
+
+    [JsonPropertyName("Conversion.RepairExpressions")]
+    public bool ConversionRepairExpressions { get; set; } = true;
+
+    [JsonPropertyName("Conversion.AiEnabled")]
+    public bool ConversionAiEnabled { get; set; } = false;
+
+    [JsonPropertyName("Conversion.AiModel")]
+    public string ConversionAiModel { get; set; } = "claude-opus-5-5";
+
+    [JsonPropertyName("Conversion.AiAttempts")]
+    public int ConversionAiAttempts { get; set; } = 0;
+
+    [JsonPropertyName("Conversion.AiStall")]
+    public int ConversionAiStall { get; set; } = 3;
+
+    [JsonPropertyName("Conversion.AiImages")]
+    public bool ConversionAiImages { get; set; } = true;
+
+    [JsonPropertyName("Conversion.DataFolders")]
+    public string? ConversionDataFolders { get; set; }
+
     /// <summary>
     /// Clamps and validates mutable settings to safe operational bounds.
     /// </summary>
@@ -248,6 +311,24 @@ public class MigrationSettings
         ValidationRenderTimeoutSeconds = Math.Clamp(ValidationRenderTimeoutSeconds, 15, 600);
         ValidationMaxParallel = Math.Clamp(ValidationMaxParallel, 1, 8);
         LoggingRetentionDays = Math.Clamp(LoggingRetentionDays, 7, 365);
+
+        ConversionMaxParallel = Math.Clamp(ConversionMaxParallel, 1, 4);
+        ConversionTimeoutSeconds = Math.Clamp(ConversionTimeoutSeconds, 60, 3600);
+        ConversionDesignerMode = NormalizeDesignerMode(ConversionDesignerMode);
+        ConversionDesignerSeconds = Math.Clamp(ConversionDesignerSeconds, 15, 600);
+        ConversionComparePreview = NormalizeComparePreview(ConversionComparePreview);
+        ConversionPreviewPages = Math.Clamp(ConversionPreviewPages, 1, 20);
+        ConversionDesignImageMatch = Math.Clamp(ConversionDesignImageMatch, 0.50m, 1.00m);
+        ConversionPreviewMatch = Math.Clamp(ConversionPreviewMatch, 0.10m, 1.00m);
+        ConversionPreviewRadius = Math.Clamp(ConversionPreviewRadius, 0, 12);
+        ConversionAcceptRate = Math.Clamp(ConversionAcceptRate, 50, 100);
+        ConversionDesignTarget = Math.Clamp(ConversionDesignTarget, 50, 100);
+        ConversionExpressionLoops = Math.Clamp(ConversionExpressionLoops, 0, 10);
+        ConversionMarkerStyle = NormalizeMarkerStyle(ConversionMarkerStyle);
+        ConversionAiModel = string.IsNullOrWhiteSpace(ConversionAiModel) ? "claude-opus-5-5" : ConversionAiModel.Trim();
+        ConversionAiAttempts = Math.Clamp(ConversionAiAttempts, 0, 20);
+        ConversionAiStall = Math.Clamp(ConversionAiStall, 1, 10);
+        ConversionDataFolders = string.IsNullOrWhiteSpace(ConversionDataFolders) ? null : ConversionDataFolders.Trim();
 
         if (ValidationRenderDpi is not (96 or 150))
             ValidationRenderDpi = 96;
@@ -279,6 +360,38 @@ public class MigrationSettings
             "overwrite" => "Overwrite",
             "rename" => "Rename",
             _ => "Skip"
+        };
+    }
+
+    public static string NormalizeDesignerMode(string? mode)
+    {
+        // "online" is deliberately excluded so RDL definitions are never uploaded to external demo hosts.
+        return mode?.Trim().ToLowerInvariant() switch
+        {
+            "host" => "host",
+            "desktop" => "desktop",
+            "none" => "none",
+            _ => "auto"
+        };
+    }
+
+    public static string NormalizeComparePreview(string? mode)
+    {
+        return mode?.Trim().ToLowerInvariant() switch
+        {
+            "true" or "always" => "true",
+            "false" or "never" => "false",
+            _ => "auto"
+        };
+    }
+
+    public static string NormalizeMarkerStyle(string? style)
+    {
+        return style?.Trim().ToLowerInvariant() switch
+        {
+            "annotation" => "Annotation",
+            "none" => "None",
+            _ => "Visible"
         };
     }
 }

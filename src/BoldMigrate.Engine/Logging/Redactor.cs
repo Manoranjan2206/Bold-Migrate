@@ -6,7 +6,7 @@ public static class Redactor
 {
     // Handles quoted ("a;b" or 'a;b') and unquoted values for sensitive connection string keys.
     private static readonly Regex PasswordKeyRegex = new(
-        @"(?<=(?:Password|Pwd|User\s*ID|Uid|AccountKey|SharedAccessKey|ClientSecret|AccessToken|ApiKey)\s*=\s*)(?:""[^""]*""|'[^']*'|[^;\r\n]+)",
+        @"(?<=(?:Password|Pwd|User\s*ID|Uid|AccountKey|SharedAccessKey|ClientSecret|AccessToken|ApiKey|BOLD_LICENSE_KEY|ANTHROPIC_API_KEY|RPTTORDL_DB_LOGONS|DATABASE_LOGONS)\s*=\s*)(?:""[^""]*""|'[^']*'|[^;\r\n]+)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex BearerTokenRegex = new(
@@ -18,12 +18,20 @@ public static class Redactor
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex JsonSecretRegex = new(
-        @"(?<=""(?:password|pwd|secret|token|bearerToken|serviceAuthorizationToken|access_token)""\s*:\s*"")([^""]+)(?="")",
+        @"(?<=""(?:password|pwd|secret|token|bearerToken|serviceAuthorizationToken|access_token|licenseKey|anthropicApiKey|databaseLogons|databaseLogonsJson)""\s*:\s*"")(?>(\\.|[^""\\])+)(?="")",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex EscapedJsonSecretRegex = new(
+        @"(?<=\\""(?:password|pwd|secret|token|bearerToken|serviceAuthorizationToken|access_token|licenseKey|anthropicApiKey|databaseLogons|databaseLogonsJson)\\""\s*:\s*\\"")([^""\\]+)(?=\\"")",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex XmlPasswordRegex = new(
         @"(?<=<PassWord>)([^<]+)(?=</PassWord>)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex AnthropicKeyRegex = new(
+        @"\bsk-ant-[A-Za-z0-9\-_]{8,}\b",
+        RegexOptions.Compiled);
 
     public static string RedactConnectionString(string? connectionString)
     {
@@ -39,7 +47,9 @@ public static class Redactor
         result = BearerTokenRegex.Replace(result, m => $"{m.Groups[1].Value}{m.Groups[2].Value}[redacted]");
         result = AuthHeaderRegex.Replace(result, "[redacted]");
         result = JsonSecretRegex.Replace(result, "[redacted]");
+        result = EscapedJsonSecretRegex.Replace(result, "[redacted]");
         result = XmlPasswordRegex.Replace(result, "[redacted]");
+        result = AnthropicKeyRegex.Replace(result, "[redacted]");
 
         return result;
     }

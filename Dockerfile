@@ -9,9 +9,11 @@ COPY BoldMigrate.slnx ./
 COPY src/BoldMigrate.Core/BoldMigrate.Core.csproj src/BoldMigrate.Core/
 COPY src/BoldMigrate.Infrastructure/BoldMigrate.Infrastructure.csproj src/BoldMigrate.Infrastructure/
 COPY src/BoldMigrate.Engine/BoldMigrate.Engine.csproj src/BoldMigrate.Engine/
+COPY src/BoldMigrate.Workers.Protocol/BoldMigrate.Workers.Protocol.csproj src/BoldMigrate.Workers.Protocol/
 COPY src/BoldMigrate.Api/BoldMigrate.Api.csproj src/BoldMigrate.Api/
 COPY tests/BoldMigrate.Core.Tests/BoldMigrate.Core.Tests.csproj tests/BoldMigrate.Core.Tests/
 COPY tests/BoldMigrate.Engine.Tests/BoldMigrate.Engine.Tests.csproj tests/BoldMigrate.Engine.Tests/
+COPY tests/BoldMigrate.Api.Tests/BoldMigrate.Api.Tests.csproj tests/BoldMigrate.Api.Tests/
 
 # Restore dependencies
 RUN dotnet restore src/BoldMigrate.Api/BoldMigrate.Api.csproj

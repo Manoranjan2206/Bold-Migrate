@@ -6,6 +6,14 @@ using BoldMigrate.Core.Enums;
 
 namespace BoldMigrate.Infrastructure.Credentials;
 
+public sealed class CrystalCredentialSet
+{
+    public string? LicenseKey { get; set; }
+    public bool IsOfflineKey { get; set; }
+    public string? DatabaseLogonsJson { get; set; }
+    public string? AnthropicApiKey { get; set; }
+}
+
 public interface ICredentialStore : IDisposable
 {
     CredentialMode ActiveMode { get; }
@@ -26,6 +34,10 @@ public interface ICredentialStore : IDisposable
     void SetDestinationToken(string token);
     string? GetDestinationToken();
 
+    void SetCrystalCredentials(CrystalCredentialSet credentials);
+    CrystalCredentialSet? GetCrystalCredentials();
+    void ClearCrystalCredentials();
+
     void ClearAll();
 }
 
@@ -40,6 +52,7 @@ public class InMemoryCredentialStore : ICredentialStore
     private readonly string? _encryptedVaultPath;
     private readonly string? _keyFilePath;
     private string? _destinationToken;
+    private CrystalCredentialSet? _crystalCredentials;
     private CredentialMode _mode = CredentialMode.InMemory;
     private bool _disposed;
 
@@ -126,6 +139,30 @@ public class InMemoryCredentialStore : ICredentialStore
         lock (_lock) return _destinationToken;
     }
 
+    public void SetCrystalCredentials(CrystalCredentialSet credentials)
+    {
+        ArgumentNullException.ThrowIfNull(credentials);
+        lock (_lock)
+        {
+            _crystalCredentials = CloneCrystalCredentials(credentials);
+            if (_mode == CredentialMode.DpapiLocal) PersistEncryptedVault();
+        }
+    }
+
+    public CrystalCredentialSet? GetCrystalCredentials()
+    {
+        lock (_lock) return _crystalCredentials != null ? CloneCrystalCredentials(_crystalCredentials) : null;
+    }
+
+    public void ClearCrystalCredentials()
+    {
+        lock (_lock)
+        {
+            _crystalCredentials = null;
+            if (_mode == CredentialMode.DpapiLocal) PersistEncryptedVault();
+        }
+    }
+
     public void ClearAll()
     {
         lock (_lock)
@@ -133,6 +170,7 @@ public class InMemoryCredentialStore : ICredentialStore
             _sourceCreds.Clear();
             _dsCreds.Clear();
             _destinationToken = null;
+            _crystalCredentials = null;
             DeleteEncryptedVault();
         }
     }
@@ -140,9 +178,18 @@ public class InMemoryCredentialStore : ICredentialStore
     private sealed record PersistedVaultDto(
         Dictionary<string, CredDto> SourceCreds,
         Dictionary<string, CredDto> DsCreds,
-        string? DestinationToken);
+        string? DestinationToken,
+        CrystalCredentialSet? CrystalCredentials = null);
 
     private sealed record CredDto(string UserName, string Password, string Domain);
+
+    private static CrystalCredentialSet CloneCrystalCredentials(CrystalCredentialSet src) => new()
+    {
+        LicenseKey = src.LicenseKey,
+        IsOfflineKey = src.IsOfflineKey,
+        DatabaseLogonsJson = src.DatabaseLogonsJson,
+        AnthropicApiKey = src.AnthropicApiKey
+    };
 
     private void PersistEncryptedVault()
     {
@@ -152,7 +199,8 @@ public class InMemoryCredentialStore : ICredentialStore
             var dto = new PersistedVaultDto(
                 _sourceCreds.ToDictionary(k => k.Key, k => new CredDto(k.Value.UserName, k.Value.Password, k.Value.Domain)),
                 _dsCreds.ToDictionary(k => k.Key, k => new CredDto(k.Value.UserName, k.Value.Password, k.Value.Domain)),
-                _destinationToken);
+                _destinationToken,
+                _crystalCredentials != null ? CloneCrystalCredentials(_crystalCredentials) : null);
 
             var plain = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(dto));
             byte[] protectedBytes;
@@ -199,6 +247,7 @@ public class InMemoryCredentialStore : ICredentialStore
             foreach (var kv in dto.DsCreds)
                 _dsCreds[kv.Key] = new NetworkCredential(kv.Value.UserName, kv.Value.Password, kv.Value.Domain);
             _destinationToken = dto.DestinationToken;
+            _crystalCredentials = dto.CrystalCredentials != null ? CloneCrystalCredentials(dto.CrystalCredentials) : null;
         }
         catch
         {
@@ -272,6 +321,7 @@ public class InMemoryCredentialStore : ICredentialStore
                 _sourceCreds.Clear();
                 _dsCreds.Clear();
                 _destinationToken = null;
+                _crystalCredentials = null;
             }
             _disposed = true;
         }

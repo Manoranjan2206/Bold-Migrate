@@ -17,6 +17,7 @@ namespace BoldMigrate.Api.Controllers;
 /// Implements IReportLogger to capture runtime rendering errors into the RenderLogStore.
 /// </summary>
 [Route("api/preview/runs/{runId:guid}/viewer/[action]")]
+[Route("api/preview/runs/{runId:guid}/viewer-sample/[action]")]
 public class LocalReportViewerController : ControllerBase, IReportController, IReportHelperSettings, IReportLogger
 {
     private readonly IMemoryCache _cache;
@@ -27,6 +28,9 @@ public class LocalReportViewerController : ControllerBase, IReportController, IR
 
     private Guid _currentRunId;
     private string? _currentReportPath;
+    private string _sampleContextFolder = "/";
+    private bool IsSampleDataRequest =>
+        HttpContext?.Request?.Path.Value?.Contains("/viewer-sample/", StringComparison.OrdinalIgnoreCase) == true;
 
     public LocalReportViewerController(
         IMemoryCache cache,
@@ -43,7 +47,10 @@ public class LocalReportViewerController : ControllerBase, IReportController, IR
     [NonAction]
     public void InitializeSettings(ReportHelperSettings helperSettings)
     {
-        helperSettings.ReportingServer = _server;
+        if (!IsSampleDataRequest)
+        {
+            helperSettings.ReportingServer = _server;
+        }
     }
 
     [HttpPost]
@@ -102,6 +109,48 @@ public class LocalReportViewerController : ControllerBase, IReportController, IR
     [NonAction]
     public void OnInitReportOptions(ReportViewerOptions reportOption)
     {
+        if (IsSampleDataRequest && _server != null)
+        {
+            if (reportOption.SubReportModel != null)
+            {
+                var sub = StagedSampleDataBuilder.PrepareLocalPreview(
+                    _server.Catalog,
+                    reportOption.SubReportModel.ReportPath,
+                    _sampleContextFolder);
+                if (sub != null)
+                {
+                    reportOption.SubReportModel.Stream = sub.RdlStream;
+                    reportOption.SubReportModel.DataSources = new ReportDataSourceCollection();
+                    foreach (var ds in sub.DataSources)
+                    {
+                        reportOption.SubReportModel.DataSources.Add(ds);
+                    }
+                }
+                return;
+            }
+
+            _currentReportPath = reportOption.ReportModel.ReportPath;
+            var main = StagedSampleDataBuilder.PrepareLocalPreview(
+                _server.Catalog,
+                reportOption.ReportModel.ReportPath,
+                "/");
+            if (main != null)
+            {
+                _sampleContextFolder = main.ContextFolder;
+                reportOption.ReportModel.ReportingServer = null;
+                reportOption.ReportModel.ReportServerUrl = null;
+                reportOption.ReportModel.ReportServerCredential = null;
+                reportOption.ReportModel.ProcessingMode = ProcessingMode.Local;
+                reportOption.ReportModel.Stream = main.RdlStream;
+                reportOption.ReportModel.DataSources = new ReportDataSourceCollection();
+                foreach (var ds in main.DataSources)
+                {
+                    reportOption.ReportModel.DataSources.Add(ds);
+                }
+                return;
+            }
+        }
+
         _currentReportPath = reportOption.ReportModel.ReportPath;
 
         // Content comes from the staged server. Bold Reports switches to server mode when a
