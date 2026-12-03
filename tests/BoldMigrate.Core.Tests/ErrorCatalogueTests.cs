@@ -15,7 +15,10 @@ public class ErrorCatalogueTests
             ErrorCatalogue.Cred001, ErrorCatalogue.Cred002, ErrorCatalogue.Cred003,
             ErrorCatalogue.Xfrm001, ErrorCatalogue.Xfrm002, ErrorCatalogue.Xfrm003, ErrorCatalogue.Xfrm004,
             ErrorCatalogue.Vald001, ErrorCatalogue.Vald002, ErrorCatalogue.Vald003, ErrorCatalogue.Vald004, ErrorCatalogue.Vald005,
-            ErrorCatalogue.Sys001, ErrorCatalogue.Sys002, ErrorCatalogue.Sys003, ErrorCatalogue.Sys004
+            ErrorCatalogue.Sys001, ErrorCatalogue.Sys002, ErrorCatalogue.Sys003, ErrorCatalogue.Sys004,
+            ErrorCatalogue.Src010,
+            ErrorCatalogue.Cry001, ErrorCatalogue.Cry002, ErrorCatalogue.Cry003, ErrorCatalogue.Cry004,
+            ErrorCatalogue.Lic001
         };
 
         foreach (var code in expectedCodes)
@@ -24,6 +27,31 @@ public class ErrorCatalogueTests
             Assert.NotNull(def);
             Assert.False(string.IsNullOrWhiteSpace(def.MessageTemplate));
             Assert.False(string.IsNullOrWhiteSpace(def.Category));
+        }
+    }
+
+    [Fact]
+    public void EventCodes_AllCrystalAndOperationalCodes_AreCatalogued()
+    {
+        var codes = new[]
+        {
+            EventCodes.ConvStart, EventCodes.ConvDone, EventCodes.ConvPassthrough, EventCodes.ConvGaps,
+            EventCodes.ConvFail, EventCodes.ConvTimeout, EventCodes.ConvPreflight, EventCodes.ConvAiAttempt,
+            EventCodes.FidRecorded,
+            EventCodes.DiscPartial, EventCodes.DiscError, EventCodes.XfrmError,
+            EventCodes.UpldPaused, EventCodes.UpldGateSkip, EventCodes.UpldError,
+            EventCodes.ValdStart, EventCodes.ValdNoStagedFile, EventCodes.ValdNoSourceRender,
+            EventCodes.ValdNoDestRender, EventCodes.ValdStagedRenderErr, EventCodes.ValdError,
+            EventCodes.CutDeltaEdit, EventCodes.RetryError
+        };
+
+        foreach (var code in codes)
+        {
+            var def = EventCodes.GetDefinition(code);
+            Assert.NotNull(def);
+            Assert.Equal(code, def.Code);
+            Assert.False(string.IsNullOrWhiteSpace(def.Level));
+            Assert.False(string.IsNullOrWhiteSpace(def.Description));
         }
     }
 

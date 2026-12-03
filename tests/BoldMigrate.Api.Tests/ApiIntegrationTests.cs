@@ -9,6 +9,7 @@ using BoldMigrate.Core.Interfaces;
 using BoldMigrate.Core.Models;
 using BoldMigrate.Infrastructure.Credentials;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -16,8 +17,19 @@ namespace BoldMigrate.Api.Tests;
 
 public sealed class BoldMigrateApiFactory : WebApplicationFactory<Program>, IDisposable
 {
-    public string TempRoot { get; } = Path.Combine(Path.GetTempPath(), "BoldMigrate_ApiTests_" + Guid.NewGuid().ToString("N"));
+    private readonly bool _ownsTempRoot;
+    public string TempRoot { get; }
     public string? OverrideApiAccessToken { get; set; }
+
+    public BoldMigrateApiFactory() : this(null) { }
+
+    public BoldMigrateApiFactory(string? tempRoot)
+    {
+        _ownsTempRoot = string.IsNullOrEmpty(tempRoot);
+        TempRoot = string.IsNullOrEmpty(tempRoot)
+            ? Path.Combine(Path.GetTempPath(), "BoldMigrate_ApiTests_" + Guid.NewGuid().ToString("N"))
+            : tempRoot;
+    }
 
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
     {
@@ -42,6 +54,7 @@ public sealed class BoldMigrateApiFactory : WebApplicationFactory<Program>, IDis
     public new void Dispose()
     {
         base.Dispose();
+        if (!_ownsTempRoot) return;
         try
         {
             if (Directory.Exists(TempRoot))
@@ -124,6 +137,181 @@ public class ApiIntegrationTests
         Assert.Equal(HttpStatusCode.OK, rulesRes.StatusCode);
         var rulesJson = await rulesRes.Content.ReadAsStringAsync();
         Assert.Contains("rules", rulesJson, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task SettingsController_NormalizesAndPersistsConversionSettings()
+    {
+        var sharedRoot = Path.Combine(Path.GetTempPath(), "BoldMigrate_SettingsPersist_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(sharedRoot);
+        try
+        {
+            using (var factory1 = new BoldMigrateApiFactory(sharedRoot))
+            using (var client1 = factory1.CreateClient())
+            {
+                var putRes = await client1.PutAsJsonAsync("/api/settings", new Dictionary<string, object?>
+                {
+                    ["UrlShim.ListenPath"] = "/ReportServer",
+                    ["Conversion.KeepEvidence"] = false,
+                    ["Conversion.MaxParallel"] = 99,
+                    ["Conversion.DesignerMode"] = "online",
+                    ["Conversion.MarkerStyle"] = "annotation",
+                    ["Conversion.AcceptRate"] = 88,
+                    ["Conversion.DataFolders"] = @"C:\CrystalData"
+                });
+
+                Assert.Equal(HttpStatusCode.OK, putRes.StatusCode);
+                using var doc = JsonDocument.Parse(await putRes.Content.ReadAsStringAsync());
+                Assert.False(doc.RootElement.GetProperty("Conversion.KeepEvidence").GetBoolean());
+                Assert.Equal(4, doc.RootElement.GetProperty("Conversion.MaxParallel").GetInt32());
+                Assert.Equal("auto", doc.RootElement.GetProperty("Conversion.DesignerMode").GetString());
+                Assert.Equal("Annotation", doc.RootElement.GetProperty("Conversion.MarkerStyle").GetString());
+                Assert.Equal(88, doc.RootElement.GetProperty("Conversion.AcceptRate").GetInt32());
+                Assert.Equal(@"C:\CrystalData", doc.RootElement.GetProperty("Conversion.DataFolders").GetString());
+            }
+
+            // Restart against the same data directory and confirm settings.json reloaded
+            using (var factory2 = new BoldMigrateApiFactory(sharedRoot))
+            using (var client2 = factory2.CreateClient())
+            {
+                var getRes = await client2.GetAsync("/api/settings");
+                Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
+                using var doc2 = JsonDocument.Parse(await getRes.Content.ReadAsStringAsync());
+                Assert.False(doc2.RootElement.GetProperty("Conversion.KeepEvidence").GetBoolean());
+                Assert.Equal(4, doc2.RootElement.GetProperty("Conversion.MaxParallel").GetInt32());
+                Assert.Equal("Annotation", doc2.RootElement.GetProperty("Conversion.MarkerStyle").GetString());
+                Assert.Equal(@"C:\CrystalData", doc2.RootElement.GetProperty("Conversion.DataFolders").GetString());
+            }
+        }
+        finally
+        {
+            try { if (Directory.Exists(sharedRoot)) Directory.Delete(sharedRoot, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task ProgramStartup_UpgradesLegacySqliteSchema_WithoutDataLoss()
+    {
+        var legacyRoot = Path.Combine(Path.GetTempPath(), "BoldMigrate_LegacyDb_" + Guid.NewGuid().ToString("N"));
+        var dataDir = Path.Combine(legacyRoot, "data");
+        Directory.CreateDirectory(dataDir);
+        var dbPath = Path.Combine(dataDir, "test.db");
+        var legacyRunId = Guid.NewGuid();
+        var legacyItemId = Guid.NewGuid();
+        var legacyRunStr = legacyRunId.ToString("D").ToUpperInvariant();
+        var legacyItemStr = legacyItemId.ToString("D").ToUpperInvariant();
+
+        try
+        {
+            // Seed a pre-Crystal SQLite database lacking the new columns and tables
+            await using (var conn = new SqliteConnection($"Data Source={dbPath}"))
+            {
+                await conn.OpenAsync();
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = $@"
+                    CREATE TABLE MigrationRuns (
+                        Id TEXT NOT NULL PRIMARY KEY,
+                        Name TEXT NOT NULL,
+                        Status TEXT NOT NULL,
+                        CurrentStep INTEGER NOT NULL,
+                        SourceServerUrl TEXT NOT NULL,
+                        SourceVersion TEXT NOT NULL,
+                        SourceApi TEXT NOT NULL,
+                        DestinationServerUrl TEXT NOT NULL,
+                        DestinationUserEmail TEXT NOT NULL,
+                        CredentialMode TEXT NOT NULL,
+                        CreatedUtc TEXT NOT NULL,
+                        UpdatedUtc TEXT NOT NULL,
+                        CreatedBy TEXT NOT NULL,
+                        StagingPath TEXT NOT NULL
+                    );
+                    CREATE TABLE CatalogItems (
+                        Id TEXT NOT NULL PRIMARY KEY,
+                        RunId TEXT NOT NULL,
+                        ItemType TEXT NOT NULL,
+                        SourcePath TEXT NOT NULL,
+                        SourceItemId TEXT NOT NULL,
+                        Name TEXT NOT NULL,
+                        ParentPath TEXT NOT NULL,
+                        SizeBytes INTEGER NOT NULL,
+                        ModifiedUtc TEXT NOT NULL,
+                        StagedFilePath TEXT NULL,
+                        Hash TEXT NULL,
+                        DestinationItemId TEXT NULL
+                    );
+                    CREATE TABLE ReportRecords (
+                        CatalogItemId TEXT NOT NULL PRIMARY KEY,
+                        Bucket TEXT NOT NULL,
+                        BlockReasonCode TEXT NULL,
+                        State TEXT NOT NULL,
+                        RdlSchemaVersion TEXT NULL,
+                        DataSourceRefs TEXT NULL,
+                        DataSetRefs TEXT NULL,
+                        ParameterCount INTEGER NOT NULL,
+                        UploadAttempts INTEGER NOT NULL,
+                        IdempotencyKey TEXT NULL,
+                        ExcludedReason TEXT NULL
+                    );
+                    CREATE TABLE ValidationResults (
+                        Id TEXT NOT NULL PRIMARY KEY,
+                        ReportId TEXT NOT NULL,
+                        DataAccuracy TEXT NOT NULL,
+                        VisualSimilarity TEXT NULL,
+                        RowsSource INTEGER NOT NULL,
+                        RowsDestination INTEGER NOT NULL,
+                        LayoutShifts INTEGER NOT NULL,
+                        SourcePageCount INTEGER NULL,
+                        DestinationPageCount INTEGER NULL,
+                        RenderSummary TEXT NULL,
+                        ParameterSetHash TEXT NOT NULL,
+                        RunUtc TEXT NOT NULL
+                    );
+                    INSERT INTO MigrationRuns (Id, Name, Status, CurrentStep, SourceServerUrl, SourceVersion, SourceApi, DestinationServerUrl, DestinationUserEmail, CredentialMode, CreatedUtc, UpdatedUtc, CreatedBy, StagingPath)
+                    VALUES ('{legacyRunStr}', 'LegacySsrsRun', 'Discovered', 2, 'http://ssrs.local', '2019', 'RestV2', '', '', 'InMemory', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'op', '/tmp');
+                    INSERT INTO CatalogItems (Id, RunId, ItemType, SourcePath, SourceItemId, Name, ParentPath, SizeBytes, ModifiedUtc)
+                    VALUES ('{legacyItemStr}', '{legacyRunStr}', 'Report', '/Sales/Legacy', 'item-1', 'Legacy', '/Sales', 100, '2026-01-01T00:00:00Z');
+                    INSERT INTO ReportRecords (CatalogItemId, Bucket, State, ParameterCount, UploadAttempts)
+                    VALUES ('{legacyItemStr}', 'Clean', 'Discovered', 0, 0);";
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            // Close SQLite connection pools before starting host
+            SqliteConnection.ClearAllPools();
+
+            using var factory = new BoldMigrateApiFactory(legacyRoot);
+            using var client = factory.CreateClient();
+            var health = await client.GetAsync("/health");
+            Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+
+            using var scope = factory.Services.CreateScope();
+            var store = scope.ServiceProvider.GetRequiredService<IMigrationStore>();
+
+            var run = await store.GetRunAsync(legacyRunId);
+            Assert.NotNull(run);
+            Assert.Equal("LegacySsrsRun", run.Name);
+            Assert.Equal(SourceKind.SsrsRest, run.SourceKind);
+
+            var item = await store.GetCatalogItemAsync(legacyItemId);
+            Assert.NotNull(item);
+            Assert.Equal(SourceItemFormat.Rdl, item.SourceFormat);
+            Assert.NotNull(item.ReportRecord);
+            Assert.Equal(0, item.ReportRecord!.FidelityMapped);
+
+            await store.AddFidelityFindingsAsync([
+                new FidelityFinding { RunId = legacyRunId, CatalogItemId = legacyItemId, Path = "Report", Construct = "Test", Status = MapStatus.Mapped }
+            ]);
+            Assert.Single(await store.GetFidelityFindingsByRunAsync(legacyRunId));
+
+            await store.AddConversionArtifactsAsync([
+                new ConversionArtifact { RunId = legacyRunId, CatalogItemId = legacyItemId, Kind = "Log", RelativePath = "run.log", SizeBytes = 10 }
+            ]);
+            Assert.Single(await store.GetConversionArtifactsByRunAsync(legacyRunId));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            try { if (Directory.Exists(legacyRoot)) Directory.Delete(legacyRoot, true); } catch { }
+        }
     }
 
     [Fact]

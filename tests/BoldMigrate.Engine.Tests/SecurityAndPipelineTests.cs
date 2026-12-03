@@ -193,4 +193,17 @@ public class SecurityAndPipelineTests : IDisposable
         var catId = await client.GetOrCreateCategoryAsync("site1", "Finance");
         Assert.Null(catId);
     }
+
+    [Fact]
+    public void RenderValidationEngine_ClassifiesOfflineJetOledbAndSqlErrors()
+    {
+        Assert.True(BoldMigrate.Engine.Validation.RenderValidationEngine.IsDataSourceConnectionIssue(
+            @"System.Data.OleDb.OleDbException: Could not find file 'c:\tcswin\artrans.mdb'."));
+        Assert.True(BoldMigrate.Engine.Validation.RenderValidationEngine.IsDataSourceConnectionIssue(
+            "A network-related or instance-specific error occurred while establishing a connection to SQL Server."));
+        Assert.True(BoldMigrate.Engine.Validation.RenderValidationEngine.IsDataSourceConnectionIssue(
+            "ORA-12154: TNS:could not resolve the connect identifier specified"));
+        Assert.False(BoldMigrate.Engine.Validation.RenderValidationEngine.IsDataSourceConnectionIssue(
+            "The Value expression for the textrun 'Text1' contains an error: Unknown function."));
+    }
 }

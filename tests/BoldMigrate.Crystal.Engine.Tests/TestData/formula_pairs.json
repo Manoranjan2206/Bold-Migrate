@@ -1,0 +1,1384 @@
+{
+  "testCases": [
+    {
+      "id": 1,
+      "category": "Field References",
+      "crystalFormula": "{Table.Field1}",
+      "expectedRdl": "=Fields!Field1.Value"
+    },
+    {
+      "id": 2,
+      "category": "Field References",
+      "crystalFormula": "{Orders.OrderID}",
+      "expectedRdl": "=Fields!OrderID.Value"
+    },
+    {
+      "id": 3,
+      "category": "Field References",
+      "crystalFormula": "{Products.ProductName}",
+      "expectedRdl": "=Fields!ProductName.Value"
+    },
+    {
+      "id": 4,
+      "category": "Field References",
+      "crystalFormula": "{Customers.Email}",
+      "expectedRdl": "=Fields!Email.Value"
+    },
+    {
+      "id": 5,
+      "category": "Field References",
+      "crystalFormula": "{Details.Amount}",
+      "expectedRdl": "=Fields!Amount.Value"
+    },
+    {
+      "id": 6,
+      "category": "Field References",
+      "crystalFormula": "{Employee.Salary}",
+      "expectedRdl": "=Fields!Salary.Value"
+    },
+    {
+      "id": 7,
+      "category": "Field References",
+      "crystalFormula": "{Department.Name}",
+      "expectedRdl": "=Fields!Name.Value"
+    },
+    {
+      "id": 8,
+      "category": "Field References",
+      "crystalFormula": "{Report.Title}",
+      "expectedRdl": "=Fields!Title.Value"
+    },
+    {
+      "id": 9,
+      "category": "Field References",
+      "crystalFormula": "{Database.Connection}",
+      "expectedRdl": "=Fields!Connection.Value"
+    },
+    {
+      "id": 10,
+      "category": "Field References",
+      "crystalFormula": "{Schema.Value}",
+      "expectedRdl": "=Fields!Value.Value"
+    },
+    {
+      "id": 11,
+      "category": "String Functions",
+      "crystalFormula": "Length({Orders.Address})",
+      "expectedRdl": "=Len(Fields!Address.Value)"
+    },
+    {
+      "id": 12,
+      "category": "String Functions",
+      "crystalFormula": "UpperCase({Products.Name})",
+      "expectedRdl": "=UCase(Fields!Name.Value)"
+    },
+    {
+      "id": 13,
+      "category": "String Functions",
+      "crystalFormula": "LowerCase({Customer.Name})",
+      "expectedRdl": "=LCase(Fields!Name.Value)"
+    },
+    {
+      "id": 14,
+      "category": "String Functions",
+      "crystalFormula": "Substr({Orders.Description}, 1, 10)",
+      "expectedRdl": "=Substring(Fields!Description.Value, 1, 10)"
+    },
+    {
+      "id": 15,
+      "category": "String Functions",
+      "crystalFormula": "Trim({Employee.Title})",
+      "expectedRdl": "=Trim(Fields!Title.Value)"
+    },
+    {
+      "id": 16,
+      "category": "String Functions",
+      "crystalFormula": "LTrim({Data.Value})",
+      "expectedRdl": "=LTrim(Fields!Value.Value)"
+    },
+    {
+      "id": 17,
+      "category": "String Functions",
+      "crystalFormula": "RTrim({Data.Value})",
+      "expectedRdl": "=RTrim(Fields!Value.Value)"
+    },
+    {
+      "id": 18,
+      "category": "String Functions",
+      "crystalFormula": "Left({Orders.Code}, 5)",
+      "expectedRdl": "=Left(Fields!Code.Value, 5)"
+    },
+    {
+      "id": 19,
+      "category": "String Functions",
+      "crystalFormula": "Right({Orders.Code}, 3)",
+      "expectedRdl": "=Right(Fields!Code.Value, 3)"
+    },
+    {
+      "id": 20,
+      "category": "String Functions",
+      "crystalFormula": "Replace({Address.Street}, \"St\", \"Street\")",
+      "expectedRdl": "=Replace(Fields!Street.Value, \"St\", \"Street\")"
+    },
+    {
+      "id": 21,
+      "category": "String Functions",
+      "crystalFormula": "InStr({Description}, \"test\")",
+      "expectedRdl": "=InStr(Fields!Description.Value, \"test\")"
+    },
+    {
+      "id": 22,
+      "category": "String Functions",
+      "crystalFormula": "InStrRev({Text}, \"substring\")",
+      "expectedRdl": "=InStrRev(Fields!Text.Value, \"substring\")"
+    },
+    {
+      "id": 23,
+      "category": "String Functions",
+      "crystalFormula": "Space(5)",
+      "expectedRdl": "=Space(5)"
+    },
+    {
+      "id": 24,
+      "category": "String Functions",
+      "crystalFormula": "Chr(65)",
+      "expectedRdl": "=Chr(65)"
+    },
+    {
+      "id": 25,
+      "category": "String Functions",
+      "crystalFormula": "Asc(\"A\")",
+      "expectedRdl": "=Asc(\"A\")"
+    },
+    {
+      "id": 26,
+      "category": "String Functions",
+      "crystalFormula": "StrReverse({String.Value})",
+      "expectedRdl": "=StrReverse(Fields!Value.Value)"
+    },
+    {
+      "id": 27,
+      "category": "String Functions",
+      "crystalFormula": "{Employee.FirstName} & \" \" & {Employee.LastName}",
+      "expectedRdl": "=Fields!FirstName.Value & \" \" & Fields!LastName.Value"
+    },
+    {
+      "id": 28,
+      "category": "String Functions",
+      "crystalFormula": "UCase({Name})",
+      "expectedRdl": "=UCase(Fields!Name.Value)"
+    },
+    {
+      "id": 29,
+      "category": "String Functions",
+      "crystalFormula": "LCase({Name})",
+      "expectedRdl": "=LCase(Fields!Name.Value)"
+    },
+    {
+      "id": 30,
+      "category": "String Functions",
+      "crystalFormula": "Mid({Text}, 2, 5)",
+      "expectedRdl": "=Mid(Fields!Text.Value, 2, 5)"
+    },
+    {
+      "id": 31,
+      "category": "Date Functions",
+      "crystalFormula": "CurrentDate()",
+      "expectedRdl": "=Today()"
+    },
+    {
+      "id": 32,
+      "category": "Date Functions",
+      "crystalFormula": "CurrentDateTime()",
+      "expectedRdl": "=Now()"
+    },
+    {
+      "id": 33,
+      "category": "Date Functions",
+      "crystalFormula": "CurrentTime()",
+      "expectedRdl": "=TimeValue(Now())"
+    },
+    {
+      "id": 34,
+      "category": "Date Functions",
+      "crystalFormula": "Year({Orders.OrderDate})",
+      "expectedRdl": "=Year(Fields!OrderDate.Value)"
+    },
+    {
+      "id": 35,
+      "category": "Date Functions",
+      "crystalFormula": "Month({Orders.OrderDate})",
+      "expectedRdl": "=Month(Fields!OrderDate.Value)"
+    },
+    {
+      "id": 36,
+      "category": "Date Functions",
+      "crystalFormula": "Day({Orders.OrderDate})",
+      "expectedRdl": "=Day(Fields!OrderDate.Value)"
+    },
+    {
+      "id": 37,
+      "category": "Date Functions",
+      "crystalFormula": "Hour({DateTime.Value})",
+      "expectedRdl": "=Hour(Fields!Value.Value)"
+    },
+    {
+      "id": 38,
+      "category": "Date Functions",
+      "crystalFormula": "Minute({DateTime.Value})",
+      "expectedRdl": "=Minute(Fields!Value.Value)"
+    },
+    {
+      "id": 39,
+      "category": "Date Functions",
+      "crystalFormula": "Second({DateTime.Value})",
+      "expectedRdl": "=Second(Fields!Value.Value)"
+    },
+    {
+      "id": 40,
+      "category": "Date Functions",
+      "crystalFormula": "DateAdd(\"d\", 30, {Orders.OrderDate})",
+      "expectedRdl": "=DateAdd(\"d\", 30, Fields!OrderDate.Value)"
+    },
+    {
+      "id": 41,
+      "category": "Date Functions",
+      "crystalFormula": "DateDiff(\"d\", {Orders.OrderDate}, CurrentDate())",
+      "expectedRdl": "=DateDiff(\"d\", Fields!OrderDate.Value, Today())"
+    },
+    {
+      "id": 42,
+      "category": "Date Functions",
+      "crystalFormula": "DatePart(\"q\", {Orders.OrderDate})",
+      "expectedRdl": "=DatePart(\"q\", Fields!OrderDate.Value)"
+    },
+    {
+      "id": 43,
+      "category": "Date Functions",
+      "crystalFormula": "IsDate({DateField})",
+      "expectedRdl": "=IsDate(Fields!DateField.Value)"
+    },
+    {
+      "id": 44,
+      "category": "Date Functions",
+      "crystalFormula": "Date(2024, 1, 15)",
+      "expectedRdl": "=DateValue(2024, 1, 15)"
+    },
+    {
+      "id": 45,
+      "category": "Math Functions",
+      "crystalFormula": "Average({Orders.Amount})",
+      "expectedRdl": "=Avg(Fields!Amount.Value)"
+    },
+    {
+      "id": 46,
+      "category": "Math Functions",
+      "crystalFormula": "Maximum({Sales.Revenue})",
+      "expectedRdl": "=Max(Fields!Revenue.Value)"
+    },
+    {
+      "id": 47,
+      "category": "Math Functions",
+      "crystalFormula": "Minimum({Orders.Price})",
+      "expectedRdl": "=Min(Fields!Price.Value)"
+    },
+    {
+      "id": 48,
+      "category": "Math Functions",
+      "crystalFormula": "Abs({Values.Difference})",
+      "expectedRdl": "=Abs(Fields!Difference.Value)"
+    },
+    {
+      "id": 49,
+      "category": "Math Functions",
+      "crystalFormula": "Round({Sales.Total}, 2)",
+      "expectedRdl": "=Round(Fields!Total.Value, 2)"
+    },
+    {
+      "id": 50,
+      "category": "Math Functions",
+      "crystalFormula": "Sqr({Numbers.Value})",
+      "expectedRdl": "=Sqr(Fields!Value.Value)"
+    },
+    {
+      "id": 51,
+      "category": "Math Functions",
+      "crystalFormula": "Sqrt({Area})",
+      "expectedRdl": "=Sqrt(Fields!Area.Value)"
+    },
+    {
+      "id": 52,
+      "category": "Math Functions",
+      "crystalFormula": "Log({Value})",
+      "expectedRdl": "=Log(Fields!Value.Value)"
+    },
+    {
+      "id": 53,
+      "category": "Math Functions",
+      "crystalFormula": "Exp({Exponent})",
+      "expectedRdl": "=Exp(Fields!Exponent.Value)"
+    },
+    {
+      "id": 54,
+      "category": "Math Functions",
+      "crystalFormula": "Int({Decimal.Value})",
+      "expectedRdl": "=Int(Fields!Value.Value)"
+    },
+    {
+      "id": 55,
+      "category": "Math Functions",
+      "crystalFormula": "Sign({Numbers.Value})",
+      "expectedRdl": "=Sign(Fields!Value.Value)"
+    },
+    {
+      "id": 56,
+      "category": "Math Functions",
+      "crystalFormula": "Sin({Angle})",
+      "expectedRdl": "=Sin(Fields!Angle.Value)"
+    },
+    {
+      "id": 57,
+      "category": "Math Functions",
+      "crystalFormula": "Cos({Angle})",
+      "expectedRdl": "=Cos(Fields!Angle.Value)"
+    },
+    {
+      "id": 58,
+      "category": "Math Functions",
+      "crystalFormula": "Tan({Angle})",
+      "expectedRdl": "=Tan(Fields!Angle.Value)"
+    },
+    {
+      "id": 59,
+      "category": "Math Functions",
+      "crystalFormula": "Sum({Orders.Amount})",
+      "expectedRdl": "=Sum(Fields!Amount.Value)"
+    },
+    {
+      "id": 60,
+      "category": "Math Functions",
+      "crystalFormula": "Count({Items.ID})",
+      "expectedRdl": "=Count(Fields!ID.Value)"
+    },
+    {
+      "id": 61,
+      "category": "Math Functions",
+      "crystalFormula": "DistinctCount({Categories.ID})",
+      "expectedRdl": "=CountDistinct(Fields!ID.Value)"
+    },
+    {
+      "id": 62,
+      "category": "Math Functions",
+      "crystalFormula": "20 mod 10",
+      "expectedRdl": "=20 Mod 10"
+    },
+    {
+      "id": 63,
+      "category": "Math Functions",
+      "crystalFormula": "{Orders.Amount} * 1.1",
+      "expectedRdl": "=Fields!Amount.Value * 1.1"
+    },
+    {
+      "id": 64,
+      "category": "Math Functions",
+      "crystalFormula": "{Orders.Price} / {Orders.Quantity}",
+      "expectedRdl": "=Fields!Price.Value / Fields!Quantity.Value"
+    },
+    {
+      "id": 65,
+      "category": "Conditionals",
+      "crystalFormula": "If {Orders.Amount} > 1000 Then \"Large\" Else \"Small\"",
+      "expectedRdl": "=If(Fields!Amount.Value > 1000, \"Large\", \"Small\")"
+    },
+    {
+      "id": 66,
+      "category": "Conditionals",
+      "crystalFormula": "If {Orders.Status} = \"Pending\" Then \"Action Required\" Else \"Processed\"",
+      "expectedRdl": "=If(Fields!Status.Value = \"Pending\", \"Action Required\", \"Processed\")"
+    },
+    {
+      "id": 67,
+      "category": "Conditionals",
+      "crystalFormula": "Select {Customer.Type} Case \"Premium\": \"High Priority\" Case \"Standard\": \"Normal\" Default: \"Low Priority\"",
+      "expectedRdl": "=Switch(Fields!Type.Value = \"Premium\", \"High Priority\", Fields!Type.Value = \"Standard\", \"Normal\", True, \"Low Priority\")"
+    },
+    {
+      "id": 68,
+      "category": "Conditionals",
+      "crystalFormula": "If {Employee.Salary} > 50000 And {Employee.Department} = \"Sales\" Then \"Eligible\" Else \"Not Eligible\"",
+      "expectedRdl": "=If(Fields!Salary.Value > 50000 And Fields!Department.Value = \"Sales\", \"Eligible\", \"Not Eligible\")"
+    },
+    {
+      "id": 69,
+      "category": "Conditionals",
+      "crystalFormula": "If IsNull({OptionalField}) Then \"N/A\" Else {OptionalField}",
+      "expectedRdl": "=IIf(IsNothing(Fields!OptionalField.Value), \"N/A\", Fields!OptionalField.Value)"
+    },
+    {
+      "id": 70,
+      "category": "Conditionals",
+      "crystalFormula": "If {Orders.Amount} >= 500 And {Orders.Amount} <= 1000 Then \"Medium\" Else \"Other\"",
+      "expectedRdl": "=If(Fields!Amount.Value >= 500 And Fields!Amount.Value <= 1000, \"Medium\", \"Other\")"
+    },
+    {
+      "id": 71,
+      "category": "Conditionals",
+      "crystalFormula": "IIf({Status} = \"Active\", \"Yes\", \"No\")",
+      "expectedRdl": "=If(Fields!Status.Value = \"Active\", \"Yes\", \"No\")"
+    },
+    {
+      "id": 72,
+      "category": "Conditionals",
+      "crystalFormula": "If Len({Description}) > 0 Then {Description} Else \"No Description\"",
+      "expectedRdl": "=IIf(Len(Fields!Description.Value) > 0, Fields!Description.Value, \"No Description\")"
+    },
+    {
+      "id": 73,
+      "category": "Conditionals",
+      "crystalFormula": "If {Value} = 10 Or {Value} = 20 Or {Value} = 30 Then \"Valid\" Else \"Invalid\"",
+      "expectedRdl": "=IIf(Fields!Value.Value = 10 Or Fields!Value.Value = 20 Or Fields!Value.Value = 30, \"Valid\", \"Invalid\")"
+    },
+    {
+      "id": 74,
+      "category": "Conditionals",
+      "crystalFormula": "If {Price} > 100 Then \"Premium\" Else If {Price} > 50 Then \"Standard\" Else \"Budget\"",
+      "expectedRdl": "=IIf(Fields!Price.Value > 100, \"Premium\", IIf(Fields!Price.Value > 50, \"Standard\", \"Budget\"))"
+    },
+    {
+      "id": 75,
+      "category": "Conditionals",
+      "crystalFormula": "Select {Priority} Case 1: \"Critical\" Case 2: \"High\" Case 3: \"Medium\" Default: \"Low\"",
+      "expectedRdl": "=Switch(Fields!Priority.Value = 1, \"Critical\", Fields!Priority.Value = 2, \"High\", Fields!Priority.Value = 3, \"Medium\", True, \"Low\")"
+    },
+    {
+      "id": 76,
+      "category": "Conditionals",
+      "crystalFormula": "If {Date} > CurrentDate() Then \"Future\" Else \"Past\"",
+      "expectedRdl": "=IIf(Fields!Date.Value > Today(), \"Future\", \"Past\")"
+    },
+    {
+      "id": 77,
+      "category": "Conditionals",
+      "crystalFormula": "If {Status} = \"Complete\" Then \"Done\" Else \"Pending\"",
+      "expectedRdl": "=IIf(Fields!Status.Value = \"Complete\", \"Done\", \"Pending\")"
+    },
+    {
+      "id": 78,
+      "category": "Type Conversion",
+      "crystalFormula": "ToText({Orders.ID})",
+      "expectedRdl": "=CStr(Fields!ID.Value)"
+    },
+    {
+      "id": 79,
+      "category": "Type Conversion",
+      "crystalFormula": "ToNumber({Customer.Age})",
+      "expectedRdl": "=CDbl(Fields!Age.Value)"
+    },
+    {
+      "id": 80,
+      "category": "Type Conversion",
+      "crystalFormula": "CDec({Amount})",
+      "expectedRdl": "=CDec(Fields!Amount.Value)"
+    },
+    {
+      "id": 81,
+      "category": "Type Conversion",
+      "crystalFormula": "ToBoolean({IsActive})",
+      "expectedRdl": "=CBool(Fields!IsActive.Value)"
+    },
+    {
+      "id": 82,
+      "category": "Type Conversion",
+      "crystalFormula": "ToDate({DateString})",
+      "expectedRdl": "=CDate(Fields!DateString.Value)"
+    },
+    {
+      "id": 83,
+      "category": "Type Conversion",
+      "crystalFormula": "ToDateTime({DateTimeString})",
+      "expectedRdl": "=CDate(Fields!DateTimeString.Value)"
+    },
+    {
+      "id": 84,
+      "category": "Type Conversion",
+      "crystalFormula": "CStr({Value})",
+      "expectedRdl": "=CStr(Fields!Value.Value)"
+    },
+    {
+      "id": 85,
+      "category": "Type Conversion",
+      "crystalFormula": "CDbl({Percentage})",
+      "expectedRdl": "=CDbl(Fields!Percentage.Value)"
+    },
+    {
+      "id": 86,
+      "category": "Type Conversion",
+      "crystalFormula": "CBool({Flag})",
+      "expectedRdl": "=CBool(Fields!Flag.Value)"
+    },
+    {
+      "id": 87,
+      "category": "Type Conversion",
+      "crystalFormula": "CDate({Date})",
+      "expectedRdl": "=CDate(Fields!Date.Value)"
+    },
+    {
+      "id": 88,
+      "category": "Type Checking",
+      "crystalFormula": "IsNull({OptionalField})",
+      "expectedRdl": "=IsNothing(Fields!OptionalField.Value)"
+    },
+    {
+      "id": 89,
+      "category": "Type Checking",
+      "crystalFormula": "HasValue({Data.Field})",
+      "expectedRdl": "=Not IsNothing(Fields!Field.Value)"
+    },
+    {
+      "id": 90,
+      "category": "Type Checking",
+      "crystalFormula": "IsNumeric({Value})",
+      "expectedRdl": "=IsNumeric(Fields!Value.Value)"
+    },
+    {
+      "id": 91,
+      "category": "Type Checking",
+      "crystalFormula": "IsString({Text})",
+      "expectedRdl": "=IsString(Fields!Text.Value)"
+    },
+    {
+      "id": 92,
+      "category": "Type Checking",
+      "crystalFormula": "IsBoolean({Flag})",
+      "expectedRdl": "=IsBoolean(Fields!Flag.Value)"
+    },
+    {
+      "id": 93,
+      "category": "Type Checking",
+      "crystalFormula": "IsArray({Collection})",
+      "expectedRdl": "=IsArray(Fields!Collection.Value)"
+    },
+    {
+      "id": 94,
+      "category": "Type Checking",
+      "crystalFormula": "Not IsNull({RequiredField})",
+      "expectedRdl": "=Not IsNothing(Fields!RequiredField.Value)"
+    },
+    {
+      "id": 95,
+      "category": "Type Checking",
+      "crystalFormula": "If IsNull({Price}) Then 0 Else {Price}",
+      "expectedRdl": "=IIf(IsNothing(Fields!Price.Value), 0, Fields!Price.Value)"
+    },
+    {
+      "id": 96,
+      "category": "Type Checking",
+      "crystalFormula": "If IsNumeric({Input}) Then {Input} * 2 Else 0",
+      "expectedRdl": "=If(IsNumeric(Fields!Input.Value), Fields!Input.Value * 2, 0)"
+    },
+    {
+      "id": 97,
+      "category": "Type Checking",
+      "crystalFormula": "If IsString({Text}) Then Length({Text}) Else 0",
+      "expectedRdl": "=If(IsString(Fields!Text.Value), Len(Fields!Text.Value), 0)"
+    },
+    {
+      "id": 98,
+      "category": "Operators",
+      "crystalFormula": "{Orders.Amount} + {Orders.Tax}",
+      "expectedRdl": "=Fields!Amount.Value + Fields!Tax.Value"
+    },
+    {
+      "id": 99,
+      "category": "Operators",
+      "crystalFormula": "{Orders.Total} - {Orders.Discount}",
+      "expectedRdl": "=Fields!Total.Value - Fields!Discount.Value"
+    },
+    {
+      "id": 100,
+      "category": "Operators",
+      "crystalFormula": "{Orders.Price} * {Orders.Quantity}",
+      "expectedRdl": "=Fields!Price.Value * Fields!Quantity.Value"
+    },
+    {
+      "id": 101,
+      "category": "Operators",
+      "crystalFormula": "{Orders.Total} / {Orders.Quantity}",
+      "expectedRdl": "=Fields!Total.Value / Fields!Quantity.Value"
+    },
+    {
+      "id": 102,
+      "category": "Operators",
+      "crystalFormula": "{Orders.Amount} > 1000",
+      "expectedRdl": "=Fields!Amount.Value > 1000"
+    },
+    {
+      "id": 103,
+      "category": "Operators",
+      "crystalFormula": "{Orders.Price} < 50",
+      "expectedRdl": "=Fields!Price.Value < 50"
+    },
+    {
+      "id": 104,
+      "category": "Operators",
+      "crystalFormula": "{Status} = \"Active\"",
+      "expectedRdl": "=Fields!Status.Value = \"Active\""
+    },
+    {
+      "id": 105,
+      "category": "Operators",
+      "crystalFormula": "{Status} <> \"Inactive\"",
+      "expectedRdl": "=Fields!Status.Value <> \"Inactive\""
+    },
+    {
+      "id": 106,
+      "category": "Operators",
+      "crystalFormula": "{Amount} >= 500",
+      "expectedRdl": "=Fields!Amount.Value >= 500"
+    },
+    {
+      "id": 107,
+      "category": "Operators",
+      "crystalFormula": "{Amount} <= 1000",
+      "expectedRdl": "=Fields!Amount.Value <= 1000"
+    },
+    {
+      "id": 108,
+      "category": "Operators",
+      "crystalFormula": "{Status} = \"Active\" And {Amount} > 1000",
+      "expectedRdl": "=Fields!Status.Value = \"Active\" And Fields!Amount.Value > 1000"
+    },
+    {
+      "id": 109,
+      "category": "Operators",
+      "crystalFormula": "{Status} = \"Active\" Or {Status} = \"Pending\"",
+      "expectedRdl": "=Fields!Status.Value = \"Active\" Or Fields!Status.Value = \"Pending\""
+    },
+    {
+      "id": 110,
+      "category": "Operators",
+      "crystalFormula": "Not {IsDeleted}",
+      "expectedRdl": "=Not Fields!IsDeleted.Value"
+    },
+    {
+      "id": 111,
+      "category": "Operators",
+      "crystalFormula": "{Value1} & {Value2}",
+      "expectedRdl": "=Fields!Value1.Value & Fields!Value2.Value"
+    },
+    {
+      "id": 112,
+      "category": "Operators",
+      "crystalFormula": "{Name} Like \"A*\"",
+      "expectedRdl": "=Fields!Name.Value Like \"A*\""
+    },
+    {
+      "id": 113,
+      "category": "Complex Expressions",
+      "crystalFormula": "If {Orders.Amount} > 1000 Then Round({Orders.Amount} * 0.1, 2) Else 0",
+      "expectedRdl": "=If(Fields!Amount.Value > 1000, Round(Fields!Amount.Value * 0.1, 2), 0)"
+    },
+    {
+      "id": 114,
+      "category": "Complex Expressions",
+      "crystalFormula": "{Orders.Quantity} * {Orders.UnitPrice} * If {Customer.Type} = \"Wholesale\" Then 0.9 Else 1",
+      "expectedRdl": "=Fields!Quantity.Value * Fields!UnitPrice.Value * If(Fields!Type.Value = \"Wholesale\", 0.9, 1)"
+    },
+    {
+      "id": 115,
+      "category": "Complex Expressions",
+      "crystalFormula": "If Year({Orders.OrderDate}) = Year(CurrentDate()) Then \"Current Year\" Else \"Previous Year\"",
+      "expectedRdl": "=If(Year(Fields!OrderDate.Value) = Year(Today()), \"Current Year\", \"Previous Year\")"
+    },
+    {
+      "id": 116,
+      "category": "Complex Expressions",
+      "crystalFormula": "Sum({Orders.Amount}) / Count({Orders.ID})",
+      "expectedRdl": "=Sum(Fields!Amount.Value) / Count(Fields!ID.Value)"
+    },
+    {
+      "id": 117,
+      "category": "Complex Expressions",
+      "crystalFormula": "If IsNull({Employee.Commission}) Then {Employee.Salary} Else {Employee.Salary} + {Employee.Commission}",
+      "expectedRdl": "=If(IsNothing(Fields!Commission.Value), Fields!Salary.Value, Fields!Salary.Value)+ Fields!Commission.Value"
+    },
+    {
+      "id": 118,
+      "category": "Conditionals",
+      "crystalFormula": "If {Status} = \"Active\" And {Amount} > 1000 Then \"Priority\" Else \"Standard\"",
+      "expectedRdl": "=IIf(Fields!Status.Value = \"Active\" And Fields!Amount.Value > 1000, \"Priority\", \"Standard\")"
+    },
+    {
+      "id": 119,
+      "category": "Complex Expressions",
+      "crystalFormula": "If Len(Trim({Description})) > 0 Then UpperCase(Left({Description}, 1)) & LowerCase(Right({Description}, Len({Description}) - 1)) Else \"\"",
+      "expectedRdl": "=If(Len(Trim(Fields!Description.Value)) > 0, UCase(Left(Fields!Description.Value, 1)) & LCase(Right(Fields!Description.Value, Len(Fields!Description.Value) - 1)), \"\")"
+    },
+    {
+      "id": 120,
+      "category": "Complex Expressions",
+      "crystalFormula": "Maximum({Sales.Amount}) - Minimum({Sales.Amount})",
+      "expectedRdl": "=Max(Fields!Amount.Value) - Min(Fields!Amount.Value)"
+    },
+    {
+      "id": 121,
+      "category": "Complex Expressions",
+      "crystalFormula": "If DateDiff(\"d\", {Orders.OrderDate}, CurrentDate()) > 30 Then \"Overdue\" Else \"Current\"",
+      "expectedRdl": "=If(DateDiff(\"d\", Fields!OrderDate.Value, Today()) > 30, \"Overdue\", \"Current\")"
+    },
+    {
+      "id": 122,
+      "category": "Complex Expressions",
+      "crystalFormula": "Round(Average({Orders.Amount}), 2)",
+      "expectedRdl": "=Round(Avg(Fields!Amount.Value), 2)"
+    },
+    {
+      "id": 123,
+      "category": "Conditionals",
+      "crystalFormula": "If {Quantity} > 0 Then {Total} / {Quantity} Else 0",
+      "expectedRdl": "=If(Fields!Quantity.Value > 0, Fields!Total.Value / Fields!Quantity.Value, 0)"
+    },
+    {
+      "id": 124,
+      "category": "Complex Expressions",
+      "crystalFormula": "Abs({Account.Balance})",
+      "expectedRdl": "=Abs(Fields!Balance.Value)"
+    },
+    {
+      "id": 125,
+      "category": "Complex Expressions",
+      "crystalFormula": "If {Employee.HireDate} < Date(2020, 1, 1) Then \"Veteran\" Else \"Recent\"",
+      "expectedRdl": "=If(Fields!HireDate.Value < DateValue(2020, 1, 1), \"Veteran\", \"Recent\")"
+    },
+    {
+      "id": 126,
+      "category": "Complex Expressions",
+      "crystalFormula": "{Orders.Amount} * (1 + {TaxRate})",
+      "expectedRdl": "=Fields!Amount.Value * (1 + Fields!TaxRate.Value)"
+    },
+    {
+      "id": 127,
+      "category": "Complex Expressions",
+      "crystalFormula": "If Sum({Monthly.Sales}) > 100000 Then \"Exceeded\" Else If Sum({Monthly.Sales}) > 50000 Then \"Met\" Else \"Below Target\"",
+      "expectedRdl": "=IIf(Sum(Fields!Sales.Value) > 100000, \"Exceeded\", IIf(Sum(Fields!Sales.Value) > 50000, \"Met\", \"Below Target\"))"
+    },
+    {
+      "id": 128,
+      "category": "Complex Expressions",
+      "crystalFormula": "StrReverse(UpperCase({Code}))",
+      "expectedRdl": "=StrReverse(UCase(Fields!Code.Value))"
+    },
+    {
+      "id": 129,
+      "category": "Complex Expressions",
+      "crystalFormula": "If IsNumeric({Input}) And {Input} > 0 Then Sqrt({Input}) Else \"Invalid\"",
+      "expectedRdl": "=If(IsNumeric(Fields!Input.Value) And Fields!Input.Value > 0, Sqrt(Fields!Input.Value), \"Invalid\")"
+    },
+    {
+      "id": 130,
+      "category": "Complex Expressions",
+      "crystalFormula": "Replace({Address}, \"Street\", \"St\")",
+      "expectedRdl": "=Replace(Fields!Address.Value, \"Street\", \"St\")"
+    },
+    {
+      "id": 131,
+      "category": "Complex Expressions",
+      "crystalFormula": "Substring({Email}, 1, InStr({Email}, \"@\") - 1)",
+      "expectedRdl": "=Substring(Fields!Email.Value, 1, InStr(Fields!Email.Value, \"@\") - 1)"
+    },
+    {
+      "id": 132,
+      "category": "Complex Expressions",
+      "crystalFormula": "If {Status} = \"Active\" Or {Status} = \"Pending\" Or {Status} = \"Review\" Then \"Open\" Else \"Closed\"",
+      "expectedRdl": "=IIf(Fields!Status.Value = \"Active\" Or Fields!Status.Value = \"Pending\" Or Fields!Status.Value = \"Review\", \"Open\", \"Closed\")"
+    },
+    {
+      "id": 133,
+      "category": "Edge Cases",
+      "crystalFormula": "\"\"",
+      "expectedRdl": "=\"\""
+    },
+    {
+      "id": 134,
+      "category": "Edge Cases",
+      "crystalFormula": "0",
+      "expectedRdl": "=0"
+    },
+    {
+      "id": 135,
+      "category": "Edge Cases",
+      "crystalFormula": "False",
+      "expectedRdl": "=False"
+    },
+    {
+      "id": 136,
+      "category": "Edge Cases",
+      "crystalFormula": "IsNull({OptionalField})",
+      "expectedRdl": "=IsNothing(Fields!OptionalField.Value)"
+    },
+    {
+      "id": 137,
+      "category": "Edge Cases",
+      "crystalFormula": "{Field}",
+      "expectedRdl": "=Fields!Field.Value"
+    },
+    {
+      "id": 138,
+      "category": "Edge Cases",
+      "crystalFormula": "123",
+      "expectedRdl": "=123"
+    },
+    {
+      "id": 139,
+      "category": "Edge Cases",
+      "crystalFormula": "\"Literal String\"",
+      "expectedRdl": "=\"Literal String\""
+    },
+    {
+      "id": 140,
+      "category": "Edge Cases",
+      "crystalFormula": "{Orders.Field1} + {Orders.Field2} + {Orders.Field3}",
+      "expectedRdl": "=Fields!Field1.Value + Fields!Field2.Value + Fields!Field3.Value"
+    },
+    {
+      "id": 141,
+      "category": "Edge Cases",
+      "crystalFormula": "If \"\" Then \"Yes\" Else \"No\"",
+      "expectedRdl": "=IIf(\"\", \"Yes\", \"No\")"
+    },
+    {
+      "id": 142,
+      "category": "Edge Cases",
+      "crystalFormula": "If 0 Then \"Yes\" Else \"No\"",
+      "expectedRdl": "=IIf(0, \"Yes\", \"No\")"
+    },
+    {
+      "id": 143,
+      "category": "Edge Cases",
+      "crystalFormula": "If IsNull({Value}) Then \"Empty\" Else \"Filled\"",
+      "expectedRdl": "=IIf(IsNothing(Fields!Value.Value), \"Empty\", \"Filled\")"
+    },
+    {
+      "id": 144,
+      "category": "Edge Cases",
+      "crystalFormula": "Length(\"\")",
+      "expectedRdl": "=Len(\"\")"
+    },
+    {
+      "id": 145,
+      "category": "Edge Cases",
+      "crystalFormula": "Trim(\" \")",
+      "expectedRdl": "=Trim(\" \")"
+    },
+    {
+      "id": 146,
+      "category": "Edge Cases",
+      "crystalFormula": "Replace(\"test\", \"t\", \"x\")",
+      "expectedRdl": "=Replace(\"test\", \"t\", \"x\")"
+    },
+    {
+      "id": 147,
+      "category": "Edge Cases",
+      "crystalFormula": "If Length({Text}) = 0 Then \"Empty\" Else \"Not Empty\"",
+      "expectedRdl": "=IIf(Len(Fields!Text.Value) = 0, \"Empty\", \"Not Empty\")"
+    },
+    {
+      "id": 148,
+      "category": "Edge Cases",
+      "crystalFormula": "Round(0, 2)",
+      "expectedRdl": "=Round(0, 2)"
+    },
+    {
+      "id": 149,
+      "category": "Edge Cases",
+      "crystalFormula": "If {Value} = {Value} Then \"Same\" Else \"Different\"",
+      "expectedRdl": "=IIf(Fields!Value.Value = Fields!Value.Value, \"Same\", \"Different\")"
+    },
+    {
+      "id": 150,
+      "category": "Edge Cases",
+      "crystalFormula": "{Orders.Amount} + 0",
+      "expectedRdl": "=Fields!Amount.Value + 0"
+    },
+    {
+      "id": 151,
+      "category": "Edge Cases",
+      "crystalFormula": "{Orders.Amount} - 0",
+      "expectedRdl": "=Fields!Amount.Value - 0"
+    },
+    {
+      "id": 152,
+      "category": "Edge Cases",
+      "crystalFormula": "{Orders.Amount} * 1",
+      "expectedRdl": "=Fields!Amount.Value * 1"
+    },
+    {
+      "id": 153,
+      "category": "Edge Cases",
+      "crystalFormula": "{Orders.Amount} / 1",
+      "expectedRdl": "=Fields!Amount.Value / 1"
+    },
+    {
+      "id": 154,
+      "category": "Additional Conversions",
+      "crystalFormula": "Sqr({Radius}) * 3.14159",
+      "expectedRdl": "=Sqr(Fields!Radius.Value) * 3.14159"
+    },
+    {
+      "id": 155,
+      "category": "Additional Conversions",
+      "crystalFormula": "DateAdd(\"m\", 1, {StartDate})",
+      "expectedRdl": "=DateAdd(\"m\", 1, Fields!StartDate.Value)"
+    },
+    {
+      "id": 156,
+      "category": "Additional Conversions",
+      "crystalFormula": "If {Priority} = 1 Then \"Critical\" Else If {Priority} = 2 Then \"High\" Else \"Normal\"",
+      "expectedRdl": "=IIf(Fields!Priority.Value = 1, \"Critical\", IIf(Fields!Priority.Value = 2, \"High\", \"Normal\"))"
+    },
+    {
+      "id": 157,
+      "category": "Additional Conversions",
+      "crystalFormula": "Left({Zip}, 5)",
+      "expectedRdl": "=Left(Fields!Zip.Value, 5)"
+    },
+    {
+      "id": 158,
+      "category": "Math Functions",
+      "crystalFormula": "DistinctCount({CategoryID})",
+      "expectedRdl": "=CountDistinct(Fields!CategoryID.Value)"
+    },
+    {
+      "id": 159,
+      "category": "Additional Conversions",
+      "crystalFormula": "If Len({MiddleName}) > 0 Then {FirstName} & \" \" & {MiddleName} & \" \" & {LastName} Else {FirstName} & \" \" & {LastName}",
+      "expectedRdl": "=If(Len(Fields!MiddleName.Value) > 0, Fields!FirstName.Value & \" \" & Fields!MiddleName.Value & \" \" & Fields!LastName.Value, Fields!FirstName.Value & \" \" & Fields!LastName.Value)"
+    },
+    {
+      "id": 160,
+      "category": "Additional Conversions",
+      "crystalFormula": "Month(CurrentDate()) = Month({EventDate})",
+      "expectedRdl": "=Month(Today()) = Month(Fields!EventDate.Value)"
+    },
+    {
+      "id": 161,
+      "category": "Additional Conversions",
+      "crystalFormula": "{Price} * {Quantity} * (1 - {DiscountPercent} / 100)",
+      "expectedRdl": "=Fields!Price.Value * Fields!Quantity.Value * (1 - Fields!DiscountPercent.Value / 100)"
+    },
+    {
+      "id": 162,
+      "category": "Additional Conversions",
+      "crystalFormula": "If IsNull({EndDate}) Then CurrentDate() Else {EndDate}",
+      "expectedRdl": "=If(IsNothing(Fields!EndDate.Value), Today(), Fields!EndDate.Value)"
+    },
+    {
+      "id": 163,
+      "category": "Additional Conversions",
+      "crystalFormula": "DateDiff(\"yyyy\", {BirthDate}, CurrentDate())",
+      "expectedRdl": "=DateDiff(\"yyyy\", Fields!BirthDate.Value, Today())"
+    },
+    {
+      "id": 164,
+      "category": "Complex Expressions",
+      "crystalFormula": "If {Amount} > 1000 Then \"A\" Else If {Amount} > 500 Then \"B\" Else If {Amount} > 100 Then \"C\" Else \"D\"",
+      "expectedRdl": "=IIf(Fields!Amount.Value > 1000, \"A\", IIf(Fields!Amount.Value > 500, \"B\", IIf(Fields!Amount.Value > 100, \"C\", \"D\")))"
+    },
+    {
+      "id": 165,
+      "category": "Additional Conversions",
+      "crystalFormula": "Abs({Variance}) > 10",
+      "expectedRdl": "=Abs(Fields!Variance.Value) > 10"
+    },
+    {
+      "id": 166,
+      "category": "Additional Conversions",
+      "crystalFormula": "UpperCase({StateCode})",
+      "expectedRdl": "=UCase(Fields!StateCode.Value)"
+    },
+    {
+      "id": 167,
+      "category": "Additional Conversions",
+      "crystalFormula": "If {IsActive} = True Then \"Active\" Else \"Inactive\"",
+      "expectedRdl": "=IIf(Fields!IsActive.Value = True, \"Active\", \"Inactive\")"
+    },
+    {
+      "id": 168,
+      "category": "Additional Conversions",
+      "crystalFormula": "Round({Percentage} * 100, 1) & \"%\"",
+      "expectedRdl": "=Round(Fields!Percentage.Value * 100, 1) & \"%\""
+    },
+    {
+      "id": 169,
+      "category": "Additional Conversions",
+      "crystalFormula": "Substring({Phone}, Len({Phone}) - 3, 4)",
+      "expectedRdl": "=Substring(Fields!Phone.Value, Len(Fields!Phone.Value) - 3, 4)"
+    },
+    {
+      "id": 170,
+      "category": "Additional Conversions",
+      "crystalFormula": "If {Status} <> \"Cancelled\" Then {Amount} Else 0",
+      "expectedRdl": "=IIf(Fields!Status.Value <> \"Cancelled\", Fields!Amount.Value, 0)"
+    },
+    {
+      "id": 171,
+      "category": "Additional Conversions",
+      "crystalFormula": "Sum({Revenue}) - Sum({Expenses})",
+      "expectedRdl": "=Sum(Fields!Revenue.Value) - Sum(Fields!Expenses.Value)"
+    },
+    {
+      "id": 172,
+      "category": "Additional Conversions",
+      "crystalFormula": "If {Quantity} < {ReorderLevel} Then \"Reorder\" Else \"Stock OK\"",
+      "expectedRdl": "=IIf(Fields!Quantity.Value < Fields!ReorderLevel.Value, \"Reorder\", \"Stock OK\")"
+    },
+    {
+      "id": 173,
+      "category": "Additional Conversions",
+      "crystalFormula": "Average({MonthlyRevenue})",
+      "expectedRdl": "=Avg(Fields!MonthlyRevenue.Value)"
+    },
+    {
+      "id": 174,
+      "category": "Additional Conversions",
+      "crystalFormula": "Year(CurrentDate()) - Year({StartYear})",
+      "expectedRdl": "=Year(Today()) - Year(Fields!StartYear.Value)"
+    },
+    {
+      "id": 175,
+      "category": "String Functions",
+      "crystalFormula": "If InStr({Text}, \"error\") > 0 Then \"Found\" Else \"Not Found\"",
+      "expectedRdl": "=IIf(InStr(Fields!Text.Value, \"error\") > 0, \"Found\", \"Not Found\")"
+    },
+    {
+      "id": 176,
+      "category": "Additional Conversions",
+      "crystalFormula": "Right({EmployeeID}, 4)",
+      "expectedRdl": "=Right(Fields!EmployeeID.Value, 4)"
+    },
+    {
+      "id": 177,
+      "category": "Additional Conversions",
+      "crystalFormula": "If {Score} >= 90 Then \"A\" Else If {Score} >= 80 Then \"B\" Else If {Score} >= 70 Then \"C\" Else \"F\"",
+      "expectedRdl": "=IIf(Fields!Score.Value >= 90, \"A\", IIf(Fields!Score.Value >= 80, \"B\", IIf(Fields!Score.Value >= 70, \"C\", \"F\")))"
+    },
+    {
+      "id": 178,
+      "category": "Operators",
+      "crystalFormula": "{Month} = 1 Or {Month} = 2 Or {Month} = 3",
+      "expectedRdl": "=Fields!Month.Value = 1 Or Fields!Month.Value = 2 Or Fields!Month.Value = 3"
+    },
+    {
+      "id": 179,
+      "category": "Additional Conversions",
+      "crystalFormula": "{FirstName} & \" \" & {LastName} & \" (\" & {EmployeeID} & \")\"",
+      "expectedRdl": "=Fields!FirstName.Value & \" \" & Fields!LastName.Value & \" (\" & Fields!EmployeeID.Value & \")\""
+    },
+    {
+      "id": 180,
+      "category": "Additional Conversions",
+      "crystalFormula": "If IsNumeric({Field}) Then {Field} + 1 Else {Field}",
+      "expectedRdl": "=If(IsNumeric(Fields!Field.Value), Fields!Field.Value + 1, Fields!Field.Value)"
+    },
+    {
+      "id": 181,
+      "category": "Additional Conversions",
+      "crystalFormula": "DatePart(\"wk\", {Date})",
+      "expectedRdl": "=DatePart(\"wk\", Fields!Date.Value)"
+    },
+    {
+      "id": 182,
+      "category": "Additional Conversions",
+      "crystalFormula": "Round(Sum({Amount}) / Count({Items}), 2)",
+      "expectedRdl": "=Round(Sum(Fields!Amount.Value) / Count(Fields!Items.Value), 2)"
+    },
+    {
+      "id": 183,
+      "category": "Additional Conversions",
+      "crystalFormula": "If {DeliveryDate} > {OrderDate} Then DateDiff(\"d\", {OrderDate}, {DeliveryDate}) Else 0",
+      "expectedRdl": "=If(Fields!DeliveryDate.Value > Fields!OrderDate.Value, DateDiff(\"d\", Fields!OrderDate.Value, Fields!DeliveryDate.Value), 0)"
+    },
+    {
+      "id": 184,
+      "category": "Additional Conversions",
+      "crystalFormula": "Trim(Replace({Name}, \"  \", \" \"))",
+      "expectedRdl": "=Trim(Replace(Fields!Name.Value, \"  \", \" \"))"
+    },
+    {
+      "id": 185,
+      "category": "Conditionals",
+      "crystalFormula": "If {Commission} > 0 Then {Commission} Else \"None\"",
+      "expectedRdl": "=IIf(Fields!Commission.Value > 0, Fields!Commission.Value, \"None\")"
+    },
+    {
+      "id": 186,
+      "category": "Additional Conversions",
+      "crystalFormula": "{Years} * 365 + {Months} * 30 + {Days}",
+      "expectedRdl": "=Fields!Years.Value * 365 + Fields!Months.Value * 30 + Fields!Days.Value"
+    },
+    {
+      "id": 187,
+      "category": "Additional Conversions",
+      "crystalFormula": "If InStr({URL}, \"http\") = 1 Then \"Valid\" Else \"Invalid\"",
+      "expectedRdl": "=IIf(InStr(Fields!URL.Value, \"http\") = 1, \"Valid\", \"Invalid\")"
+    },
+    {
+      "id": 188,
+      "category": "Additional Conversions",
+      "crystalFormula": "Select \"Premium\" Case \"Premium\" : \"High Priority\" Case \"Standard\" : \"Normal Priority\" Default : \"Low Priority\"",
+      "expectedRdl": "=Switch(\"Premium\" = \"Premium\", \"High Priority\", \"Premium\" = \"Standard\", \"Normal Priority\", True, \"Low Priority\")"
+    },
+    {
+      "id": 189,
+      "category": "Additional Conversions",
+      "crystalFormula": "Select 2 Case 1 : \"One\" Case 2 : \"Two\" Case 3 : \"Three\" Default : \"Other\"",
+      "expectedRdl": "=Switch(2 = 1, \"One\", 2 = 2, \"Two\", 2 = 3, \"Three\", True, \"Other\")"
+    },
+    {
+      "id": 190,
+      "category": "Additional Conversions",
+      "crystalFormula": "Select \"Premium\" Case \"Premium\" : \"High Priority\" Case \"Standard\" : \"Normal\" Default : \"Low Priority\"",
+      "expectedRdl": "=Switch(\"Premium\" = \"Premium\", \"High Priority\", \"Premium\" = \"Standard\", \"Normal\", True, \"Low Priority\")"
+    },
+    {
+      "id": 191,
+      "category": "Complex Expressions",
+      "crystalFormula": "If 95 >= 90 Then \"A\" Else If 95 >= 80 Then \"B\" Else If 95 >= 70 Then \"C\" Else \"F\"",
+      "expectedRdl": "=IIf(95 >= 90, \"A\", IIf(95 >= 80, \"B\", IIf(95 >= 70, \"C\", \"F\")))"
+    },
+    {
+      "id": 192,
+      "category": "Complex Expressions",
+      "crystalFormula": "If {Status} = \"Pending\" Or {Status} = \"New\" Then \"Action Needed\" Else If {Status} = \"Complete\" Then \"Done\" Else \"Other\"",
+      "expectedRdl": "=IIf(Fields!Status.Value = \"Pending\" Or Fields!Status.Value = \"New\", \"Action Needed\", IIf(Fields!Status.Value = \"Complete\", \"Done\", \"Other\"))"
+    },
+    {
+      "id": 193,
+      "category": "Complex Expressions",
+      "crystalFormula": "If 15000 > 10000 And 25 > 18 Then \"Premium Adult\" Else If 15000 > 5000 And 25 > 18 Then \"Standard Adult\" Else \"Unknown\"",
+      "expectedRdl": "=IIf(15000 > 10000 And 25 > 18, \"Premium Adult\", IIf(15000 > 5000 And 25 > 18, \"Standard Adult\", \"Unknown\"))"
+    },
+    {
+      "id": 194,
+      "category": "Field References",
+      "crystalFormula": "{Company.Division}",
+      "expectedRdl": "=Fields!Division.Value"
+    },
+    {
+      "id": 195,
+      "category": "String Functions",
+      "crystalFormula": "Concatenate({FirstName}, ' ', {LastName})",
+      "expectedRdl": "=Concatenate(Fields!FirstName.Value, ' ', Fields!LastName.Value)"
+    },
+    {
+      "id": 196,
+      "category": "Date Functions",
+      "crystalFormula": "Day({StartDate})",
+      "expectedRdl": "=Day(Fields!StartDate.Value)"
+    },
+    {
+      "id": 197,
+      "category": "Math Functions",
+      "crystalFormula": "Ceiling({Value})",
+      "expectedRdl": "=Ceiling(Fields!Value.Value)"
+    },
+    {
+      "id": 198,
+      "category": "Operators",
+      "crystalFormula": "{Quantity} >= {MinRequired}",
+      "expectedRdl": "=Fields!Quantity.Value >= Fields!MinRequired.Value"
+    },
+    {
+      "id": 199,
+      "category": "Type Conversion",
+      "crystalFormula": "ToNumber({StringValue})",
+      "expectedRdl": "=CDbl(Fields!StringValue.Value)"
+    },
+    {
+      "id": 200,
+      "category": "Type Checking",
+      "crystalFormula": "IsBoolean({ActiveFlag})",
+      "expectedRdl": "=IsBoolean(Fields!ActiveFlag.Value)"
+    },
+    {
+      "id": 201,
+      "category": "Conditionals",
+      "crystalFormula": "If {Priority} < 5 Then {Priority} * 2 Else {Priority}",
+      "expectedRdl": "=If(Fields!Priority.Value < 5, Fields!Priority.Value * 2, Fields!Priority.Value)"
+    },
+    {
+      "id": 202,
+      "category": "Complex Expressions",
+      "crystalFormula": "{BasePrice} * (1 + {TaxRate})",
+      "expectedRdl": "=Fields!BasePrice.Value * (1 + Fields!TaxRate.Value)"
+    },
+    {
+      "id": 203,
+      "category": "Conditionals",
+      "crystalFormula": "If {Category} = \"A\" Then 0.9 Else If {Category} = \"B\" Then 0.8 Else 1",
+      "expectedRdl": "=IIf(Fields!Category.Value = \"A\", 0.9, IIf(Fields!Category.Value = \"B\", 0.8, 1))"
+    },
+    {
+      "id": 204,
+      "category": "String Functions",
+      "crystalFormula": "PadLeft({Code}, 5, '0')",
+      "expectedRdl": "=PadLeft(Fields!Code.Value, 5, '0')"
+    },
+    {
+      "id": 205,
+      "category": "Math Functions",
+      "crystalFormula": "Max({Sales}, 1000)",
+      "expectedRdl": "=Max(Fields!Sales.Value, 1000)"
+    },
+    {
+      "id": 206,
+      "category": "Date Functions",
+      "crystalFormula": "Quarter({OrderDate})",
+      "expectedRdl": "=Quarter(Fields!OrderDate.Value)"
+    },
+    {
+      "id": 207,
+      "category": "Operators",
+      "crystalFormula": "{Status} = \"Active\" And {Balance} > 0",
+      "expectedRdl": "=Fields!Status.Value = \"Active\" And Fields!Balance.Value > 0"
+    },
+    {
+      "id": 208,
+      "category": "Conditionals",
+      "crystalFormula": "If IsNumeric({Input}) Then Round({Input}, 2) Else 0",
+      "expectedRdl": "=If(IsNumeric(Fields!Input.Value), Round(Fields!Input.Value, 2), 0)"
+    },
+    {
+      "id": 209,
+      "category": "Complex Expressions",
+      "crystalFormula": "If {Department} = \"Sales\" Then \"50000\" Else If {Department} = \"IT\" Then \"60000\" Else If {Department} = \"HR\" Then \"45000\" Else \"0\"",
+      "expectedRdl": "=IIf(Fields!Department.Value = \"Sales\", \"50000\", IIf(Fields!Department.Value = \"IT\", \"60000\", IIf(Fields!Department.Value = \"HR\", \"45000\", \"0\")))"
+    },
+    {
+      "id": 210,
+      "category": "Additional Conversions",
+      "crystalFormula": "If {Discount} > 0 Then {Price} - {Discount} Else {Price}",
+      "expectedRdl": "=If(Fields!Discount.Value > 0, Fields!Price.Value - Fields!Discount.Value, Fields!Price.Value)"
+    },
+    {
+      "id": 211,
+      "category": "Switch Case - Simple",
+      "crystalFormula": "Select {Status} Case \"Active\" : \"Running\" Default: \"Stopped\"",
+      "expectedRdl": "=Switch(Fields!Status.Value = \"Active\", \"Running\", True, \"Stopped\")"
+    },
+    {
+      "id": 212,
+      "category": "Switch Case - Simple",
+      "crystalFormula": "Select {Level} Case 1 : \"Low\" Case 2 : \"Medium\" Default: \"High\"",
+      "expectedRdl": "=Switch(Fields!Level.Value = 1, \"Low\", Fields!Level.Value = 2, \"Medium\", True, \"High\")"
+    },
+    {
+      "id": 213,
+      "category": "Switch Case - Simple",
+      "crystalFormula": "Select {Type} Case \"A\" : 100 Case \"B\" : 200 Case \"C\" : 300 Default: 0",
+      "expectedRdl": "=Switch(Fields!Type.Value = \"A\", 100, Fields!Type.Value = \"B\", 200, Fields!Type.Value = \"C\", 300, True, 0)"
+    },
+    {
+      "id": 214,
+      "category": "Switch Case - Simple",
+      "crystalFormula": "Select {Grade} Case \"A\" : 4.0 Case \"B\" : 3.0 Case \"C\" : 2.0 Default: 0.0",
+      "expectedRdl": "=Switch(Fields!Grade.Value = \"A\", 4.0, Fields!Grade.Value = \"B\", 3.0, Fields!Grade.Value = \"C\", 2.0, True, 0.0)"
+    },
+    {
+      "id": 215,
+      "category": "Switch Case - Simple",
+      "crystalFormula": "Select {Region} Case \"North\" : \"USA\" Case \"South\" : \"Mexico\" Case \"East\" : \"Canada\" Default: \"International\"",
+      "expectedRdl": "=Switch(Fields!Region.Value = \"North\", \"USA\", Fields!Region.Value = \"South\", \"Mexico\", Fields!Region.Value = \"East\", \"Canada\", True, \"International\")"
+    },
+    {
+      "id": 216,
+      "category": "Switch Case - Medium",
+      "crystalFormula": "Select {OrderStatus} Case \"Pending\" : \"In Progress\" Case \"Processing\" : \"In Progress\" Case \"Completed\" : \"Done\" Case \"Cancelled\" : \"Rejected\" Default: \"Unknown\"",
+      "expectedRdl": "=Switch(Fields!OrderStatus.Value = \"Pending\", \"In Progress\", Fields!OrderStatus.Value = \"Processing\", \"In Progress\", Fields!OrderStatus.Value = \"Completed\", \"Done\", Fields!OrderStatus.Value = \"Cancelled\", \"Rejected\", True, \"Unknown\")"
+    },
+    {
+      "id": 217,
+      "category": "Switch Case - Medium",
+      "crystalFormula": "Select {Department} Case \"Sales\" : \"Finance\" Case \"Marketing\" : \"Finance\" Case \"IT\" : \"Operations\" Case \"HR\" : \"Operations\" Default: \"Other\"",
+      "expectedRdl": "=Switch(Fields!Department.Value = \"Sales\", \"Finance\", Fields!Department.Value = \"Marketing\", \"Finance\", Fields!Department.Value = \"IT\", \"Operations\", Fields!Department.Value = \"HR\", \"Operations\", True, \"Other\")"
+    },
+    {
+      "id": 218,
+      "category": "Switch Case - Medium",
+      "crystalFormula": "Select {Priority} Case 1 : \"Critical\" Case 2 : \"High\" Case 3 : \"Medium\" Case 4 : \"Low\" Case 5 : \"Minimal\" Default: 0",
+      "expectedRdl": "=Switch(Fields!Priority.Value = 1, \"Critical\", Fields!Priority.Value = 2, \"High\", Fields!Priority.Value = 3, \"Medium\", Fields!Priority.Value = 4, \"Low\", Fields!Priority.Value = 5, \"Minimal\", True, 0)"
+    },
+    {
+      "id": 219,
+      "category": "Switch Case - Medium",
+      "crystalFormula": "Select {Status} Case \"Draft\" : 0 Case \"Review\" : 1 Case \"Approved\" : 2 Case \"Published\" : 3 Default: -1",
+      "expectedRdl": "=Switch(Fields!Status.Value = \"Draft\", 0, Fields!Status.Value = \"Review\", 1, Fields!Status.Value = \"Approved\", 2, Fields!Status.Value = \"Published\", 3, True, -1)"
+    },
+    {
+      "id": 220,
+      "category": "Switch Case - Complex",
+      "crystalFormula": "Select True Case {Amount} > 1000 : \"Premium\" Case {Amount} > 500 : \"Standard\" Case {Amount} > 0 : \"Basic\" Default: \"Free\"",
+      "expectedRdl": "=Switch(True = Fields!Amount.Value > 1000, \"Premium\", True = Fields!Amount.Value > 500, \"Standard\", True = Fields!Amount.Value > 0, \"Basic\", True, \"Free\")"
+    },
+    {
+      "id": 221,
+      "category": "Switch Case - Complex",
+      "crystalFormula": "Select True Case {Score} >= 90 : \"A\" Case {Score} >= 80 : \"B\" Case {Score} >= 70 : \"C\" Case {Score} >= 60 : \"D\" Default: \"F\"",
+      "expectedRdl": "=Switch(True = Fields!Score.Value >= 90, \"A\", True = Fields!Score.Value >= 80, \"B\", True = Fields!Score.Value >= 70, \"C\", True = Fields!Score.Value >= 60, \"D\", True, \"F\")"
+    },
+    {
+      "id": 222,
+      "category": "Switch Case - Complex",
+      "crystalFormula": "Select True Case {Age} < 13 : \"Child\" Case {Age} < 18 : \"Teen\" Case {Age} < 65 : \"Adult\" Default: \"Senior\"",
+      "expectedRdl": "=Switch(True = Fields!Age.Value < 13, \"Child\", True = Fields!Age.Value < 18, \"Teen\", True = Fields!Age.Value < 65, \"Adult\", True, \"Senior\")"
+    },
+    {
+      "id": 223,
+      "category": "Switch Case - Complex",
+      "crystalFormula": "Select True Case {Quarter} = 1 : \"Q1\" Case {Quarter} = 2 : \"Q2\" Case {Quarter} = 3 : \"Q3\" Case {Quarter} = 4 : \"Q4\" Default: \"Invalid\"",
+      "expectedRdl": "=Switch(True = Fields!Quarter.Value = 1, \"Q1\", True = Fields!Quarter.Value = 2, \"Q2\", True = Fields!Quarter.Value = 3, \"Q3\", True = Fields!Quarter.Value = 4, \"Q4\", True, \"Invalid\")"
+    },
+    {
+      "id": 224,
+      "category": "Switch Case - Complex",
+      "crystalFormula": "Select True Case {Salary} > 100000 : \"Executive\" Case {Salary} > 50000 : \"Manager\" Case {Salary} > 30000 : \"Staff\" Default: \"Entry\"",
+      "expectedRdl": "=Switch(True = Fields!Salary.Value > 100000, \"Executive\", True = Fields!Salary.Value > 50000, \"Manager\", True = Fields!Salary.Value > 30000, \"Staff\", True, \"Entry\")"
+    },
+    {
+      "id": 225,
+      "category": "Switch Case - Complex",
+      "crystalFormula": "Select True Case {Discount} = 0.5 : \"50% Off\" Case {Discount} = 0.25 : \"25% Off\" Case {Discount} = 0.1 : \"10% Off\" Default: \"No Discount\"",
+      "expectedRdl": "=Switch(True = Fields!Discount.Value = 0.5, \"50% Off\", True = Fields!Discount.Value = 0.25, \"25% Off\", True = Fields!Discount.Value = 0.1, \"10% Off\", True, \"No Discount\")"
+    },
+    {
+      "id": 226,
+      "category": "Switch Case - Numeric",
+      "crystalFormula": "Select {DayOfWeek} Case 1 : \"Monday\" Case 2 : \"Tuesday\" Case 3 : \"Wednesday\" Case 4 : \"Thursday\" Case 5 : \"Friday\" Case 6 : \"Saturday\" Case 7 : \"Sunday\" Default: \"Unknown\"",
+      "expectedRdl": "=Switch(Fields!DayOfWeek.Value = 1, \"Monday\", Fields!DayOfWeek.Value = 2, \"Tuesday\", Fields!DayOfWeek.Value = 3, \"Wednesday\", Fields!DayOfWeek.Value = 4, \"Thursday\", Fields!DayOfWeek.Value = 5, \"Friday\", Fields!DayOfWeek.Value = 6, \"Saturday\", Fields!DayOfWeek.Value = 7, \"Sunday\", True, \"Unknown\")"
+    },
+    {
+      "id": 227,
+      "category": "Switch Case - Numeric",
+      "crystalFormula": "Select {Month} Case 1 : \"January\" Case 2 : \"February\" Case 3 : \"March\" Case 4 : \"April\" Case 5 : \"May\" Case 6 : \"June\" Case 7 : \"July\" Case 8 : \"August\" Case 9 : \"September\" Case 10 : \"October\" Case 11 : \"November\" Case 12 : \"December\" Default: \"Invalid\"",
+      "expectedRdl": "=Switch(Fields!Month.Value = 1, \"January\", Fields!Month.Value = 2, \"February\", Fields!Month.Value = 3, \"March\", Fields!Month.Value = 4, \"April\", Fields!Month.Value = 5, \"May\", Fields!Month.Value = 6, \"June\", Fields!Month.Value = 7, \"July\", Fields!Month.Value = 8, \"August\", Fields!Month.Value = 9, \"September\", Fields!Month.Value = 10, \"October\", Fields!Month.Value = 11, \"November\", Fields!Month.Value = 12, \"December\", True, \"Invalid\")"
+    },
+    {
+      "id": 228,
+      "category": "Switch Case - String",
+      "crystalFormula": "Select {Country} Case \"US\" : \"United States\" Case \"CA\" : \"Canada\" Case \"MX\" : \"Mexico\" Case \"UK\" : \"United Kingdom\" Case \"AU\" : \"Australia\" Default: \"Other\"",
+      "expectedRdl": "=Switch(Fields!Country.Value = \"US\", \"United States\", Fields!Country.Value = \"CA\", \"Canada\", Fields!Country.Value = \"MX\", \"Mexico\", Fields!Country.Value = \"UK\", \"United Kingdom\", Fields!Country.Value = \"AU\", \"Australia\", True, \"Other\")"
+    },
+    {
+      "id": 229,
+      "category": "Switch Case - String",
+      "crystalFormula": "Select {Code} Case \"ERR\" : \"Error\" Case \"WRN\" : \"Warning\" Case \"INF\" : \"Information\" Case \"DBG\" : \"Debug\" Default: \"Unknown\"",
+      "expectedRdl": "=Switch(Fields!Code.Value = \"ERR\", \"Error\", Fields!Code.Value = \"WRN\", \"Warning\", Fields!Code.Value = \"INF\", \"Information\", Fields!Code.Value = \"DBG\", \"Debug\", True, \"Unknown\")"
+    },
+    {
+      "id": 230,
+      "category": "Switch Case - Advanced",
+      "crystalFormula": "Select True Case {Status} = \"Active\" And {Amount} > 1000 : \"VIP\" Case {Status} = \"Active\" And {Amount} > 0 : \"Regular\" Case {Status} = \"Inactive\" : \"Inactive\" Default: \"Unknown\"",
+      "expectedRdl": "=Switch(True = Fields!Status.Value = \"Active\" And Fields!Amount.Value > 1000, \"VIP\", True = Fields!Status.Value = \"Active\" And Fields!Amount.Value > 0, \"Regular\", True = Fields!Status.Value = \"Inactive\", \"Inactive\", True, \"Unknown\")"
+    }
+  ]
+}

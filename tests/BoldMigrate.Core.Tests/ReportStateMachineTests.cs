@@ -34,6 +34,12 @@ public class ReportStateMachineTests
     [InlineData(ReportState.AutoPassed, ReportState.Uploading)]
     [InlineData(ReportState.Approved, ReportState.Queued)]
     [InlineData(ReportState.Approved, ReportState.Uploading)]
+    [InlineData(ReportState.Discovered, ReportState.Converting)]
+    [InlineData(ReportState.Converting, ReportState.Analysed)]
+    [InlineData(ReportState.Converting, ReportState.Blocked)]
+    [InlineData(ReportState.Converting, ReportState.Discovered)]
+    [InlineData(ReportState.Analysed, ReportState.Converting)]
+    [InlineData(ReportState.Blocked, ReportState.Analysed)]
     public void CanTransition_LegalTransitions_ReturnTrue(ReportState from, ReportState to)
     {
         Assert.True(ReportStateMachine.CanTransition(from, to));
@@ -45,6 +51,9 @@ public class ReportStateMachineTests
     [InlineData(ReportState.Uploading, ReportState.Approved)]
     [InlineData(ReportState.ValidationFailed, ReportState.Uploading)]
     [InlineData(ReportState.Approved, ReportState.Discovered)]
+    [InlineData(ReportState.Converting, ReportState.Uploaded)]
+    [InlineData(ReportState.Converting, ReportState.Approved)]
+    [InlineData(ReportState.Blocked, ReportState.Uploaded)]
     public void CanTransition_IllegalTransitions_ReturnFalse(ReportState from, ReportState to)
     {
         Assert.False(ReportStateMachine.CanTransition(from, to));
@@ -143,5 +152,29 @@ public class ReportStateMachineTests
 
         Assert.True(ReportStateMachine.TryTransition(report, ReportState.Approved));
         Assert.Equal(ReportState.Approved, report.State);
+    }
+
+    [Theory]
+    [InlineData(ReportState.Analysed)]
+    [InlineData(ReportState.ValidationFailed)]
+    [InlineData(ReportState.AwaitingReview)]
+    [InlineData(ReportState.Approved)]
+    public void ValidationLifecycle_TransitionsThroughValidatingWithoutBypass(ReportState initial)
+    {
+        var passed = new ReportRecord { CatalogItemId = Guid.NewGuid(), State = initial };
+        Assert.True(ReportStateMachine.TryTransition(passed, ReportState.Validating));
+        Assert.True(ReportStateMachine.TryTransition(passed, ReportState.AutoPassed));
+        Assert.True(ReportStateMachine.TryTransition(passed, ReportState.Approved));
+        Assert.Equal(ReportState.Approved, passed.State);
+
+        var manual = new ReportRecord { CatalogItemId = Guid.NewGuid(), State = initial };
+        Assert.True(ReportStateMachine.TryTransition(manual, ReportState.Validating));
+        Assert.True(ReportStateMachine.TryTransition(manual, ReportState.AwaitingReview));
+        Assert.Equal(ReportState.AwaitingReview, manual.State);
+
+        var failed = new ReportRecord { CatalogItemId = Guid.NewGuid(), State = initial };
+        Assert.True(ReportStateMachine.TryTransition(failed, ReportState.Validating));
+        Assert.True(ReportStateMachine.TryTransition(failed, ReportState.ValidationFailed));
+        Assert.Equal(ReportState.ValidationFailed, failed.State);
     }
 }

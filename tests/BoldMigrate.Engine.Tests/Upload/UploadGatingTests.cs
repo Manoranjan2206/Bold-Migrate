@@ -70,6 +70,7 @@ public class UploadGatingTests : IDisposable
     [InlineData(ReportState.Excluded, false)]
     [InlineData(ReportState.Uploading, false)]
     [InlineData(ReportState.UploadFailed, false)]
+    [InlineData(ReportState.Converting, false)]
     public void IsEligibleForUpload_ChecksOnlyValidatedAndApprovedStates(ReportState state, bool expected)
     {
         var result = UploadLayer.IsEligibleForUpload(state);

@@ -117,4 +117,109 @@ public class HostResolverAndSettingsTests
         Assert.True(ok);
         Assert.Equal(expected, s.UploadConflictPolicy);
     }
+
+    [Fact]
+    public void MigrationSettings_ConversionDefaults_AreSetCorrectly()
+    {
+        var s = new MigrationSettings();
+        Assert.True(s.ConversionKeepEvidence);
+        Assert.Equal(2, s.ConversionMaxParallel);
+        Assert.Equal(600, s.ConversionTimeoutSeconds);
+        Assert.Equal("auto", s.ConversionDesignerMode);
+        Assert.Equal(90, s.ConversionDesignerSeconds);
+        Assert.Equal("auto", s.ConversionComparePreview);
+        Assert.Equal(2, s.ConversionPreviewPages);
+        Assert.Equal(0.96m, s.ConversionDesignImageMatch);
+        Assert.Equal(0.75m, s.ConversionPreviewMatch);
+        Assert.Equal(4, s.ConversionPreviewRadius);
+        Assert.Equal(95, s.ConversionAcceptRate);
+        Assert.Equal(98, s.ConversionDesignTarget);
+        Assert.Equal(5, s.ConversionExpressionLoops);
+        Assert.Equal("Visible", s.ConversionMarkerStyle);
+        Assert.True(s.ConversionRepairExpressions);
+        Assert.False(s.ConversionAiEnabled);
+        Assert.Equal("claude-opus-5-5", s.ConversionAiModel);
+        Assert.Equal(0, s.ConversionAiAttempts);
+        Assert.Equal(3, s.ConversionAiStall);
+        Assert.True(s.ConversionAiImages);
+        Assert.Null(s.ConversionDataFolders);
+    }
+
+    [Fact]
+    public void ValidateAndNormalize_ClampsAndNormalizesConversionSettings()
+    {
+        var s = new MigrationSettings
+        {
+            ConversionMaxParallel = 99,
+            ConversionTimeoutSeconds = 5,
+            ConversionDesignerSeconds = 9999,
+            ConversionPreviewPages = 0,
+            ConversionDesignImageMatch = 0.10m,
+            ConversionPreviewMatch = 5.0m,
+            ConversionPreviewRadius = -3,
+            ConversionAcceptRate = 10,
+            ConversionDesignTarget = 120,
+            ConversionExpressionLoops = 42,
+            ConversionAiModel = "   ",
+            ConversionAiAttempts = 100,
+            ConversionAiStall = 0,
+            ConversionDataFolders = "  C:\\data\\csv  "
+        };
+
+        var (ok, err) = s.ValidateAndNormalize();
+        Assert.True(ok);
+        Assert.Null(err);
+        Assert.Equal(4, s.ConversionMaxParallel);
+        Assert.Equal(60, s.ConversionTimeoutSeconds);
+        Assert.Equal(600, s.ConversionDesignerSeconds);
+        Assert.Equal(1, s.ConversionPreviewPages);
+        Assert.Equal(0.50m, s.ConversionDesignImageMatch);
+        Assert.Equal(1.00m, s.ConversionPreviewMatch);
+        Assert.Equal(0, s.ConversionPreviewRadius);
+        Assert.Equal(50, s.ConversionAcceptRate);
+        Assert.Equal(100, s.ConversionDesignTarget);
+        Assert.Equal(10, s.ConversionExpressionLoops);
+        Assert.Equal("claude-opus-5-5", s.ConversionAiModel);
+        Assert.Equal(20, s.ConversionAiAttempts);
+        Assert.Equal(1, s.ConversionAiStall);
+        Assert.Equal("C:\\data\\csv", s.ConversionDataFolders);
+    }
+
+    [Theory]
+    [InlineData(null, "auto")]
+    [InlineData("auto", "auto")]
+    [InlineData("HOST", "host")]
+    [InlineData("Desktop", "desktop")]
+    [InlineData("none", "none")]
+    [InlineData("online", "auto")]
+    [InlineData("ONLINE", "auto")]
+    [InlineData("unexpected", "auto")]
+    public void ValidateAndNormalize_NormalizesDesignerMode_AndRejectsOnline(string? input, string expected)
+    {
+        var s = new MigrationSettings { ConversionDesignerMode = input ?? string.Empty };
+        var (ok, _) = s.ValidateAndNormalize();
+        Assert.True(ok);
+        Assert.Equal(expected, s.ConversionDesignerMode);
+        Assert.NotEqual("online", s.ConversionDesignerMode);
+    }
+
+    [Theory]
+    [InlineData("auto", "auto", "Visible", "Visible")]
+    [InlineData("TRUE", "true", "annotation", "Annotation")]
+    [InlineData("always", "true", "NONE", "None")]
+    [InlineData("false", "false", "bogus", "Visible")]
+    [InlineData("never", "false", null, "Visible")]
+    public void ValidateAndNormalize_NormalizesComparePreviewAndMarkerStyle(
+        string? compareInput, string expectedCompare, string? markerInput, string expectedMarker)
+    {
+        var s = new MigrationSettings
+        {
+            ConversionComparePreview = compareInput ?? string.Empty,
+            ConversionMarkerStyle = markerInput ?? string.Empty
+        };
+        var (ok, _) = s.ValidateAndNormalize();
+        Assert.True(ok);
+        Assert.Equal(expectedCompare, s.ConversionComparePreview);
+        Assert.Equal(expectedMarker, s.ConversionMarkerStyle);
+    }
 }
