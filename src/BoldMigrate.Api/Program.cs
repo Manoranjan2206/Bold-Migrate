@@ -110,6 +110,15 @@ builder.Services.AddSingleton<ICrystalWorkerClient, CrystalWorkerClient>();
 builder.Services.AddScoped<ICrystalConversionService, CrystalConversionService>();
 builder.Services.AddSingleton<CrystalExportService>();
 
+// AI visual review. A named client so the provider timeout is enforced by the request's own
+// linked token rather than by HttpClient, which would surface as a bare TaskCanceledException.
+builder.Services.AddHttpClient(BoldMigrate.Engine.Ai.AiProviderFactory.HttpClientName, client =>
+{
+    client.Timeout = Timeout.InfiniteTimeSpan;
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("BoldMigrate/1.0");
+});
+builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiProviderFactory>();
+
 // Orchestrator (Single instance hosted background service)
 builder.Services.AddSingleton<MigrationOrchestrator>();
 builder.Services.AddSingleton<IMigrationOrchestrator>(sp => sp.GetRequiredService<MigrationOrchestrator>());

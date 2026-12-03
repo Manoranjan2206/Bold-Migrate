@@ -94,7 +94,14 @@ public class SettingsController : ControllerBase
             ConversionAiAttempts = newSettings.ConversionAiAttempts,
             ConversionAiStall = newSettings.ConversionAiStall,
             ConversionAiImages = newSettings.ConversionAiImages,
-            ConversionDataFolders = newSettings.ConversionDataFolders
+            ConversionDataFolders = newSettings.ConversionDataFolders,
+            AiVisualProvider = newSettings.AiVisualProvider,
+            AiVisualModel = newSettings.AiVisualModel,
+            AiVisualEndpoint = newSettings.AiVisualEndpoint,
+            AiVisualDeployment = newSettings.AiVisualDeployment,
+            AiVisualTimeoutSeconds = newSettings.AiVisualTimeoutSeconds,
+            AiVisualMaxPerRun = newSettings.AiVisualMaxPerRun,
+            AiMaxImageEdge = newSettings.AiMaxImageEdge
         };
 
         var (valid, error) = candidate.ValidateAndNormalize();
@@ -203,6 +210,20 @@ public class SettingsController : ControllerBase
                 settings.ConversionAiImages = persisted.ConversionAiImages.Value;
             if (persisted.ConversionDataFolders != null)
                 settings.ConversionDataFolders = persisted.ConversionDataFolders;
+            if (!string.IsNullOrWhiteSpace(persisted.AiVisualProvider))
+                settings.AiVisualProvider = persisted.AiVisualProvider;
+            if (persisted.AiVisualModel != null)
+                settings.AiVisualModel = persisted.AiVisualModel;
+            if (persisted.AiVisualEndpoint != null)
+                settings.AiVisualEndpoint = persisted.AiVisualEndpoint;
+            if (persisted.AiVisualDeployment != null)
+                settings.AiVisualDeployment = persisted.AiVisualDeployment;
+            if (persisted.AiVisualTimeoutSeconds.HasValue)
+                settings.AiVisualTimeoutSeconds = persisted.AiVisualTimeoutSeconds.Value;
+            if (persisted.AiVisualMaxPerRun.HasValue)
+                settings.AiVisualMaxPerRun = persisted.AiVisualMaxPerRun.Value;
+            if (persisted.AiMaxImageEdge.HasValue)
+                settings.AiMaxImageEdge = persisted.AiMaxImageEdge.Value;
 
             settings.ValidateAndNormalize();
         }
@@ -254,7 +275,14 @@ public class SettingsController : ControllerBase
                 ConversionAiAttempts = settings.ConversionAiAttempts,
                 ConversionAiStall = settings.ConversionAiStall,
                 ConversionAiImages = settings.ConversionAiImages,
-                ConversionDataFolders = settings.ConversionDataFolders
+                ConversionDataFolders = settings.ConversionDataFolders,
+                AiVisualProvider = settings.AiVisualProvider,
+                AiVisualModel = settings.AiVisualModel,
+                AiVisualEndpoint = settings.AiVisualEndpoint,
+                AiVisualDeployment = settings.AiVisualDeployment,
+                AiVisualTimeoutSeconds = settings.AiVisualTimeoutSeconds,
+                AiVisualMaxPerRun = settings.AiVisualMaxPerRun,
+                AiMaxImageEdge = settings.AiMaxImageEdge
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             System.IO.File.WriteAllText(path, json);
@@ -300,6 +328,13 @@ public class SettingsController : ControllerBase
         dst.ConversionAiStall = src.ConversionAiStall;
         dst.ConversionAiImages = src.ConversionAiImages;
         dst.ConversionDataFolders = src.ConversionDataFolders;
+        dst.AiVisualProvider = src.AiVisualProvider;
+        dst.AiVisualModel = src.AiVisualModel;
+        dst.AiVisualEndpoint = src.AiVisualEndpoint;
+        dst.AiVisualDeployment = src.AiVisualDeployment;
+        dst.AiVisualTimeoutSeconds = src.AiVisualTimeoutSeconds;
+        dst.AiVisualMaxPerRun = src.AiVisualMaxPerRun;
+        dst.AiMaxImageEdge = src.AiMaxImageEdge;
     }
 
     private sealed class PersistedSettingsDto
@@ -370,5 +405,22 @@ public class SettingsController : ControllerBase
         public bool? ConversionAiImages { get; set; }
         [JsonPropertyName("Conversion.DataFolders")]
         public string? ConversionDataFolders { get; set; }
+
+        // AI review. Provider choice and model only — the key itself is never written here, or
+        // anywhere else on disk outside the encrypted credential vault.
+        [JsonPropertyName("Ai.Visual.Provider")]
+        public string? AiVisualProvider { get; set; }
+        [JsonPropertyName("Ai.Visual.Model")]
+        public string? AiVisualModel { get; set; }
+        [JsonPropertyName("Ai.Visual.Endpoint")]
+        public string? AiVisualEndpoint { get; set; }
+        [JsonPropertyName("Ai.Visual.Deployment")]
+        public string? AiVisualDeployment { get; set; }
+        [JsonPropertyName("Ai.Visual.TimeoutSeconds")]
+        public int? AiVisualTimeoutSeconds { get; set; }
+        [JsonPropertyName("Ai.Visual.MaxPerRun")]
+        public int? AiVisualMaxPerRun { get; set; }
+        [JsonPropertyName("Ai.MaxImageEdge")]
+        public int? AiMaxImageEdge { get; set; }
     }
 }

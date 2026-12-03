@@ -30,6 +30,11 @@ public static class ErrorCatalogue
     public const string Cry004 = "CRY-004";
     public const string Lic001 = "LIC-001";
 
+    // AI Visual Review Errors (AI)
+    public const string Ai001 = "AI-001";
+    public const string Ai002 = "AI-002";
+    public const string Ai003 = "AI-003";
+
     // Destination Server Errors (DST)
     public const string Dst001 = "DST-001";
     public const string Dst002 = "DST-002";
@@ -249,7 +254,23 @@ public static class ErrorCatalogue
             Sys004,
             "System",
             "A second run is started while one is active",
-            "A migration is already running on this server. Finish or abandon it before starting another.")
+            "A migration is already running on this server. Finish or abandon it before starting another."),
+
+        [Ai001] = new(
+            Ai001,
+            "AI Review",
+            "An AI visual review is asked for before a provider key is configured",
+            "AI review needs a provider key. Add one in Settings, AI Review. Everything else about validation works without it."),
+        [Ai002] = new(
+            Ai002,
+            "AI Review",
+            "The AI provider refused or could not answer the request",
+            "The AI provider rejected this review: {reason} Check the model id and the key in Settings, AI Review."),
+        [Ai003] = new(
+            Ai003,
+            "AI Review",
+            "The AI provider could not be reached within the timeout",
+            "The AI provider could not be reached: {reason} The report's own validation result is unaffected.")
     };
 
     /// <summary>

@@ -163,6 +163,61 @@ public class MigrationSettings
     public int ValidationRenderDpi { get; set; } = 96;
 
     /// <summary>
+    /// Ai.Visual.Provider: which bring-your-own-key vision provider judges the two renders —
+    /// "anthropic", "openai", "gemini" or "azure-openai". The key itself never lives here; it is
+    /// held in the credential vault.
+    /// Default: "anthropic"
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.Provider")]
+    public string AiVisualProvider { get; set; } = "anthropic";
+
+    /// <summary>
+    /// Ai.Visual.Model: the model id to call. Empty means "use the provider's shipped default",
+    /// which is how a model id can change without an operator having to edit anything.
+    /// Default: null
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.Model")]
+    public string? AiVisualModel { get; set; }
+
+    /// <summary>
+    /// Ai.Visual.Endpoint: Azure OpenAI resource endpoint. The only operator-supplied host in this
+    /// feature, so it is the only one checked by OutboundUrlGuard.
+    /// Default: null
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.Endpoint")]
+    public string? AiVisualEndpoint { get; set; }
+
+    /// <summary>
+    /// Ai.Visual.Deployment: Azure OpenAI deployment name, which is what Azure treats as the model.
+    /// Default: null
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.Deployment")]
+    public string? AiVisualDeployment { get; set; }
+
+    /// <summary>
+    /// Ai.Visual.TimeoutSeconds: how long one verdict may take (10 to 600).
+    /// Default: 90
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.TimeoutSeconds")]
+    public int AiVisualTimeoutSeconds { get; set; } = 90;
+
+    /// <summary>
+    /// Ai.Visual.MaxPerRun: runaway guard on how many reports in one run may be judged (1 to 500).
+    /// Reviews are on demand, so this is a ceiling rather than a budget to plan around.
+    /// Default: 25
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.MaxPerRun")]
+    public int AiVisualMaxPerRun { get; set; } = 25;
+
+    /// <summary>
+    /// Ai.MaxImageEdge: longest edge, in pixels, that a render is downscaled to before it is sent
+    /// (256 to 4096). Past roughly 1568 the extra pixels are paid for and not used.
+    /// Default: 1568
+    /// </summary>
+    [JsonPropertyName("Ai.MaxImageEdge")]
+    public int AiMaxImageEdge { get; set; } = 1568;
+
+    /// <summary>
     /// Run.ScheduledWindow: Cron expression when heavy stages run, or null.
     /// Default: null (not set)
     /// </summary>
@@ -324,6 +379,14 @@ public class MigrationSettings
         ValidationMaxParallel = Math.Clamp(ValidationMaxParallel, 1, 8);
         LoggingRetentionDays = Math.Clamp(LoggingRetentionDays, 7, 365);
 
+        AiVisualProvider = NormalizeAiProvider(AiVisualProvider);
+        AiVisualModel = Blank(AiVisualModel);
+        AiVisualEndpoint = Blank(AiVisualEndpoint)?.TrimEnd('/');
+        AiVisualDeployment = Blank(AiVisualDeployment);
+        AiVisualTimeoutSeconds = Math.Clamp(AiVisualTimeoutSeconds, 10, 600);
+        AiVisualMaxPerRun = Math.Clamp(AiVisualMaxPerRun, 1, 500);
+        AiMaxImageEdge = Math.Clamp(AiMaxImageEdge, 256, 4096);
+
         ConversionMaxParallel = Math.Clamp(ConversionMaxParallel, 1, 4);
         ConversionTimeoutSeconds = Math.Clamp(ConversionTimeoutSeconds, 60, 3600);
         ConversionDesignerMode = NormalizeDesignerMode(ConversionDesignerMode);
@@ -396,6 +459,24 @@ public class MigrationSettings
             _ => "auto"
         };
     }
+
+    /// <summary>
+    /// Keeps the provider id to the four this build has clients for. An unrecognised value falls
+    /// back to the default rather than failing startup, since the id is also typed into
+    /// appsettings.json by hand.
+    /// </summary>
+    public static string NormalizeAiProvider(string? provider)
+    {
+        return provider?.Trim().ToLowerInvariant() switch
+        {
+            "openai" => "openai",
+            "gemini" or "google" => "gemini",
+            "azure-openai" or "azure" or "azureopenai" => "azure-openai",
+            _ => "anthropic"
+        };
+    }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public static string NormalizeMarkerStyle(string? style)
     {

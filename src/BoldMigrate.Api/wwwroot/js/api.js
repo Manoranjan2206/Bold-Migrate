@@ -179,6 +179,37 @@ const Api = {
     return await res.json();
   },
 
+  // --- AI visual review -------------------------------------------------
+  // Keys travel one way only: these calls send them, nothing returns them.
+
+  async getAiProviders() {
+    const res = await this.request(`${this.baseUrl}/ai/providers`);
+    if (!res.ok) throw new Error(`Failed to load AI providers (HTTP ${res.status})`);
+    return await res.json();
+  },
+
+  async saveAiCredentials(payload) {
+    const res = await this.request(`${this.baseUrl}/ai/credentials`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to save the key (HTTP ${res.status})`);
+    return data;
+  },
+
+  async testAiKey(payload) {
+    const res = await this.request(`${this.baseUrl}/ai/test-key`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `The key test could not run (HTTP ${res.status})`);
+    return data;
+  },
+
   async getRules() {
     const res = await this.request("/api/settings/rules");
     if (!res.ok) throw new Error(`Failed to load compatibility rules (HTTP ${res.status})`);

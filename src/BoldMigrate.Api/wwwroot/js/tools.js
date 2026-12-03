@@ -24,7 +24,7 @@ function closeSettingsModal() {
 }
 
 function setSettingsTab(tab = "tuning", btnEl = null) {
-  const validTabs = ["tuning", "crystal", "remap", "rules", "cleanup"];
+  const validTabs = ["tuning", "crystal", "ai", "remap", "rules", "cleanup"];
   const activeTab = validTabs.includes(tab) ? tab : "tuning";
 
   validTabs.forEach(t => {
@@ -41,6 +41,8 @@ function setSettingsTab(tab = "tuning", btnEl = null) {
 
   if (activeTab === "tuning" || activeTab === "crystal" || activeTab === "rules") {
     if (typeof loadSettingsView === "function") loadSettingsView();
+  } else if (activeTab === "ai") {
+    if (typeof loadAiSettings === "function") loadAiSettings();
   } else if (activeTab === "cleanup") {
     if (typeof syncBulkDeleteFromActiveRun === "function") syncBulkDeleteFromActiveRun();
   }
