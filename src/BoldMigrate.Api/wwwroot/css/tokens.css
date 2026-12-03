@@ -17,6 +17,8 @@
   --br-accent-hover: #E03F00;
   --br-accent-text: #C2410C;
   --br-accent-soft: #FFF2EC;
+  /* A barely-there accent wash: selected cards and the core pipeline node. */
+  --br-accent-tint: #FFFAF7;
   --br-accent-border: #FFD0BD;
   --br-brand-navy: #162133;
 
@@ -34,6 +36,9 @@
   --br-surface-card: #FFFFFF;
   --br-surface-hover: #F1F5F9;
   --br-background: #F6F8FC;
+  /* The sticky top bar is translucent, so it needs its own value rather than a
+     surface token with an opacity guessed at the call site. */
+  --br-topbar-bg: rgba(255, 255, 255, 0.92);
 
   --br-navy: #0D1420;
   --br-navy-surface: #161F30;

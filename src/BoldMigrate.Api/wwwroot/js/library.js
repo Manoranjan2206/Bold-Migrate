@@ -187,7 +187,17 @@ function renderReportLibrary() {
         <div style="margin-top:4px;font-size:12px;">${escapeHtml(libraryLoadError)}</div>
         <button type="button" class="btn2 btn-sm empty-state-cta" data-lib-empty-action="retry">↻ Retry</button>`;
     } else if (!libraryLoaded) {
-      body = `<div>Loading discovered reports…</div>`;
+      // Skeleton rows keep the table's shape while the list is fetched, so the page
+      // does not jump when the rows land. The cards view gets the same treatment below.
+      tbody.innerHTML = skeletonRows(6, 6);
+      if (cardsGrid) {
+        cardsGrid.innerHTML = Array.from({ length: 3 }, () =>
+          '<div class="card" style="padding:18px;">'
+          + '<span class="bm-skeleton bm-skeleton-lg"></span>'
+          + '<span class="bm-skeleton bm-skeleton-sm"></span>'
+          + '<span class="bm-skeleton"></span></div>').join("");
+      }
+      return;
     } else {
       body = `
         <div>No reports discovered yet. Complete <strong>Step 1: Source &amp; Target</strong> first.</div>
@@ -206,14 +216,12 @@ function renderReportLibrary() {
   const reviewCount = reportsCache.filter(r => r.bucket === "NeedsReview").length;
   const blockedCount = reportsCache.filter(r => r.bucket === "Blocked").length;
 
-  const elAll = document.getElementById("lib-count-all");
-  if (elAll) elAll.innerText = reportsCache.length;
-  const elClean = document.getElementById("lib-count-clean");
-  if (elClean) elClean.innerText = cleanCount;
-  const elReview = document.getElementById("lib-count-review");
-  if (elReview) elReview.innerText = reviewCount;
-  const elBlocked = document.getElementById("lib-count-blocked");
-  if (elBlocked) elBlocked.innerText = blockedCount;
+  // Counted up rather than swapped: a number that changed after a conversion or a
+  // validation pass now says so instead of silently being different.
+  countUp(document.getElementById("lib-count-all"), reportsCache.length);
+  countUp(document.getElementById("lib-count-clean"), cleanCount);
+  countUp(document.getElementById("lib-count-review"), reviewCount);
+  countUp(document.getElementById("lib-count-blocked"), blockedCount);
 
   const btnSelectReady = document.getElementById("btn-select-clean-text");
   if (btnSelectReady) btnSelectReady.innerText = `Select Ready (${cleanCount})`;
@@ -453,6 +461,9 @@ function renderReportLibrary() {
       `;
     }).join("");
   }
+
+  // Rows arrive in reading order rather than all at once.
+  staggerRows(isCardsView ? cardsGrid : tbody, isCardsView ? ".card" : "tr");
 
   updateSelectedCountUI();
 }

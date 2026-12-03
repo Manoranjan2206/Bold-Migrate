@@ -5,11 +5,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bold Reports Migrate — SSRS &amp; Crystal Reports Migration Studio</title>
+  <script>
+    // Applied before the first paint, so a dark machine never flashes a white page.
+    // A choice the operator made wins over the machine's; no choice means follow the machine.
+    (function () {
+      try {
+        var saved = localStorage.getItem("bm-theme");
+        if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {
+        // Private browsing, or storage turned off: the media query still decides.
+      }
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/css/tokens.css?v=5.9">
-  <link rel="stylesheet" href="/css/app.css?v=5.9">
+  <link rel="stylesheet" href="/css/tokens.css?v=6.0">
+  <link rel="stylesheet" href="/css/app.css?v=6.0">
   <!-- Bold Reports Designer Dependencies Styles -->
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/codemirror.min.css" rel="stylesheet" integrity="sha384-T6md2jYuokZmxpt4u/OxutZZs2NFnA/5oVdjrDkapBl/HHH3NfxhUMbFxEv5NTlh" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/addon/hint/show-hint.min.css" rel="stylesheet" integrity="sha384-v0iorViqQ20Pln37W34iDndUvqACK4iV/c59VYgs+n5WOAHoWSLULs41ILqFDLED" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -37,6 +49,11 @@
     </div>
 
     <div class="bm-topbar-actions">
+      <button type="button" class="bm-theme-toggle" id="btn-theme-toggle" onclick="toggleTheme()"
+              aria-pressed="false" title="Switch between the light and dark theme">
+        <span id="theme-toggle-glyph" aria-hidden="true">◐</span>
+        <span class="sr-only" id="theme-toggle-label">Dark theme</span>
+      </button>
       <button type="button" class="btn2 btn-sm" id="btn-open-settings" onclick="openSettingsModal('tuning')" title="Engine settings, Crystal defaults, Bulk Host Remap, Rules &amp; Cleanup">Settings</button>
       <button type="button" class="btn2 btn-sm" id="btn-fresh-run" onclick="startFreshRun()" title="Start a fresh migration run">New Run</button>
       <a href="/workflow-guide.html" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm" title="Open Workflow Guide">Guide</a>
@@ -408,14 +425,19 @@
 
           <!-- Live Crystal Conversion Progress (Only visible while active/populated) -->
           <div id="crystal-convert-progress-card" class="bm-stage-banner" style="display:none;margin-top:14px;margin-bottom:0;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-              <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:var(--br-accent);">
-                <span class="bm-spin" id="crystal-progress-spin"></span>
-                <span id="crystal-progress-phase">Converting Crystal Reports...</span>
+            <div style="display:flex;align-items:center;gap:14px;margin-bottom:8px;">
+              <div id="crystal-progress-ring" aria-live="polite"></div>
+              <div style="flex:1;min-width:0;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:var(--br-accent);">
+                    <span class="bm-spin" id="crystal-progress-spin"></span>
+                    <span id="crystal-progress-phase">Converting Crystal Reports...</span>
+                  </div>
+                  <span class="mono" style="font-size:12.5px;font-weight:700;color:var(--br-text);" id="crystal-progress-counts">0 / 0 converted</span>
+                </div>
+                <div class="bar" style="margin-bottom:0;"><i id="crystal-progress-bar" style="width:0%;"></i></div>
               </div>
-              <span class="mono" style="font-size:12.5px;font-weight:700;color:var(--br-text);" id="crystal-progress-counts">0 / 0 converted</span>
             </div>
-            <div class="bar" style="margin-bottom:10px;"><i id="crystal-progress-bar" style="width:0%;"></i></div>
             <div class="log" id="crystal-live-log-box" style="max-height:150px;">Waiting for conversion logs...</div>
           </div>
 

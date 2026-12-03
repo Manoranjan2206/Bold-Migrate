@@ -233,6 +233,7 @@ function sanitizeAppUrl(url) {
 
 document.addEventListener("DOMContentLoaded", async () => {
   // Chrome first: these are pure DOM and must not depend on the API coming up.
+  initTheme();
   initSidebarState();
   renderSteppers();
   watchStatTiles();
@@ -938,6 +939,137 @@ function getToastContainer() {
     document.body.appendChild(host);
   }
   return host;
+}
+
+/* ===========================================================================
+   Theme
+   The head script has already applied a remembered choice; this only labels the
+   button and keeps it in step with the machine's own setting while nobody has
+   chosen one.
+   =========================================================================== */
+
+function prefersDarkTheme() {
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function currentTheme() {
+  return document.documentElement.getAttribute("data-theme")
+    || (prefersDarkTheme() ? "dark" : "light");
+}
+
+function initTheme() {
+  paintThemeToggle();
+  // Follow the machine for as long as the operator has not overridden it.
+  if (window.matchMedia) {
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => { if (!document.documentElement.hasAttribute("data-theme")) paintThemeToggle(); };
+    if (query.addEventListener) query.addEventListener("change", onChange);
+    else if (query.addListener) query.addListener(onChange);
+  }
+}
+
+function toggleTheme() {
+  const next = currentTheme() === "dark" ? "light" : "dark";
+  // Repaint in one step rather than letting every element crossfade on its own.
+  document.documentElement.classList.add("bm-theme-switching");
+  document.documentElement.setAttribute("data-theme", next);
+  requestAnimationFrame(() => requestAnimationFrame(
+    () => document.documentElement.classList.remove("bm-theme-switching")));
+  try {
+    localStorage.setItem("bm-theme", next);
+  } catch (e) {
+    // Storage is off: the theme still applies, it just will not be remembered.
+  }
+  paintThemeToggle();
+}
+
+function paintThemeToggle() {
+  const dark = currentTheme() === "dark";
+  const btn = document.getElementById("btn-theme-toggle");
+  if (btn) {
+    btn.setAttribute("aria-pressed", dark ? "true" : "false");
+    btn.title = dark ? "Switch to the light theme" : "Switch to the dark theme";
+  }
+  const glyph = document.getElementById("theme-toggle-glyph");
+  if (glyph) glyph.innerText = dark ? "☾" : "☀";
+  const label = document.getElementById("theme-toggle-label");
+  if (label) label.innerText = dark ? "Dark theme" : "Light theme";
+}
+
+/* ===========================================================================
+   Motion with a job
+   =========================================================================== */
+
+// Skeleton rows that hold the table's shape while its contents are fetched.
+// Previously the body said "Loading..." in one cell and the page jumped when
+// the rows landed.
+function skeletonRows(rowCount, columnCount) {
+  let html = "";
+  for (let r = 0; r < rowCount; r++) {
+    html += "<tr>";
+    for (let c = 0; c < columnCount; c++) {
+      html += '<td><span class="bm-skeleton' + (c === 0 ? " bm-skeleton-lg" : " bm-skeleton-sm") + '"></span></td>';
+    }
+    html += "</tr>";
+  }
+  return html;
+}
+
+// Rows arrive in reading order rather than all at once. The delay is capped so a
+// large estate does not spend ten seconds animating.
+function staggerRows(container, selector = "tr", step = 18, cap = 320) {
+  if (!container) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const rows = container.querySelectorAll(selector);
+  rows.forEach((row, index) => {
+    row.classList.add("bm-row-in");
+    row.style.animationDelay = Math.min(index * step, cap) + "ms";
+  });
+}
+
+// Counts the tile up to its new value, so a number that changed says so.
+function countUp(el, to, { decimals = 0, suffix = "", duration = 650 } = {}) {
+  if (!el) return;
+  const target = Number(to);
+  if (!isFinite(target)) { el.innerText = String(to ?? ""); return; }
+
+  const from = Number(String(el.dataset.countValue ?? "").trim()) || 0;
+  el.dataset.countValue = String(target);
+  el.classList.add("bm-count");
+
+  const write = (value) => { el.innerText = value.toFixed(decimals) + suffix; };
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced || from === target || duration <= 0) { write(target); return; }
+
+  const start = performance.now();
+  const tick = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    // Ease out: the number slows into place instead of stopping dead.
+    write(from + (target - from) * (1 - Math.pow(1 - t, 3)));
+    if (t < 1) requestAnimationFrame(tick);
+    else el.classList.add("bm-count-done");
+  };
+  requestAnimationFrame(tick);
+}
+
+// A ring that says how much is left. `percent` of null draws the indeterminate
+// ring, which claims no number it does not have.
+function progressRing(percent, label) {
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius;
+  const known = typeof percent === "number" && isFinite(percent);
+  const clamped = known ? Math.max(0, Math.min(100, percent)) : 0;
+  const offset = known ? circumference * (1 - clamped / 100) : 0;
+
+  return '<div class="bm-ring' + (known ? "" : " bm-ring-indeterminate") + '" role="img" aria-label="'
+    + escapeHtml(label || (known ? Math.round(clamped) + "% complete" : "Working")) + '">'
+    + '<svg viewBox="0 0 54 54" aria-hidden="true">'
+    + '<circle class="bm-ring-track" cx="27" cy="27" r="' + radius + '"></circle>'
+    + '<circle class="bm-ring-value" cx="27" cy="27" r="' + radius + '" '
+    + 'stroke-dasharray="' + circumference.toFixed(1) + '" stroke-dashoffset="' + offset.toFixed(1) + '"></circle>'
+    + "</svg>"
+    + (known ? '<span class="bm-ring-label">' + Math.round(clamped) + "%</span>" : "")
+    + "</div>";
 }
 
 function showToast(msg, isError = false) {

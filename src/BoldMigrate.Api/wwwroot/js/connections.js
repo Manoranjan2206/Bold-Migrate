@@ -1504,6 +1504,15 @@ async function refreshCrystalConversionProgress(knownPoll = null) {
   }
   if (barEl) barEl.style.width = `${pct}%`;
 
+  // The ring carries the same number as the bar, where a heading can see it. With no
+  // total to divide by there is no percentage to claim, so it turns instead.
+  const ringEl = document.getElementById("crystal-progress-ring");
+  if (ringEl) {
+    ringEl.innerHTML = total > 0
+      ? progressRing(pct, `${converted} of ${total} reports converted`)
+      : progressRing(null, "Starting the Crystal conversion");
+  }
+
   const spin = document.getElementById("crystal-progress-spin");
   if (spin) spin.style.display = isConverting ? "inline-block" : "none";
 
