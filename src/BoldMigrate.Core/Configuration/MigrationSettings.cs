@@ -300,8 +300,21 @@ public class MigrationSettings
     [JsonPropertyName("Conversion.KeepEvidence")]
     public bool ConversionKeepEvidence { get; set; } = true;
 
+    /// <summary>
+    /// How many reports convert at once. 0 means "work it out from this machine", which is the
+    /// honest default: the ceiling is memory, not CPU, and a hard 4 held a 64 GB box at the same
+    /// throughput as a laptop. See <c>CrystalConversionService.ResolveParallelism</c>.
+    /// </summary>
     [JsonPropertyName("Conversion.MaxParallel")]
-    public int ConversionMaxParallel { get; set; } = 2;
+    public int ConversionMaxParallel { get; set; }
+
+    /// <summary>
+    /// Memory to allow per concurrent report, in MB. A full-evidence conversion holds a net48
+    /// worker, a headless browser and up to two renderers at once, which measures at roughly
+    /// 1.2-2.3 GB; a leaner evidence tier holds no browser at all.
+    /// </summary>
+    [JsonPropertyName("Conversion.PerReportBudgetMb")]
+    public int ConversionPerReportBudgetMb { get; set; } = 1600;
 
     [JsonPropertyName("Conversion.TimeoutSeconds")]
     public int ConversionTimeoutSeconds { get; set; } = 600;
@@ -335,6 +348,14 @@ public class MigrationSettings
 
     [JsonPropertyName("Conversion.ExpressionLoops")]
     public int ConversionExpressionLoops { get; set; } = 5;
+
+    /// <summary>
+    /// How many renders one report's expression bisection may spend. Each render is a cold WPF start of
+    /// BoldRender.exe; with the loop limit at 5 and a hundred candidate expressions, the bisector could
+    /// cost minutes of pure process startup on a single report, invisibly, inside "phase 5".
+    /// </summary>
+    [JsonPropertyName("Conversion.ExpressionBisectBudget")]
+    public int ConversionExpressionBisectBudget { get; set; } = 20;
 
     [JsonPropertyName("Conversion.MarkerStyle")]
     public string ConversionMarkerStyle { get; set; } = "Visible";
@@ -417,7 +438,10 @@ public class MigrationSettings
         AiVisualMaxPerRun = Math.Clamp(AiVisualMaxPerRun, 1, 500);
         AiMaxImageEdge = Math.Clamp(AiMaxImageEdge, 256, 4096);
 
-        ConversionMaxParallel = Math.Clamp(ConversionMaxParallel, 1, 4);
+        // 0 is kept, because it means "work it out from this machine"; anything else is the
+        // operator's explicit ceiling, up to the 16 that no estate has yet been shown to beat.
+        ConversionMaxParallel = ConversionMaxParallel <= 0 ? 0 : Math.Clamp(ConversionMaxParallel, 1, 16);
+        ConversionPerReportBudgetMb = Math.Clamp(ConversionPerReportBudgetMb, 256, 8192);
         ConversionTimeoutSeconds = Math.Clamp(ConversionTimeoutSeconds, 60, 3600);
         ConversionDesignerMode = NormalizeDesignerMode(ConversionDesignerMode);
         ConversionDesignerSeconds = Math.Clamp(ConversionDesignerSeconds, 15, 600);
@@ -429,6 +453,8 @@ public class MigrationSettings
         ConversionAcceptRate = Math.Clamp(ConversionAcceptRate, 50, 100);
         ConversionDesignTarget = Math.Clamp(ConversionDesignTarget, 50, 100);
         ConversionExpressionLoops = Math.Clamp(ConversionExpressionLoops, 0, 10);
+        // 0 means "no limit", which is what it meant before the budget existed.
+        ConversionExpressionBisectBudget = ConversionExpressionBisectBudget <= 0 ? 0 : Math.Clamp(ConversionExpressionBisectBudget, 4, 200);
         ConversionMarkerStyle = NormalizeMarkerStyle(ConversionMarkerStyle);
         ConversionEvidence = NormalizeEvidence(ConversionEvidence);
         ConversionAiModel = string.IsNullOrWhiteSpace(ConversionAiModel) ? "claude-opus-5-5" : ConversionAiModel.Trim();

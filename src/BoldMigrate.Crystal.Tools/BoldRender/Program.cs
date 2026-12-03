@@ -182,8 +182,11 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.BoldRender
                 Match env = Regex.Match(text, @"^[ \t]*(?:export[ \t]+)?BOLD_LICENSE_KEY[ \t]*=[ \t]*[""']?([^""'\r\n#]*)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
                 Match match = env.Success ? env : Regex.Match(text, "\"LicenseKey\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.IgnoreCase);
                 key = match.Success ? match.Groups[1].Value.Trim() : null;
+                // An absent BOLD_LICENSE_OFFLINE means offline, exactly as the environment variable is
+                // read below. Online validation is a network round-trip on every launch of this
+                // program, and one report's expression bisection launches it many times over.
                 offline = env.Success
-                    ? Regex.IsMatch(text, @"^[ \t]*(?:export[ \t]+)?BOLD_LICENSE_OFFLINE[ \t]*=[ \t]*[""']?(true|yes|1)\b", RegexOptions.IgnoreCase | RegexOptions.Multiline)
+                    ? !Regex.IsMatch(text, @"^[ \t]*(?:export[ \t]+)?BOLD_LICENSE_OFFLINE[ \t]*=[ \t]*[""']?(false|no|0)\b", RegexOptions.IgnoreCase | RegexOptions.Multiline)
                     : !Regex.IsMatch(text, "\"IsOfflineKey\"\\s*:\\s*false", RegexOptions.IgnoreCase);
             }
             else

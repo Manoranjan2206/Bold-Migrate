@@ -68,6 +68,7 @@ public class SettingsController : ControllerBase
             PreviewAllowUntrustedSqlCert = newSettings.PreviewAllowUntrustedSqlCert,
             ConversionKeepEvidence = newSettings.ConversionKeepEvidence,
             ConversionMaxParallel = newSettings.ConversionMaxParallel,
+            ConversionPerReportBudgetMb = newSettings.ConversionPerReportBudgetMb,
             ConversionTimeoutSeconds = newSettings.ConversionTimeoutSeconds,
             ConversionDesignerMode = string.IsNullOrWhiteSpace(newSettings.ConversionDesignerMode)
                 ? _settings.ConversionDesignerMode
@@ -83,6 +84,7 @@ public class SettingsController : ControllerBase
             ConversionAcceptRate = newSettings.ConversionAcceptRate,
             ConversionDesignTarget = newSettings.ConversionDesignTarget,
             ConversionExpressionLoops = newSettings.ConversionExpressionLoops,
+            ConversionExpressionBisectBudget = newSettings.ConversionExpressionBisectBudget,
             ConversionMarkerStyle = string.IsNullOrWhiteSpace(newSettings.ConversionMarkerStyle)
                 ? _settings.ConversionMarkerStyle
                 : newSettings.ConversionMarkerStyle.Trim(),
@@ -175,6 +177,8 @@ public class SettingsController : ControllerBase
                 settings.ConversionKeepEvidence = persisted.ConversionKeepEvidence.Value;
             if (persisted.ConversionMaxParallel.HasValue)
                 settings.ConversionMaxParallel = persisted.ConversionMaxParallel.Value;
+            if (persisted.ConversionPerReportBudgetMb.HasValue)
+                settings.ConversionPerReportBudgetMb = persisted.ConversionPerReportBudgetMb.Value;
             if (persisted.ConversionTimeoutSeconds.HasValue)
                 settings.ConversionTimeoutSeconds = persisted.ConversionTimeoutSeconds.Value;
             if (!string.IsNullOrWhiteSpace(persisted.ConversionDesignerMode))
@@ -197,6 +201,8 @@ public class SettingsController : ControllerBase
                 settings.ConversionDesignTarget = persisted.ConversionDesignTarget.Value;
             if (persisted.ConversionExpressionLoops.HasValue)
                 settings.ConversionExpressionLoops = persisted.ConversionExpressionLoops.Value;
+            if (persisted.ConversionExpressionBisectBudget.HasValue)
+                settings.ConversionExpressionBisectBudget = persisted.ConversionExpressionBisectBudget.Value;
             if (!string.IsNullOrWhiteSpace(persisted.ConversionMarkerStyle))
                 settings.ConversionMarkerStyle = persisted.ConversionMarkerStyle;
             if (persisted.ConversionRepairExpressions.HasValue)
@@ -264,6 +270,7 @@ public class SettingsController : ControllerBase
                 PreviewAllowUntrustedSqlCert = settings.PreviewAllowUntrustedSqlCert,
                 ConversionKeepEvidence = settings.ConversionKeepEvidence,
                 ConversionMaxParallel = settings.ConversionMaxParallel,
+                ConversionPerReportBudgetMb = settings.ConversionPerReportBudgetMb,
                 ConversionTimeoutSeconds = settings.ConversionTimeoutSeconds,
                 ConversionDesignerMode = settings.ConversionDesignerMode,
                 ConversionDesignerSeconds = settings.ConversionDesignerSeconds,
@@ -275,6 +282,7 @@ public class SettingsController : ControllerBase
                 ConversionAcceptRate = settings.ConversionAcceptRate,
                 ConversionDesignTarget = settings.ConversionDesignTarget,
                 ConversionExpressionLoops = settings.ConversionExpressionLoops,
+                ConversionExpressionBisectBudget = settings.ConversionExpressionBisectBudget,
                 ConversionMarkerStyle = settings.ConversionMarkerStyle,
                 ConversionRepairExpressions = settings.ConversionRepairExpressions,
                 ConversionEvidence = settings.ConversionEvidence,
@@ -318,6 +326,7 @@ public class SettingsController : ControllerBase
         dst.PreviewAllowUntrustedSqlCert = src.PreviewAllowUntrustedSqlCert;
         dst.ConversionKeepEvidence = src.ConversionKeepEvidence;
         dst.ConversionMaxParallel = src.ConversionMaxParallel;
+        dst.ConversionPerReportBudgetMb = src.ConversionPerReportBudgetMb;
         dst.ConversionTimeoutSeconds = src.ConversionTimeoutSeconds;
         dst.ConversionDesignerMode = src.ConversionDesignerMode;
         dst.ConversionDesignerSeconds = src.ConversionDesignerSeconds;
@@ -329,6 +338,7 @@ public class SettingsController : ControllerBase
         dst.ConversionAcceptRate = src.ConversionAcceptRate;
         dst.ConversionDesignTarget = src.ConversionDesignTarget;
         dst.ConversionExpressionLoops = src.ConversionExpressionLoops;
+        dst.ConversionExpressionBisectBudget = src.ConversionExpressionBisectBudget;
         dst.ConversionMarkerStyle = src.ConversionMarkerStyle;
         dst.ConversionRepairExpressions = src.ConversionRepairExpressions;
         dst.ConversionEvidence = src.ConversionEvidence;
@@ -378,6 +388,8 @@ public class SettingsController : ControllerBase
         public bool? ConversionKeepEvidence { get; set; }
         [JsonPropertyName("Conversion.MaxParallel")]
         public int? ConversionMaxParallel { get; set; }
+        [JsonPropertyName("Conversion.PerReportBudgetMb")]
+        public int? ConversionPerReportBudgetMb { get; set; }
         [JsonPropertyName("Conversion.TimeoutSeconds")]
         public int? ConversionTimeoutSeconds { get; set; }
         [JsonPropertyName("Conversion.DesignerMode")]
@@ -400,6 +412,8 @@ public class SettingsController : ControllerBase
         public int? ConversionDesignTarget { get; set; }
         [JsonPropertyName("Conversion.ExpressionLoops")]
         public int? ConversionExpressionLoops { get; set; }
+        [JsonPropertyName("Conversion.ExpressionBisectBudget")]
+        public int? ConversionExpressionBisectBudget { get; set; }
         [JsonPropertyName("Conversion.MarkerStyle")]
         public string? ConversionMarkerStyle { get; set; }
         [JsonPropertyName("Conversion.RepairExpressions")]

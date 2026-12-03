@@ -1082,7 +1082,7 @@
           <div class="grid">
             <div>
               <div class="row2">
-                <label class="f">Crystal Max Parallel<input type="number" id="setting-conv-parallel" value="2" min="1" max="4"></label>
+                <label class="f">Crystal Max Parallel (0 = auto)<input type="number" id="setting-conv-parallel" value="0" min="0" max="16"></label>
                 <label class="f">Conversion Timeout (sec)<input type="number" id="setting-conv-timeout" value="600" min="60" max="3600"></label>
               </div>
               <div class="row2">
@@ -1137,9 +1137,14 @@
                 <label class="f">AI Repair Attempts<input type="number" id="setting-conv-ai-attempts" value="3" min="1" max="10"></label>
                 <label class="f">AI Repair Budget (sec)<input type="number" id="setting-conv-ai-budget" value="900" min="60" max="3600"></label>
               </div>
+              <div class="row2">
+                <label class="f">Memory per Report (MB)<input type="number" id="setting-conv-budget-mb" value="1600" min="256" max="8192" step="64"></label>
+              </div>
               <p class="note" style="margin:6px 0 0;">
                 The repair loop stops at whichever comes first and keeps its best attempt, so a report that
-                will not improve no longer runs until the worker is killed.
+                will not improve no longer runs until the worker is killed. <strong>Max Parallel</strong> at
+                0 works the ceiling out from this machine &mdash; memory, not CPU, is what limits it &mdash;
+                and the run log says which limit applied.
               </p>
             </div>
           </div>

@@ -123,7 +123,10 @@ public class HostResolverAndSettingsTests
     {
         var s = new MigrationSettings();
         Assert.True(s.ConversionKeepEvidence);
-        Assert.Equal(2, s.ConversionMaxParallel);
+        // 0 means "work it out from this machine": the ceiling is memory, not CPU, and a fixed 2
+        // held a 64 GB box to a laptop's throughput.
+        Assert.Equal(0, s.ConversionMaxParallel);
+        Assert.Equal(1600, s.ConversionPerReportBudgetMb);
         Assert.Equal(600, s.ConversionTimeoutSeconds);
         Assert.Equal("auto", s.ConversionDesignerMode);
         Assert.Equal(90, s.ConversionDesignerSeconds);
@@ -173,7 +176,7 @@ public class HostResolverAndSettingsTests
         var (ok, err) = s.ValidateAndNormalize();
         Assert.True(ok);
         Assert.Null(err);
-        Assert.Equal(4, s.ConversionMaxParallel);
+        Assert.Equal(16, s.ConversionMaxParallel);
         Assert.Equal(60, s.ConversionTimeoutSeconds);
         Assert.Equal(600, s.ConversionDesignerSeconds);
         Assert.Equal(1, s.ConversionPreviewPages);

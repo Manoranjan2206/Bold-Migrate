@@ -30,6 +30,13 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         public int PreviewRadius = 4;
         public int ExpressionLoops = 5;
 
+        /// <summary>
+        /// How many BoldRender.exe launches one report's expression bisection may spend. Each launch is a
+        /// cold WPF start; with five loops and a hundred candidates the bisector used to cost dozens of
+        /// them on a single report, invisibly, inside "phase 5". 0 means no limit.
+        /// </summary>
+        public int ExpressionBisectBudget = 20;
+
         /// <summary>The first pages of each preview that are exported as evidence (only the first page is compared).</summary>
         public int PreviewPages = 2;
 
@@ -190,6 +197,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                 MarkerStyle = NormalizeMarkerStyle(Value("markerStyle")),
                 TimeoutSeconds = Number("timeoutSeconds", 600),
                 ExpressionLoops = Number("expressionLoops", 5),
+                ExpressionBisectBudget = Math.Max(0, Number("expressionBisectBudget", 20)),
                 PreviewRadius = Number("previewRadius", 4),
                 PreviewPages = Math.Max(1, Number("previewPages", 2)),
                 ComparePreview = CompareMode(Value("comparePreview")),

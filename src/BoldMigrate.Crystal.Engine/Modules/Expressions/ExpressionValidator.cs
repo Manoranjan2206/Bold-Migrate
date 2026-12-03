@@ -53,6 +53,20 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Expressions
         readonly List<(string path, XDocument doc)> _documents = new List<(string, XDocument)>();
         string _mainPath;
 
+        /// <summary>
+        /// Renders already made, by what was kept, which error was looked for and which data was used.
+        /// Each one of these is a cold WPF start of BoldRender.exe, and the bisection asks the same
+        /// question twice by construction: the last halving and the final single-expression check are
+        /// the same render. With a hundred candidates that was dozens of starts per report.
+        /// </summary>
+        readonly Dictionary<string, bool> _renders = new Dictionary<string, bool>(StringComparer.Ordinal);
+
+        /// <summary>Renders spent on bisection, against <see cref="Settings.ExpressionBisectBudget"/>.</summary>
+        int _bisectRenders;
+
+        /// <summary>Set once the budget runs out, so the caller can say so rather than claim a clean report.</summary>
+        public bool BudgetExhausted { get; private set; }
+
         // The data the bisection renders with: sample rows for the check, the report's own data to locate a preview error.
         string _data = "sample", _extra;
 
@@ -90,7 +104,10 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Expressions
                 ExpressionEntry culprit = Bisect(candidates, signature);
                 if (culprit == null)
                 {
-                    report.Log.Add("  the error does not come from one expression");
+                    report.Log.Add(BudgetExhausted
+                        ? "  stopped: the bisection budget of " + _settings.ExpressionBisectBudget +
+                          " render(s) ran out before the expression was found (Conversion.ExpressionBisectBudget)"
+                        : "  the error does not come from one expression");
                     break;
                 }
                 string name = "Expr_Repair" + (++functions);
@@ -227,6 +244,40 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Expressions
         /// <summary>Renders with only <paramref name="keep"/> of the candidates left as they are; true when the error comes back.</summary>
         bool Reproduces(HashSet<ExpressionEntry> keep, List<ExpressionEntry> candidates, string signature)
         {
+            string key = CacheKey(keep, candidates, signature);
+            if (_renders.TryGetValue(key, out bool cached))
+            {
+                return cached;
+            }
+            if (_settings.ExpressionBisectBudget > 0 && _bisectRenders >= _settings.ExpressionBisectBudget)
+            {
+                // Out of budget. Answering "the error did not come back" would name an innocent
+                // expression as the culprit, so answer the way that ends the bisection without a verdict.
+                BudgetExhausted = true;
+                return false;
+            }
+            _bisectRenders++;
+            bool answer = RenderForBisect(keep, candidates, signature);
+            _renders[key] = answer;
+            return answer;
+        }
+
+        /// <summary>Which candidates were kept, for which error, with which data: the same question twice is one render.</summary>
+        string CacheKey(HashSet<ExpressionEntry> keep, List<ExpressionEntry> candidates, string signature)
+        {
+            var kept = new List<string>(keep.Count);
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (keep.Contains(candidates[i]))
+                {
+                    kept.Add(i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                }
+            }
+            return signature + "|" + _data + "|" + (_extra ?? string.Empty) + "|" + candidates.Count + "|" + string.Join(",", kept);
+        }
+
+        bool RenderForBisect(HashSet<ExpressionEntry> keep, List<ExpressionEntry> candidates, string signature)
+        {
             string folder = Path.Combine(_work, "expression-check", "bisect");
             Directory.CreateDirectory(folder);
             foreach (ExpressionEntry e in candidates.Where(c => !keep.Contains(c)))
@@ -308,6 +359,9 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Expressions
 
         void Save()
         {
+            // Every render answer was about the report as it was before this edit. Keeping them would
+            // let a repaired expression be judged on a render that still contained it.
+            _renders.Clear();
             foreach ((string path, XDocument doc) in _documents)
             {
                 doc.Save(path);

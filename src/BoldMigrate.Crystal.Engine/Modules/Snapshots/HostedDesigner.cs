@@ -137,7 +137,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
                     {
                         Navigate(page, baseUrl + "/designer.html?report=" + Uri.EscapeDataString(report));
                         settled = WaitFor(page, "window.__state && (__state.opened || __state.errors.length > 0)", maxSeconds);
-                        Thread.Sleep(2500);
+                        Settle(page, 2500);
                         state = Evaluate(page, "({opened: __state.opened, errors: __state.errors, dialogs: " + Dialogs + "})");
                         if (Blocked(page, result, result.Errors, "designer"))
                         {
@@ -181,7 +181,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
                             Navigate(page, baseUrl + "/viewer.html?report=" + Uri.EscapeDataString(report) +
                                 (viewerParameters == null ? string.Empty : "&params=" + Uri.EscapeDataString(viewerParameters)));
                             rendered = WaitFor(page, "window.__state && (__state.rendered || __state.errors.length > 0)", 180);
-                            Thread.Sleep(1500);
+                            Settle(page, 1500);
                             view = Evaluate(page, "({errors: __state.errors})");
                             if (Blocked(page, result, result.ViewerErrors, "viewer"))
                             {
@@ -420,7 +420,8 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
             if (EnvFile.Parse(text).Value(EnvFile.LicenseKey) is string envKey)
             {
                 info.EnvironmentVariables[EnvFile.LicenseKey] = envKey;
-                info.EnvironmentVariables[EnvFile.LicenseOffline] = EnvFile.IsTrue(EnvFile.Parse(text).Value(EnvFile.LicenseOffline)) ? "1" : "0";
+                info.EnvironmentVariables[EnvFile.LicenseOffline] =
+                    EnvFile.IsOfflineValidation(EnvFile.Parse(text).Value(EnvFile.LicenseOffline)) ? "1" : "0";
                 return;
             }
             Match key = Regex.Match(text, "\"LicenseKey\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.IgnoreCase);
@@ -474,6 +475,55 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
             errors.Add("the " + what + "'s scripts did not load (" + string.Join("; ", page.BlockedLoads.Distinct().Take(3)) +
                        "): Bold's scripts come from cdn.boldreports.com, so check the proxy, firewall or internet connection");
             return true;
+        }
+
+        /// <summary>
+        /// Waits until the page has stopped changing, for at most <paramref name="capMs"/> milliseconds.
+        /// The designer and viewer pages already raise their own "opened" and "rendered" signals; the
+        /// fixed sleeps that followed them were paint-settle guesses, paid in full on every report even
+        /// when the page had finished in a fraction of the time. This asks the page instead: two
+        /// animation frames for the paint it last scheduled, then a DOM that has stopped growing.
+        /// The old sleep stays as the ceiling, so this path can only be faster, never slower.
+        /// </summary>
+        static void Settle(Cdp page, int capMs)
+        {
+            DateTime end = DateTime.Now.AddMilliseconds(capMs);
+
+            // Two frames: whatever the last script scheduled has been laid out and painted.
+            Evaluate(page, "(window.__bmPaint = 0, requestAnimationFrame(() => requestAnimationFrame(() => window.__bmPaint = 1)), {started: true})");
+            while (DateTime.Now < end)
+            {
+                Dictionary<string, object> painted = Evaluate(page, "({done: window.__bmPaint === 1})");
+                if (painted == null || Flag(painted, "done"))
+                {
+                    break;
+                }
+                Thread.Sleep(60);
+            }
+
+            string previous = null;
+            int stable = 0;
+            while (DateTime.Now < end)
+            {
+                Thread.Sleep(150);
+                Dictionary<string, object> shape = Evaluate(page,
+                    "({n: document.getElementsByTagName('*').length, t: ((document.body && document.body.innerText) || '').length})");
+                if (shape == null)
+                {
+                    continue;
+                }
+                string now = Convert.ToString(shape["n"]) + ":" + Convert.ToString(shape["t"]);
+                if (now == previous)
+                {
+                    // Two readings the same: the page is not still drawing itself.
+                    if (++stable >= 2) return;
+                }
+                else
+                {
+                    stable = 0;
+                    previous = now;
+                }
+            }
         }
 
         static bool WaitFor(Cdp page, string condition, int seconds)

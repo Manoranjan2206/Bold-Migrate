@@ -26,6 +26,12 @@ namespace BoldMigrate.Workers.Protocol
         public double AcceptRate { get; set; } = 95;
         public double DesignTarget { get; set; } = 98;
         public int ExpressionLoops { get; set; } = 5;
+
+        /// <summary>
+        /// BoldRender.exe launches one report's expression bisection may spend. Each is a cold WPF start,
+        /// and the bisector used to be the single largest hidden cost of a slow report. 0 means no limit.
+        /// </summary>
+        public int ExpressionBisectBudget { get; set; } = 20;
         public string MarkerStyle { get; set; } = "Visible";
         public bool RepairExpressions { get; set; } = true;
         public List<string> DataFolders { get; set; } = new List<string>();

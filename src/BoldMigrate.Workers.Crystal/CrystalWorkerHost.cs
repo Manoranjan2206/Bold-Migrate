@@ -156,6 +156,7 @@ namespace BoldMigrate.Workers.Crystal
                 settings.AcceptRate = opt.AcceptRate > 0 ? opt.AcceptRate : settings.AcceptRate;
                 settings.DesignTarget = opt.DesignTarget > 0 ? opt.DesignTarget : settings.DesignTarget;
                 settings.ExpressionLoops = opt.RepairExpressions ? Math.Max(0, opt.ExpressionLoops) : 0;
+                settings.ExpressionBisectBudget = Math.Max(0, opt.ExpressionBisectBudget);
                 settings.MarkerStyle = Settings.NormalizeMarkerStyle(opt.MarkerStyle);
                 settings.TimeoutSeconds = request.TimeoutSeconds > 0 ? Math.Max(60, request.TimeoutSeconds) : settings.TimeoutSeconds;
 

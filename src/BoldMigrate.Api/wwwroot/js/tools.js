@@ -228,6 +228,7 @@ async function loadSettingsView() {
     set("setting-conv-design-image-match", s["Conversion.DesignImageMatch"]);
     set("setting-conv-preview-match", s["Conversion.PreviewMatch"]);
     set("setting-conv-evidence", s["Conversion.Evidence"] || "full");
+    set("setting-conv-budget-mb", s["Conversion.PerReportBudgetMb"]);
     set("setting-conv-ai-attempts", s["Conversion.AiAttempts"]);
     set("setting-conv-ai-budget", s["Conversion.AiBudgetSeconds"]);
 
@@ -278,7 +279,8 @@ async function saveSettings() {
         "Preview.AllowUntrustedSqlCert": document.getElementById("setting-allow-untrusted-sql")?.checked ?? false,
         "UrlShim.Enabled": document.getElementById("setting-shim-enabled")?.checked ?? false,
         "UrlShim.ListenPath": (document.getElementById("setting-shim-path")?.value || "/ReportServer").trim() || "/ReportServer",
-        "Conversion.MaxParallel": Math.round(num("setting-conv-parallel", 2)),
+        "Conversion.MaxParallel": Math.round(num("setting-conv-parallel", 0)),
+        "Conversion.PerReportBudgetMb": Math.round(num("setting-conv-budget-mb", 1600)),
         "Conversion.TimeoutSeconds": Math.round(num("setting-conv-timeout", 600)),
         "Conversion.DesignerMode": document.getElementById("setting-conv-designer-mode")?.value || "auto",
         "Conversion.KeepEvidence": document.getElementById("setting-conv-keep-evidence")?.checked ?? true,
