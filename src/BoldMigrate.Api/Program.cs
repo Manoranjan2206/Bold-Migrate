@@ -118,6 +118,7 @@ builder.Services.AddHttpClient(BoldMigrate.Engine.Ai.AiProviderFactory.HttpClien
     client.DefaultRequestHeaders.UserAgent.ParseAdd("BoldMigrate/1.0");
 });
 builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiProviderFactory>();
+builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiVisualValidator>();
 
 // Orchestrator (Single instance hosted background service)
 builder.Services.AddSingleton<MigrationOrchestrator>();
@@ -328,7 +329,32 @@ using (var scope = app.Services.CreateScope())
                 SizeBytes INTEGER NOT NULL,
                 CreatedUtc TEXT NOT NULL
             );
-            CREATE INDEX IF NOT EXISTS IX_ConversionArtifacts_RunId_CatalogItemId ON ConversionArtifacts (RunId, CatalogItemId);");
+            CREATE INDEX IF NOT EXISTS IX_ConversionArtifacts_RunId_CatalogItemId ON ConversionArtifacts (RunId, CatalogItemId);
+
+            CREATE TABLE IF NOT EXISTS AiVisualVerdicts (
+                Id TEXT NOT NULL CONSTRAINT PK_AiVisualVerdicts PRIMARY KEY,
+                RunId TEXT NOT NULL,
+                CatalogItemId TEXT NOT NULL,
+                ProviderId TEXT NOT NULL,
+                Model TEXT NOT NULL,
+                Verdict TEXT NOT NULL,
+                Confidence REAL NOT NULL,
+                SimilarityScore REAL NOT NULL,
+                LayoutOnly INTEGER NOT NULL,
+                Summary TEXT NOT NULL,
+                RecommendedAction TEXT NOT NULL,
+                DifferencesJson TEXT NOT NULL,
+                DeterministicScore TEXT NULL,
+                DeterministicDrift INTEGER NULL,
+                InputTokens INTEGER NULL,
+                OutputTokens INTEGER NULL,
+                DurationMs INTEGER NOT NULL,
+                Status TEXT NOT NULL,
+                ErrorCode TEXT NULL,
+                ErrorMessage TEXT NULL,
+                CreatedUtc TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_AiVisualVerdicts_RunId_CatalogItemId ON AiVisualVerdicts (RunId, CatalogItemId);");
     }
     catch (Exception ex)
     {

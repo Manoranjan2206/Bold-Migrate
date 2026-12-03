@@ -40,6 +40,8 @@ public class MigrationController : ControllerBase
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ICrystalConversionService _crystalConversion;
     private readonly CrystalExportService _crystalExports;
+    private readonly BoldMigrate.Engine.Ai.AiProviderFactory _aiVisual;
+    private readonly BoldMigrate.Engine.Ai.AiVisualValidator _aiVisualValidator;
 
     public MigrationController(
         IMigrationOrchestrator orchestrator,
@@ -55,8 +57,12 @@ public class MigrationController : ControllerBase
         IStagedReportRenderer stagedRenderer,
         IServiceScopeFactory scopeFactory,
         ICrystalConversionService crystalConversion,
-        CrystalExportService crystalExports)
+        CrystalExportService crystalExports,
+        BoldMigrate.Engine.Ai.AiProviderFactory aiVisual,
+        BoldMigrate.Engine.Ai.AiVisualValidator aiVisualValidator)
     {
+        _aiVisual = aiVisual;
+        _aiVisualValidator = aiVisualValidator;
         _orchestrator = orchestrator;
         _store = store;
         _credStore = credStore;
@@ -809,6 +815,9 @@ public class MigrationController : ControllerBase
 
             await db.SaveChangesAsync(ct);
         }
+
+        // The verdicts describe renders that are about to be deleted, so they go with them.
+        await _store.DeleteAiVisualVerdictsByRunAsync(id, ct);
 
         // Remove cached screenshot PNGs inside staging store
         var screenshotsDir = Path.Combine(_staging.GetRunStagingPath(id), "screenshots");
@@ -2143,6 +2152,97 @@ public class MigrationController : ControllerBase
     /// rows" — both light up red. This exports both sides to CSV and diffs the records, so the
     /// operator gets a straight answer: layout only, reordered, changed values, or missing rows.
     /// </summary>
+    /// <summary>
+    /// The cached AI verdict for a report, or a reason there isn't one. Never calls a provider.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/ai-visual-verdict")]
+    public async Task<IActionResult> GetAiVisualVerdict(Guid id, Guid reportId, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var verdict = await _store.GetAiVisualVerdictAsync(reportId, ct);
+        if (verdict == null)
+        {
+            var ready = _aiVisual.Resolve();
+            return Ok(new
+            {
+                available = false,
+                configured = ready.Ok,
+                errorCode = ready.ErrorCode,
+                reason = ready.Ok
+                    ? "This report has not been reviewed yet."
+                    : ready.ErrorMessage
+            });
+        }
+
+        return Ok(BuildAiVerdictDto(verdict));
+    }
+
+    /// <summary>
+    /// Runs the review now. On demand only: nothing in a migration run calls this, and a failure
+    /// here never changes the report's validation outcome.
+    /// </summary>
+    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-visual-verdict")]
+    public async Task<IActionResult> RunAiVisualVerdict(
+        Guid id, Guid reportId, [FromBody] AiVisualVerdictRequest? req, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        if (req?.Refresh != true)
+        {
+            var cached = await _store.GetAiVisualVerdictAsync(reportId, ct);
+            if (cached is { Status: "Ok" }) return Ok(BuildAiVerdictDto(cached));
+        }
+
+        var outcome = await _aiVisualValidator.JudgeAsync(run!, report!, ct);
+
+        if (!outcome.Available)
+        {
+            return Ok(new { available = false, configured = outcome.ErrorCode != ErrorCatalogue.Ai001, errorCode = outcome.ErrorCode, reason = outcome.Reason });
+        }
+
+        return Ok(BuildAiVerdictDto(outcome.Verdict!));
+    }
+
+    private object BuildAiVerdictDto(AiVisualVerdict v) => new
+    {
+        available = true,
+        configured = true,
+        status = v.Status,
+        errorCode = v.ErrorCode,
+        reason = v.ErrorMessage,
+        verdict = v.Verdict,
+        confidence = v.Confidence,
+        similarityScore = v.SimilarityScore,
+        layoutOnly = v.LayoutOnly,
+        summary = v.Summary,
+        recommendedAction = v.RecommendedAction,
+        differences = BoldMigrate.Engine.Ai.AiVerdictParser.ReadDifferences(v.DifferencesJson),
+        deterministicScore = v.DeterministicScore,
+        deterministicDrift = v.DeterministicDrift,
+        providerId = v.ProviderId,
+        model = v.Model,
+        inputTokens = v.InputTokens,
+        outputTokens = v.OutputTokens,
+        durationMs = v.DurationMs,
+        createdUtc = v.CreatedUtc
+    };
+
+    private async Task<(MigrationRun? Run, CatalogItem? Report, IActionResult? Failure)> ResolveReportAsync(
+        Guid id, Guid reportId, CancellationToken ct)
+    {
+        var run = await _store.GetRunAsync(id, ct);
+        if (run == null) return (null, null, NotFound(new { available = false, reason = "Run not found." }));
+
+        var report = await _store.GetCatalogItemAsync(reportId, ct);
+        if (report == null || report.RunId != id || report.ItemType != ItemType.Report)
+            return (null, null, NotFound(new { available = false, reason = "Report not found." }));
+
+        return (run, report, null);
+    }
+
     [HttpGet("runs/{id:guid}/reports/{reportId:guid}/data-diff")]
     public async Task<IActionResult> GetReportDataDiff(Guid id, Guid reportId, CancellationToken ct = default)
     {
@@ -2728,6 +2828,8 @@ public record CrystalCredentialsRequest(
     string? AnthropicApiKey = null,
     bool ClearAnthropicKey = false,
     bool ClearDatabaseLogons = false);
+/// <summary><c>Refresh</c> forces a new call even when a good verdict is already cached.</summary>
+public record AiVisualVerdictRequest(bool Refresh = false);
 public record CrystalDiscoverFolderRequest(string FolderPath, bool Recursive = true, List<string>? DataFolders = null);
 public record CrystalConvertRequest(
     List<Guid>? ReportIds = null,

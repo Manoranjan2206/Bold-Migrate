@@ -118,6 +118,68 @@ public class AiEndpointTests
     }
 
     [Fact]
+    public async Task TheVerdictEndpointSaysWhyThereIsNoVerdictInsteadOfFailing()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+
+        var run = await client.SendAsync(Post("/api/migration/runs", new
+        {
+            name = "AI verdict test",
+            sourceUrl = "http://ssrs.local/ReportServer"
+        }));
+        Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+        using var runDoc = JsonDocument.Parse(await run.Content.ReadAsStringAsync());
+        var runId = runDoc.RootElement.GetProperty("id").GetGuid();
+
+        var reportId = Guid.NewGuid();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<BoldMigrate.Core.Interfaces.IMigrationStore>();
+            await store.AddCatalogItemsAsync(
+            [
+                new BoldMigrate.Core.Models.CatalogItem
+                {
+                    Id = reportId,
+                    RunId = runId,
+                    Name = "Invoice",
+                    SourcePath = "/Finance/Invoice",
+                    ItemType = BoldMigrate.Core.Enums.ItemType.Report
+                }
+            ]);
+        }
+
+        // No key configured: the GET must report AI-001 and stay a 200, because an unavailable
+        // review is a normal state of the compare view, not an error in it.
+        var res = await client.GetAsync($"/api/migration/runs/{runId}/reports/{reportId}/ai-visual-verdict");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        Assert.False(doc.RootElement.GetProperty("available").GetBoolean());
+        Assert.False(doc.RootElement.GetProperty("configured").GetBoolean());
+        Assert.Equal(ErrorCatalogue.Ai001, doc.RootElement.GetProperty("errorCode").GetString());
+
+        // And a POST with a key but no renders must refuse before contacting anyone.
+        using (var scope = factory.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICredentialStore>()
+                .SetAiProviderCredentials(new AiProviderCredentialSet
+                {
+                    ProviderId = "anthropic",
+                    ApiKey = "sk-ant-not-a-real-key"
+                });
+        }
+
+        var posted = await client.SendAsync(Post(
+            $"/api/migration/runs/{runId}/reports/{reportId}/ai-visual-verdict", new { refresh = true }));
+
+        Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
+        using var postedDoc = JsonDocument.Parse(await posted.Content.ReadAsStringAsync());
+        Assert.False(postedDoc.RootElement.GetProperty("available").GetBoolean());
+        Assert.Contains("render", postedDoc.RootElement.GetProperty("reason").GetString()!, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task AiSettingsRoundTripThroughTheSettingsEndpoint()
     {
         using var factory = new BoldMigrateApiFactory();

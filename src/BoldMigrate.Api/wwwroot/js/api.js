@@ -210,6 +210,25 @@ const Api = {
     return data;
   },
 
+  async getAiVisualVerdict(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-visual-verdict`);
+    const data = await res.json().catch(() => null);
+    // A 404 carries its own reason, which is more useful than a status code.
+    if (!res.ok && !data) throw new Error(`Could not load the AI verdict (HTTP ${res.status})`);
+    return data;
+  },
+
+  async runAiVisualVerdict(runId, reportId, refresh = false) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-visual-verdict`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok && !data) throw new Error(`The review could not run (HTTP ${res.status})`);
+    return data;
+  },
+
   async getRules() {
     const res = await this.request("/api/settings/rules");
     if (!res.ok) throw new Error(`Failed to load compatibility rules (HTTP ${res.status})`);
