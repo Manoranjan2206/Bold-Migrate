@@ -915,8 +915,8 @@ function renderAiRestructurePanel(data) {
     btn.innerText = data.running
       ? "Restructuring…"
       : pending.length > 0
-        ? `AI-restructure ${pending.length} report(s) below 100%`
-        : "AI-restructure reports below 100%";
+        ? `AI-restructure ${pending.length} ${pending.length === 1 ? "report" : "reports"}`
+        : "AI-restructure reports";
     btn.title = !data.configured
       ? (data.reason || "Add an AI provider key in Settings, AI Review.")
       : `Sends each report's unmapped constructs and RDL (connection strings withheld) to the AI, one report at a time. Counts against the run's limit of ${data.maxPerRun ?? "?"} AI calls.`;
@@ -924,13 +924,13 @@ function renderAiRestructurePanel(data) {
 
   let status;
   if (!data.configured) {
-    status = `${eligible.length} report(s) converted below 100%. Add an AI provider key in Settings, AI Review, to restructure them.`;
+    status = `${eligible.length} ${eligible.length === 1 ? "report has" : "reports have"} constructs that did not map exactly. Add an AI provider key in Settings, AI Review, to restructure ${eligible.length === 1 ? "it" : "them"}.`;
   } else if (data.running) {
     status = `Restructuring one report at a time… ${plans.length} plan(s) so far. Nothing is applied until you accept it.`;
   } else if (eligible.length === 0 && plans.length === 0) {
-    status = "Every converted report mapped at 100%: nothing to restructure.";
+    status = "Every construct mapped exactly: nothing to restructure.";
   } else {
-    const parts = [`${eligible.length} report(s) below 100%`];
+    const parts = [`${eligible.length} ${eligible.length === 1 ? "report" : "reports"} with constructs that did not map exactly`];
     if (ready) parts.push(`${ready} candidate(s) waiting for review`);
     if (accepted) parts.push(`${accepted} accepted`);
     if (none) parts.push(`${none} with no applicable edit`);
@@ -986,11 +986,11 @@ async function runAiRestructureBelowFull() {
   let pending = [];
   try { pending = JSON.parse(btn?.dataset.pending || "[]"); } catch { pending = []; }
   if (pending.length === 0) {
-    showToast("No converted report below 100% is waiting for a restructure.");
+    showToast("No converted report is waiting for a restructure.");
     return;
   }
 
-  if (!confirm(`Ask the AI to restructure ${pending.length} report(s) converted below 100%?\n\n`
+  if (!confirm(`Ask the AI to restructure ${pending.length} report(s) with constructs that did not map exactly?\n\n`
     + "Each report's unmapped constructs and RDL (connection strings withheld) are sent to your AI provider, one report at a time. "
     + "The results are candidates: no staged RDL changes until you accept it.")) {
     return;
