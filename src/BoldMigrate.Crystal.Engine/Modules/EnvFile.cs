@@ -94,5 +94,18 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         /// <summary>Whether a value reads as true (true, yes, 1).</summary>
         public static bool IsTrue(string value) =>
             value != null && (value.Equals("true", StringComparison.OrdinalIgnoreCase) || value.Equals("yes", StringComparison.OrdinalIgnoreCase) || value == "1");
+
+        /// <summary>
+        /// Whether the licence should be validated offline. An absent BOLD_LICENSE_OFFLINE means yes,
+        /// matching how the environment variable itself has always been read (anything but "0").
+        /// This matters for speed: online validation is a network round-trip on <em>every</em> launch of
+        /// BoldRender.exe, and one report's expression bisection can launch it dozens of times. An
+        /// operator who writes a .env holding only BOLD_LICENSE_KEY used to pay all of them.
+        /// </summary>
+        public static bool IsOfflineValidation(string value) =>
+            value == null ||
+            !(value.Equals("false", StringComparison.OrdinalIgnoreCase) ||
+              value.Equals("no", StringComparison.OrdinalIgnoreCase) ||
+              value == "0");
     }
 }

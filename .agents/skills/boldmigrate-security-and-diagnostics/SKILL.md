@@ -1,12 +1,12 @@
 ---
 name: boldmigrate-security-and-diagnostics
 description: >-
-  Use this skill when auditing or modifying Bold Migrate security controls,
+  Use this skill when auditing or modifying Bold Reports Migrate security controls,
   credential storage, secret redaction, path/redirect validation, URL shim
   behavior, structured logging, health checks, or diagnostic support bundles.
 ---
 
-# Bold Migrate Security & Diagnostics
+# Bold Reports Migrate Security & Diagnostics
 
 ## Security Controls Checklist
 

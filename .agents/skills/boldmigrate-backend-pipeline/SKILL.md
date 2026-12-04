@@ -1,13 +1,13 @@
 ---
 name: boldmigrate-backend-pipeline
 description: >-
-  Use this skill when modifying or extending the Bold Migrate C# backend pipeline:
+  Use this skill when modifying or extending the Bold Reports Migrate C# backend pipeline:
   SSRS REST/SOAP source adapters, RDL XML transforms and compatibility rules,
   dependency verification, 4-stage upload and conflict policies, Playwright render
   validation, staged report viewer/designer, or SQLite schema.
 ---
 
-# Bold Migrate Backend Pipeline Development
+# Bold Reports Migrate Backend Pipeline Development
 
 Follow these project-specific procedures when building or changing backend features in `BoldMigrate.Core`, `BoldMigrate.Infrastructure`, `BoldMigrate.Engine`, or `BoldMigrate.Api`.
 

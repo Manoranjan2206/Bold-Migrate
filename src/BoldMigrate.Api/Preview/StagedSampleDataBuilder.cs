@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using System.Globalization;
 using System.Xml.Linq;
 using BoldMigrate.Core.Common;
@@ -27,9 +27,11 @@ public static class StagedSampleDataBuilder
     public static PreparedLocalPreview? PrepareLocalPreview(
         StagedCatalog catalog,
         string? reportPath,
-        string contextFolder = "/")
+        string contextFolder = "/",
+        SampleDataOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
+        var sampleOptions = (options ?? SampleDataOptions.Default).Normalized();
 
         var reportItem = catalog.ResolveReference(reportPath, contextFolder, ItemType.Report);
         if (reportItem == null || !StagedCatalog.IsStaged(reportItem))
@@ -79,7 +81,7 @@ public static class StagedSampleDataBuilder
             // by record-selection formulas referencing external criteria.
             ds.Element(ns + "Filters")?.Remove();
 
-            var table = BuildSampleTable(dsName, ds, ns, paramFieldTypes, firstRowValues);
+            var table = BuildSampleTable(dsName, ds, ns, paramFieldTypes, firstRowValues, sampleOptions);
             dataSources.Add(new ReportDataSource
             {
                 Name = dsName,
@@ -197,7 +199,8 @@ public static class StagedSampleDataBuilder
         XElement dataSet,
         XNamespace ns,
         Dictionary<(string DataSet, string Field), string> paramFieldTypes,
-        Dictionary<(string DataSet, string Field), object> firstRowValues)
+        Dictionary<(string DataSet, string Field), object> firstRowValues,
+        SampleDataOptions options)
     {
         var table = new DataTable(name);
         var fields = dataSet.Element(ns + "Fields")?.Elements(ns + "Field").ToList() ?? [];
@@ -228,12 +231,14 @@ public static class StagedSampleDataBuilder
             table.Columns.Add("_SampleRowId", typeof(int));
         }
 
-        for (var i = 1; i <= 5; i++)
+        var rowCount = options.RowsFor(name);
+        for (var i = 0; i < rowCount; i++)
         {
             var row = table.NewRow();
             foreach (DataColumn col in table.Columns)
             {
-                row[col] = SampleValue(col.DataType, col.ColumnName, i);
+                var index = options.IndexFor(col.ColumnName, i) + options.RandomSeed;
+                row[col] = SampleValueFactory.Value(col.DataType, col.ColumnName, index);
             }
             table.Rows.Add(row);
         }
@@ -334,20 +339,4 @@ public static class StagedSampleDataBuilder
         "System.TimeSpan" => typeof(TimeSpan),
         _ => typeof(string)
     };
-
-    private static object SampleValue(Type clrType, string columnName, int index)
-    {
-        if (clrType == typeof(short)) return (short)index;
-        if (clrType == typeof(int)) return index * 10;
-        if (clrType == typeof(long)) return index * 100L;
-        if (clrType == typeof(byte)) return (byte)index;
-        if (clrType == typeof(decimal)) return index * 125.50m;
-        if (clrType == typeof(double)) return index * 125.5;
-        if (clrType == typeof(float)) return index * 12.5f;
-        if (clrType == typeof(bool)) return index % 2 == 1;
-        if (clrType == typeof(DateTime)) return DateTime.Today.AddDays(-index);
-        if (clrType == typeof(Guid)) return Guid.Parse($"00000000-0000-0000-0000-00000000000{index}");
-        if (clrType == typeof(TimeSpan)) return TimeSpan.FromHours(index);
-        return $"{columnName} {index}";
-    }
 }

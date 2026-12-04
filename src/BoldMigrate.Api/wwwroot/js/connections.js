@@ -1,4 +1,4 @@
-// Bold Migrate — Step 1: Connections, Crystal Intake & Data Sources
+// Bold Reports Migrate — Step 1: Connections, Crystal Intake & Data Sources
 
 let crystalInputMethod = "upload";
 let crystalDbInputMode = "structured";
@@ -54,7 +54,10 @@ async function refreshConnectionsState() {
 
     // Load real data sources into credentials vault
     dataSourcesCache = await Api.getDataSources(currentRun.id);
+    const embedded = await Api.getEmbeddedDataSources(currentRun.id);
+    embeddedDataSourcesCache = (embedded && embedded.items) || [];
     renderDataSourcesTable();
+    renderEmbeddedDataSourcesTable();
   } catch (err) {
     console.warn("Connections refresh error:", err);
   }
@@ -63,9 +66,17 @@ async function refreshConnectionsState() {
 function hydrateConnectionFields() {
   if (!currentRun) return;
 
+  // Switching workflow starts a new run. Anything the form still holds belongs to the previous
+  // one, so a field the new run cannot fill is cleared rather than left behind — otherwise a
+  // Crystal run's source marker ends up sitting in the SSRS Report Server URL box.
+  const runChanged = hydratedRunId !== currentRun.id;
+  hydratedRunId = currentRun.id;
+
   const urlEl = document.getElementById("conn-ssrs-url");
-  if (urlEl && currentRun.sourceServerUrl) {
-    urlEl.value = currentRun.sourceServerUrl;
+  if (urlEl) {
+    const sourceUrl = displaySourceServerUrl(currentRun);
+    if (sourceUrl) urlEl.value = sourceUrl;
+    else if (runChanged) urlEl.value = "";
   }
 
   const destEl = document.getElementById("conn-dest-url");
@@ -96,13 +107,17 @@ function hydrateConnectionFields() {
   const effectiveMode = currentSourceEntryMode || "live";
   if (effectiveMode === "crystal") {
     setCrystalInputMethod(currentRun.sourceKind === "CrystalFolder" ? "folder" : "upload");
-    if (currentRun.sourceFolderPath) {
-      const folderEl = document.getElementById("crystal-folder-path");
-      if (folderEl) folderEl.value = currentRun.sourceFolderPath;
+    const folderEl = document.getElementById("crystal-folder-path");
+    if (folderEl) {
+      if (currentRun.sourceFolderPath) folderEl.value = currentRun.sourceFolderPath;
+      else if (runChanged) folderEl.value = "";
     }
   } else if (effectiveMode === "folder") {
     const lfFolder = document.getElementById("lf-report-folder");
-    if (lfFolder && currentRun.sourceFolderPath) lfFolder.value = currentRun.sourceFolderPath;
+    if (lfFolder) {
+      if (currentRun.sourceFolderPath) lfFolder.value = currentRun.sourceFolderPath;
+      else if (runChanged) lfFolder.value = "";
+    }
   }
   setSourceEntryMode(effectiveMode, document.getElementById(`choice-${effectiveMode}`));
 
@@ -201,6 +216,14 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
   }
 }
 
+// Hides a card that belongs to one source mode. Showing is left to whatever actually has
+// something to report — this only ever takes a stale card away.
+function setModeScopedCardVisible(id, visible) {
+  if (visible) return;
+  const card = document.getElementById(id);
+  if (card) card.style.display = "none";
+}
+
 function setSourceEntryMode(mode, cardEl) {
   currentSourceEntryMode = mode;
   const isScan = mode === "scan";
@@ -234,6 +257,12 @@ function setSourceEntryMode(mode, cardEl) {
     const pane = document.getElementById(`src-mode-${m}`);
     if (pane) pane.style.display = m === mode ? "block" : "none";
   });
+
+  // These two result cards sit below the workspace grid rather than inside a mode pane, so
+  // hiding the pane does not hide them. A Crystal conversion card left on screen under the SSRS
+  // workflow reports a conversion that has nothing to do with the run now in front of the operator.
+  setModeScopedCardVisible("crystal-convert-progress-card", mode === "crystal");
+  setModeScopedCardVisible("lf-results-card", mode === "folder");
 
   ["live", "folder", "crystal", "scan"].forEach(m => {
     const card = document.getElementById(`choice-${m}`);
@@ -342,23 +371,28 @@ function updateDataSourceBannerSummary() {
   if (!banner || !title || !sub) return;
 
   banner.classList.remove("needs-action", "resolved");
-  if (!dataSourcesCache || dataSourcesCache.length === 0) {
+  const shared = dataSourcesCache || [];
+  const embedded = embeddedDataSourcesCache || [];
+  if (shared.length === 0 && embedded.length === 0) {
     banner.style.display = "none";
     return;
   }
 
   banner.style.display = "flex";
-  const total = dataSourcesCache.length;
-  const unverified = tbody ? tbody.querySelectorAll(".pill.warn, .pill.fail").length : 0;
+  // A Crystal run has no shared data sources at all, so counting only those used to hide the
+  // banner on exactly the estate that most needs it.
+  const total = shared.length + embedded.length;
+  const unverified = (tbody ? tbody.querySelectorAll(".pill.warn, .pill.fail").length : 0)
+    + embedded.filter(e => !e.hasCredentials).length;
   if (unverified > 0) {
     banner.classList.add("needs-action");
     title.textContent = `${unverified} of ${total} Data Source${total === 1 ? "" : "s"} Need Credential Verification`;
-    sub.textContent = "Some discovered sources require stored database credentials or TLS validation before Step 2 & Step 3.";
+    sub.textContent = "Some discovered sources require stored database credentials or TLS validation before Step 2 & Step 3. Report-level connections are listed under Embedded connections.";
     if (btn) btn.textContent = `Enter Credentials (${unverified}) →`;
   } else {
     banner.classList.add("resolved");
     title.textContent = `All ${total} Data Source${total === 1 ? "" : "s"} Ready`;
-    sub.textContent = "Windows Integrated / validated credentials configured across discovered shared data sources.";
+    sub.textContent = "Credentials configured across every discovered shared and embedded data source.";
     if (btn) btn.textContent = `Review Data Sources (${total}) →`;
   }
 }
@@ -399,12 +433,22 @@ function renderDataSourcesTable() {
   queueMicrotask(updateDataSourceBannerSummary);
 
   if (!dataSourcesCache || dataSourcesCache.length === 0) {
+    // A Crystal run never has shared data sources; its connections are written inside each RDL.
+    // Say how many of those were actually found rather than leaving the operator to assume there
+    // is nothing here to configure.
+    const embeddedCount = (embeddedDataSourcesCache || []).length;
+    const message = isCrystalRun()
+      ? (embeddedCount > 0
+        ? `No shared data sources. ${embeddedCount} connection${embeddedCount === 1 ? " is" : "s are"} embedded in the converted reports — configure them below.`
+        : "No shared data sources, and no embedded connections found in the converted reports yet.")
+      : (embeddedCount > 0
+        ? `No shared data sources. ${embeddedCount} connection${embeddedCount === 1 ? " is" : "s are"} embedded in report definitions — configure them below.`
+        : "No data sources discovered yet. Complete Step 1: Source & Target first.");
+
     tbody.innerHTML = `
       <tr>
         <td colspan="7" style="text-align:center;color:var(--br-text-muted);padding:20px;">
-          ${escapeHtml(isCrystalRun()
-            ? "No external shared data sources required; Crystal connections are embedded in converted RDL files."
-            : "No data sources discovered yet. Complete Step 1: Source & Target first.")}
+          ${escapeHtml(message)}
         </td>
       </tr>
     `;
@@ -459,6 +503,191 @@ function renderDataSourcesTable() {
       </td>
     </tr>
   `}).join("");
+}
+
+/**
+ * Report-level connections. These are keyed by (report, data source name) rather than by a catalog
+ * item id, because an embedded connection is not a catalog item at all - it lives inside the RDL.
+ * Rows address themselves by their index in the cache so no composite key ever reaches a DOM id.
+ */
+function renderEmbeddedDataSourcesTable() {
+  const section = document.getElementById("conn-embedded-section");
+  const tbody = document.getElementById("conn-embedded-table");
+  const count = document.getElementById("conn-embedded-count");
+  if (!section || !tbody) return;
+
+  const rows = embeddedDataSourcesCache || [];
+  if (rows.length === 0) {
+    section.style.display = "none";
+    tbody.innerHTML = "";
+    return;
+  }
+
+  section.style.display = "";
+  const needing = rows.filter(r => !r.hasCredentials).length;
+  if (count) {
+    count.className = needing > 0 ? "pill orange" : "pill ok";
+    count.textContent = needing > 0
+      ? `${needing} of ${rows.length} need an account`
+      : `${rows.length} configured`;
+  }
+
+  if (!tbody.dataset.embBound) {
+    tbody.dataset.embBound = "1";
+    tbody.addEventListener("change", (ev) => {
+      const select = ev.target.closest("select[data-emb-mode]");
+      if (select) onEmbeddedModeChange(select.dataset.embMode);
+    });
+    tbody.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-emb-save]");
+      if (btn) saveEmbeddedCredentials(btn.dataset.embSave);
+    });
+  }
+
+  tbody.innerHTML = rows.map((ds, index) => {
+    const mode = ds.credentialRetrieval || (ds.hasCredentials ? "Store" : "Prompt");
+    const isStore = mode === "Store";
+    const isIntegrated = mode === "Integrated";
+    const where = [ds.server, ds.database].filter(Boolean).join(" / ");
+    const disabledStyle = isStore ? "" : "background:var(--br-surface-hover);opacity:0.6;";
+
+    return `
+    <tr>
+      <td><strong>${escapeHtml(ds.reportName || "")}</strong><br><small style="color:var(--br-text-muted);">${escapeHtml(ds.reportPath || "/")}</small></td>
+      <td><code style="font-size:11.5px;">${escapeHtml(ds.dataSourceName || "")}</code><br><small style="color:var(--br-text-muted);">${escapeHtml(ds.provider || "SQL")}</small></td>
+      <td>
+        <div style="font-size:12px;">${escapeHtml(where || "—")}</div>
+        <small style="color:var(--br-text-muted);word-break:break-all;" title="${escapeHtml(ds.connectString || "")}">${escapeHtml((ds.connectString || "").slice(0, 60))}${(ds.connectString || "").length > 60 ? "…" : ""}</small>
+      </td>
+      <td>
+        <select id="emb-mode-${index}" data-emb-mode="${index}"
+                style="padding:4px 6px;border:1px solid var(--br-border-strong);border-radius:4px;font-size:12px;">
+          <option value="Store" ${isStore ? "selected" : ""}>Store (Saved Account)</option>
+          <option value="Integrated" ${isIntegrated ? "selected" : ""}>Integrated (Windows Login)</option>
+          <option value="Prompt" ${mode === "Prompt" ? "selected" : ""}>Leave as-is (embedded)</option>
+        </select>
+      </td>
+      <td>
+        <input id="emb-user-${index}" placeholder="${isStore ? "e.g. sa or DOMAIN\\user" : "N/A"}"
+               value="${escapeHtml(ds.userName || "")}" aria-label="User for ${escapeHtml(ds.dataSourceName || "")}"
+               ${isStore ? "" : "disabled"}
+               style="width:130px;padding:4px 8px;border:1px solid var(--br-border-strong);border-radius:4px;${disabledStyle}">
+      </td>
+      <td>
+        <input type="password" id="emb-pass-${index}"
+               placeholder="${isStore ? (ds.hasCredentials ? "Stored (unchanged)" : "Password") : "N/A"}"
+               aria-label="Password for ${escapeHtml(ds.dataSourceName || "")}"
+               autocomplete="new-password" ${isStore ? "" : "disabled"}
+               style="width:120px;padding:4px 8px;border:1px solid var(--br-border-strong);border-radius:4px;${disabledStyle}">
+      </td>
+      <td style="white-space:nowrap;">
+        <span class="pill ${ds.hasCredentials ? "ok" : ""}" id="emb-status-${index}">
+          ${isIntegrated ? "Windows Auth" : (ds.hasCredentials ? "Stored" : "Embedded")}
+        </span>
+        <button type="button" class="btn2 btn-sm" data-emb-save="${index}" style="margin-left:6px;">Save</button>
+      </td>
+    </tr>
+  `}).join("");
+}
+
+function onEmbeddedModeChange(index) {
+  const isStore = document.getElementById(`emb-mode-${index}`)?.value === "Store";
+  [`emb-user-${index}`, `emb-pass-${index}`].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.disabled = !isStore;
+    el.style.background = isStore ? "" : "var(--br-surface-hover)";
+    el.style.opacity = isStore ? "1" : "0.6";
+  });
+}
+
+async function saveEmbeddedCredentials(index) {
+  const row = (embeddedDataSourcesCache || [])[Number(index)];
+  if (!row || !currentRun) return;
+
+  const button = document.querySelector(`button[data-emb-save="${index}"]`);
+  const mode = document.getElementById(`emb-mode-${index}`)?.value || "Prompt";
+  const userName = document.getElementById(`emb-user-${index}`)?.value || "";
+  const password = document.getElementById(`emb-pass-${index}`)?.value || "";
+
+  if (button) { button.disabled = true; button.textContent = "Saving…"; }
+  try {
+    const result = await Api.setEmbeddedDataSourceCredentials(
+      currentRun.id, row.reportId, row.dataSourceName, userName, password, mode);
+
+    row.credentialRetrieval = result.credentialRetrieval || mode;
+    row.hasCredentials = !!result.hasCredentials;
+    row.userName = mode === "Store" ? userName : null;
+    renderEmbeddedDataSourcesTable();
+    showToast(`Saved credentials for ${row.dataSourceName}.`);
+  } catch (err) {
+    showToast(err.message || "Could not save these credentials.", true);
+    if (button) { button.disabled = false; button.textContent = "Save"; }
+  }
+}
+
+function readEmbeddedRemapRequest(dryRun) {
+  const value = (id) => (document.getElementById(id)?.value || "").trim();
+  return {
+    findServer: value("emb-find-server"),
+    replaceServer: value("emb-replace-server"),
+    findDatabase: value("emb-find-db"),
+    replaceDatabase: value("emb-replace-db"),
+    dryRun
+  };
+}
+
+async function previewEmbeddedRemap() {
+  if (!currentRun) return;
+  const box = document.getElementById("emb-remap-preview");
+  const apply = document.getElementById("btn-emb-apply");
+  const request = readEmbeddedRemapRequest(true);
+
+  if (!request.findServer && !request.findDatabase) {
+    showToast("Enter a server or database to find first.", true);
+    return;
+  }
+
+  try {
+    const result = await Api.remapEmbeddedDataSources(currentRun.id, request);
+    const items = result.items || [];
+    if (box) {
+      box.style.display = "";
+      box.innerHTML = items.length === 0
+        ? `<span style="color:var(--br-text-muted);">Nothing matched - no staged report would change.</span>`
+        : items.map(r => `
+            <div style="margin-bottom:8px;">
+              <strong>${escapeHtml(r.reportName || "")}</strong>
+              ${(r.changes || []).map(c => `
+                <div style="color:var(--br-text-muted);word-break:break-all;">
+                  <code>${escapeHtml(c.dataSourceName)}</code>: ${escapeHtml(c.before)} → ${escapeHtml(c.after)}
+                </div>`).join("")}
+            </div>`).join("");
+    }
+    if (apply) apply.disabled = items.length === 0;
+  } catch (err) {
+    showToast(err.message || "Could not preview the remap.", true);
+  }
+}
+
+async function applyEmbeddedRemap() {
+  if (!currentRun) return;
+  if (!confirm("Rewrite the staged report definitions with these connection changes?")) return;
+
+  const apply = document.getElementById("btn-emb-apply");
+  if (apply) apply.disabled = true;
+  try {
+    const result = await Api.remapEmbeddedDataSources(currentRun.id, readEmbeddedRemapRequest(false));
+    showToast(`Remapped ${result.updatedCount} report${result.updatedCount === 1 ? "" : "s"}.`);
+    const embedded = await Api.getEmbeddedDataSources(currentRun.id);
+    embeddedDataSourcesCache = (embedded && embedded.items) || [];
+    renderEmbeddedDataSourcesTable();
+    const box = document.getElementById("emb-remap-preview");
+    if (box) box.style.display = "none";
+  } catch (err) {
+    showToast(err.message || "Could not apply the remap.", true);
+    if (apply) apply.disabled = false;
+  }
 }
 
 function onDataSourceModeChange(dsId) {
@@ -745,6 +974,7 @@ function resetLocalRunState() {
   selectedReportIds = new Set();
   rdlCache = {};
   dataSourcesCache = [];
+  embeddedDataSourcesCache = [];
   selectedValidationReportId = null;
   latestValidation = null;
   // These were previously left behind on "New Run", so a fresh run could still show the old
@@ -753,6 +983,16 @@ function resetLocalRunState() {
   libraryLoaded = false;
   libraryLoadError = null;
   validationSummaryCache = null;
+  // Step 1's own state is per-run too: a queued .rpt batch, a preflight already run, and the two
+  // result cards all describe the run that just ended, not the one being started.
+  crystalPreflightLoaded = false;
+  if (typeof clearCrystalQueue === "function") clearCrystalQueue();
+  const convCard = document.getElementById("crystal-convert-progress-card");
+  if (convCard) convCard.style.display = "none";
+  const convLog = document.getElementById("crystal-live-log-box");
+  if (convLog) convLog.textContent = "Waiting for conversion logs...";
+  const lfCard = document.getElementById("lf-results-card");
+  if (lfCard) lfCard.style.display = "none";
   if (typeof resetFidelityState === "function") resetFidelityState();
   if (typeof resetCrystalCompareCaches === "function") resetCrystalCompareCaches();
   isPaused = false;
@@ -870,7 +1110,8 @@ async function saveAndDiscoverCatalog(forceRescan = false) {
     updateActivity("discover", "Catalog and data sources ready.", 100);
 
     const dsBannerNeedsAction = document.getElementById("s1-ds-summary-banner")?.classList.contains("needs-action");
-    if (dataSourcesCache && dataSourcesCache.length > 0 && dsBannerNeedsAction) {
+    const anyDataSources = (dataSourcesCache || []).length + (embeddedDataSourcesCache || []).length;
+    if (anyDataSources > 0 && dsBannerNeedsAction) {
       showToast("Catalog discovered! Enter SQL data source credentials in the slide-over drawer.");
       openDataSourcesDrawer();
     } else {
@@ -1096,22 +1337,29 @@ function syncCrystalSetupSummaryStrip() {
   const runtimeState = !crystalPreflightLoaded
     ? "Checking runtime..."
     : (crystalLastPreflightReport?.ready ? "Runtime Ready" : "Action Required");
+  // A Bold Reports license is recommended, not required: conversion runs without one, so a
+  // missing key is never "Action Required" — it only means rendered previews may carry an
+  // evaluation watermark or a page limit.
   const licState = crystalLastCredStatus === null
     ? "License Checking"
-    : (licOk ? "License Configured" : "License Needed");
+    : (licOk ? "License Configured" : "License Optional");
   const dbState = dbOk ? "DB Logons Stored" : "DB Optional";
   const aiState = aiOn ? "AI On" : "AI Off";
 
   subEl.textContent = `${runtimeState} · ${licState} · ${dbState} · Designer: ${designerMode} · ${aiState}`;
 
-  if ((crystalPreflightLoaded && hasFail) || (crystalLastCredStatus !== null && !licOk)) {
+  if (crystalPreflightLoaded && hasFail) {
     banner.classList.add("needs-action");
-    titleEl.textContent = !licOk ? "Bold Reports License Key Recommended" : "Runtime / Setup Attention Needed";
-    if (btnEl) btnEl.textContent = !licOk ? "Enter License & Setup →" : "Fix Setup →";
+    titleEl.textContent = "Runtime / Setup Attention Needed";
+    if (btnEl) btnEl.textContent = "Fix Setup →";
   } else if (crystalPreflightLoaded && crystalLastPreflightReport?.ready && licOk) {
     banner.classList.add("resolved");
     titleEl.textContent = "Crystal Runtime, License & Options Ready";
     if (btnEl) btnEl.textContent = "Setup & Options →";
+  } else if (crystalPreflightLoaded && crystalLastPreflightReport?.ready) {
+    banner.classList.add("resolved");
+    titleEl.textContent = "Crystal Runtime Ready — License Optional";
+    if (btnEl) btnEl.textContent = "Add License & Options →";
   } else {
     titleEl.textContent = "Runtime, License & Conversion Options";
     if (btnEl) btnEl.textContent = "Setup & Options →";
@@ -1477,6 +1725,13 @@ async function refreshCrystalConversionProgress(knownPoll = null) {
   const logEl = document.getElementById("crystal-live-log-box");
   if (!card) return;
 
+  // The poller reaches here on any Step 1 tab, so the card has to refuse to appear outside the
+  // Crystal workflow rather than rely on its caller.
+  if (!isCrystalRun() && currentSourceEntryMode !== "crystal") {
+    card.style.display = "none";
+    return;
+  }
+
   const poll = knownPoll || await Api.pollState(currentRun.id).catch(() => null);
   if (!poll) return;
 
@@ -1496,6 +1751,15 @@ async function refreshCrystalConversionProgress(knownPoll = null) {
     countsEl.innerText = `${converted} / ${total} converted${converting > 0 ? ` (${converting} active)` : ""}`;
   }
   if (barEl) barEl.style.width = `${pct}%`;
+
+  // The ring carries the same number as the bar, where a heading can see it. With no
+  // total to divide by there is no percentage to claim, so it turns instead.
+  const ringEl = document.getElementById("crystal-progress-ring");
+  if (ringEl) {
+    ringEl.innerHTML = total > 0
+      ? progressRing(pct, `${converted} of ${total} reports converted`)
+      : progressRing(null, "Starting the Crystal conversion");
+  }
 
   const spin = document.getElementById("crystal-progress-spin");
   if (spin) spin.style.display = isConverting ? "inline-block" : "none";
@@ -1574,6 +1838,7 @@ async function startCrystalDiscoveryAndConversion() {
     currentRun = await Api.createOrGetRun("Crystal Reports Migration", folderPath || "", true, targetKind);
     resetLocalRunState();
     crystalQueuedFiles = queuedSnapshot;
+    renderCrystalQueue();
   }
 
   const btn = document.getElementById("btn-crystal-convert");

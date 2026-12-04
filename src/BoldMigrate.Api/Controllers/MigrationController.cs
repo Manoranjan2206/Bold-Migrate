@@ -1,6 +1,7 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using BoldMigrate.Core;
+using BoldMigrate.Api.Preview;
 using BoldMigrate.Core.Common;
 using BoldMigrate.Core.Dto;
 using BoldMigrate.Core.Enums;
@@ -14,6 +15,7 @@ using BoldMigrate.Engine.LocalFolder;
 using BoldMigrate.Engine.Logging;
 using BoldMigrate.Engine.Orchestrator;
 using BoldMigrate.Engine.Preview;
+using BoldMigrate.Engine.Transform;
 using BoldMigrate.Engine.Upload;
 using BoldMigrate.Infrastructure.Credentials;
 using BoldMigrate.Infrastructure.SourceAdapters;
@@ -40,6 +42,10 @@ public class MigrationController : ControllerBase
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ICrystalConversionService _crystalConversion;
     private readonly CrystalExportService _crystalExports;
+    private readonly BoldMigrate.Engine.Ai.AiProviderFactory _aiVisual;
+    private readonly BoldMigrate.Engine.Ai.AiVisualValidator _aiVisualValidator;
+
+    private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache _cache;
 
     public MigrationController(
         IMigrationOrchestrator orchestrator,
@@ -55,8 +61,14 @@ public class MigrationController : ControllerBase
         IStagedReportRenderer stagedRenderer,
         IServiceScopeFactory scopeFactory,
         ICrystalConversionService crystalConversion,
-        CrystalExportService crystalExports)
+        CrystalExportService crystalExports,
+        BoldMigrate.Engine.Ai.AiProviderFactory aiVisual,
+        BoldMigrate.Engine.Ai.AiVisualValidator aiVisualValidator,
+        Microsoft.Extensions.Caching.Memory.IMemoryCache cache)
     {
+        _cache = cache;
+        _aiVisual = aiVisual;
+        _aiVisualValidator = aiVisualValidator;
         _orchestrator = orchestrator;
         _store = store;
         _credStore = credStore;
@@ -475,6 +487,7 @@ public class MigrationController : ControllerBase
                 designRate = r.DesignRate,
                 previewRate = r.PreviewRate,
                 conversionSummary = r.ConversionSummary,
+                conversionDurationMs = r.ConversionDurationMs,
                 fidelity = new
                 {
                     mapped = r.FidelityMapped,
@@ -809,6 +822,9 @@ public class MigrationController : ControllerBase
             await db.SaveChangesAsync(ct);
         }
 
+        // The verdicts describe renders that are about to be deleted, so they go with them.
+        await _store.DeleteAiVisualVerdictsByRunAsync(id, ct);
+
         // Remove cached screenshot PNGs inside staging store
         var screenshotsDir = Path.Combine(_staging.GetRunStagingPath(id), "screenshots");
         if (Directory.Exists(screenshotsDir))
@@ -824,6 +840,27 @@ public class MigrationController : ControllerBase
     {
         var filePath = Path.Combine(_staging.GetRunStagingPath(id), "screenshots", $"{reportId}.png");
         if (!System.IO.File.Exists(filePath))
+        {
+            return NotFound();
+        }
+
+        return PhysicalFile(filePath, "image/png");
+    }
+
+    /// <summary>
+    /// Serves the deterministic ink diff written beside the pair of render snapshots: ink only in the
+    /// source render is red, ink only in the Bold Reports render is blue, shared ink is grey.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/screenshots/{reportId:guid}/visual-diff.png")]
+    public IActionResult GetVisualDiff(Guid id, Guid reportId)
+    {
+        var screenshotsDir = Path.GetFullPath(Path.Combine(_staging.GetRunStagingPath(id), "screenshots"));
+        var prefix = screenshotsDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var filePath = Path.GetFullPath(Path.Combine(screenshotsDir, $"{reportId}-diff.png"));
+
+        // Both route values are GUIDs, so traversal is already impossible; the containment check keeps
+        // that true if the staging path or the file name ever becomes caller-influenced.
+        if (!filePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(filePath))
         {
             return NotFound();
         }
@@ -1980,6 +2017,348 @@ public class MigrationController : ControllerBase
     }
 
     /// <summary>
+    /// Every report-level ("embedded") connection in the run's staged RDLs. These never appeared in
+    /// the Discovered Data Sources drawer, because that drawer lists standalone .rsds files - and
+    /// every Crystal-converted report has only embedded connections, so the whole Crystal estate was
+    /// invisible here.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/embedded-datasources")]
+    public async Task<IActionResult> GetEmbeddedDataSources(Guid id, CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound(new { message = "Run not found." });
+
+        var reports = await _store.GetCatalogItemsAsync(id, ItemType.Report, ct);
+        var rows = new List<object>();
+
+        foreach (var report in reports)
+        {
+            if (string.IsNullOrEmpty(report.StagedFilePath) || !System.IO.File.Exists(report.StagedFilePath))
+            {
+                continue;
+            }
+
+            IReadOnlyList<EmbeddedDataSourceScanner.EmbeddedDataSource> embedded;
+            try
+            {
+                embedded = EmbeddedDataSourceScanner.Read(await System.IO.File.ReadAllBytesAsync(report.StagedFilePath, ct));
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+
+            foreach (var ds in embedded)
+            {
+                if (string.IsNullOrWhiteSpace(ds.DataSourceName)) continue;
+
+                var cred = _credStore.GetDataSourceCredential(
+                    EmbeddedDataSourceScanner.CredentialKey(report.Id, ds.DataSourceName));
+                var safe = ds.Redacted();
+
+                rows.Add(new
+                {
+                    reportId = report.Id,
+                    reportName = report.Name,
+                    reportPath = report.SourcePath,
+                    dataSourceName = safe.DataSourceName,
+                    provider = safe.Provider,
+                    connectString = safe.ConnectString,
+                    hasConnectString = !string.IsNullOrWhiteSpace(safe.ConnectString),
+                    server = safe.Server,
+                    database = safe.Database,
+                    integratedSecurity = safe.IntegratedSecurity,
+                    hasCredentials = cred != null || safe.IntegratedSecurity,
+                    credentialRetrieval = cred != null ? "Store" : (safe.IntegratedSecurity ? "Integrated" : "Prompt"),
+                    userName = cred == null ? null : (string.IsNullOrEmpty(cred.Domain) ? cred.UserName : $"{cred.Domain}\\{cred.UserName}")
+                });
+            }
+        }
+
+        return Ok(new { total = rows.Count, items = rows });
+    }
+
+    /// <summary>
+    /// Stores (or clears) the account one report's embedded connection should use on Bold Reports.
+    /// The password goes to the credential vault and nowhere else: the upload creates a server-side
+    /// data source from it and binds the report by name, so the RDL itself is never rewritten.
+    /// </summary>
+    [HttpPut("runs/{id:guid}/reports/{reportId:guid}/embedded-datasources/credentials")]
+    public async Task<IActionResult> SetEmbeddedDataSourceCredentials(
+        Guid id,
+        Guid reportId,
+        [FromBody] EmbeddedDataSourceCredentialRequest req,
+        CancellationToken ct)
+    {
+        var report = await _store.GetCatalogItemAsync(reportId, ct);
+        if (report == null || report.RunId != id || report.ItemType != ItemType.Report)
+        {
+            return NotFound(new { message = "Report not found." });
+        }
+        if (string.IsNullOrWhiteSpace(req.DataSourceName))
+        {
+            return BadRequest(new { message = "DataSourceName is required." });
+        }
+
+        var key = EmbeddedDataSourceScanner.CredentialKey(reportId, req.DataSourceName.Trim());
+        var mode = string.IsNullOrWhiteSpace(req.CredentialRetrieval)
+            ? (!string.IsNullOrWhiteSpace(req.UserName) ? "Store" : "Prompt")
+            : req.CredentialRetrieval.Trim();
+
+        if (!string.Equals(mode, "Store", StringComparison.OrdinalIgnoreCase))
+        {
+            _credStore.RemoveDataSourceCredential(key);
+            _logger.Log(LogLevel.Information, "CONN-EMB-CRED", id,
+                $"Cleared stored credentials for '{report.Name}' / '{req.DataSourceName.Trim()}' (mode {mode}).");
+            return Ok(new { success = true, hasCredentials = string.Equals(mode, "Integrated", StringComparison.OrdinalIgnoreCase), credentialRetrieval = mode });
+        }
+
+        if (string.IsNullOrWhiteSpace(req.UserName))
+        {
+            return BadRequest(new { message = "A username is required for 'Store (Saved Account)' mode." });
+        }
+
+        var user = req.UserName.Trim();
+        var password = req.Password;
+        if (string.IsNullOrEmpty(password))
+        {
+            // An empty password on an edit means "leave the stored one alone", the same convention
+            // the shared data source editor uses.
+            password = _credStore.GetDataSourceCredential(key)?.Password ?? "";
+        }
+
+        var credential = user.Contains('\\')
+            ? new NetworkCredential(user.Split('\\', 2)[1], password, user.Split('\\', 2)[0])
+            : new NetworkCredential(user, password);
+        _credStore.SetDataSourceCredential(key, credential);
+
+        _logger.Log(LogLevel.Information, "CONN-EMB-CRED", id,
+            $"Stored credentials for '{report.Name}' / '{req.DataSourceName.Trim()}'.");
+
+        return Ok(new { success = true, hasCredentials = true, credentialRetrieval = "Store" });
+    }
+
+    /// <summary>
+    /// Rewrites the server or database inside embedded connection strings, in the staged RDLs only.
+    /// Dry run first, the same shape as the shared data source bulk remap.
+    /// </summary>
+    [HttpPost("runs/{id:guid}/embedded-datasources/remap")]
+    public async Task<IActionResult> RemapEmbeddedDataSources(
+        Guid id,
+        [FromBody] RemapEmbeddedDataSourcesRequest req,
+        CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound(new { message = "Run not found." });
+
+        var reports = (await _store.GetCatalogItemsAsync(id, ItemType.Report, ct)).ToList();
+        if (req.ReportIds is { Length: > 0 })
+        {
+            var wanted = req.ReportIds.ToHashSet();
+            reports = reports.Where(r => wanted.Contains(r.Id)).ToList();
+        }
+
+        var request = new EmbeddedDataSourceScanner.RemapRequest(
+            req.DataSourceNames,
+            req.FindServer,
+            req.ReplaceServer,
+            req.FindDatabase,
+            req.ReplaceDatabase,
+            req.RawFind,
+            req.RawReplace);
+
+        var previews = new List<object>();
+        var changedReports = 0;
+        var writtenReports = 0;
+
+        foreach (var report in reports)
+        {
+            if (string.IsNullOrEmpty(report.StagedFilePath) || !System.IO.File.Exists(report.StagedFilePath))
+            {
+                continue;
+            }
+
+            EmbeddedDataSourceScanner.RemapResult result;
+            try
+            {
+                result = EmbeddedDataSourceScanner.Remap(
+                    await System.IO.File.ReadAllBytesAsync(report.StagedFilePath, ct), request);
+            }
+            catch (Exception ex)
+            {
+                _logger.Log(LogLevel.Warning, "CONN-EMB-REMAP", id,
+                    $"Could not remap '{report.Name}': {Redactor.RedactSecrets(ex.Message)}");
+                continue;
+            }
+
+            if (result.Changes.Count == 0) continue;
+            changedReports++;
+
+            if (!req.DryRun && result.Rewritten != null)
+            {
+                try
+                {
+                    await System.IO.File.WriteAllBytesAsync(report.StagedFilePath, result.Rewritten, ct);
+                    writtenReports++;
+                }
+                catch (Exception ex)
+                {
+                    _logger.Log(LogLevel.Warning, "CONN-EMB-REMAP", id,
+                        $"Could not write the remapped definition for '{report.Name}': {Redactor.RedactSecrets(ex.Message)}");
+                    continue;
+                }
+            }
+
+            previews.Add(new
+            {
+                reportId = report.Id,
+                reportName = report.Name,
+                changes = result.Changes.Select(c => new { dataSourceName = c.DataSourceName, before = c.Before, after = c.After })
+            });
+        }
+
+        if (!req.DryRun && writtenReports > 0)
+        {
+            _logger.Log(LogLevel.Information, "CONN-EMB-REMAP", id,
+                $"Remapped embedded connections in {writtenReports} report(s).");
+        }
+
+        return Ok(new
+        {
+            success = true,
+            dryRun = req.DryRun,
+            total = previews.Count,
+            updatedCount = req.DryRun ? changedReports : writtenReports,
+            items = previews
+        });
+    }
+
+    /// <summary>
+    /// The sample-data choices the Step 2 viewer should use for this run.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/sample-data-options")]
+    public IActionResult GetSampleDataOptions(Guid id)
+    {
+        var options = SampleDataOptionsStore.Get(_cache, id);
+        return Ok(new { rowsPerDataset = options.RowsPerDataset, randomSeed = options.RandomSeed });
+    }
+
+    [HttpPut("runs/{id:guid}/sample-data-options")]
+    public IActionResult SetSampleDataOptions(Guid id, [FromBody] SampleDataOptionsRequest req)
+    {
+        var options = SampleDataOptionsStore.Set(_cache, id, new SampleDataOptions(
+            req.RowsPerDataset ?? 5,
+            RandomSeed: req.RandomSeed ?? 0));
+
+        return Ok(new { success = true, rowsPerDataset = options.RowsPerDataset, randomSeed = options.RandomSeed });
+    }
+
+    /// <summary>
+    /// The same sample rows the viewer invents, as a file.
+    ///
+    /// This is the useful half of "generate me a test database" without requiring one: the customer
+    /// loads these rows into their own system with their own tooling. It is explicitly not a
+    /// migration step - the staged report keeps the data source it was converted with.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/sample-data.{format}")]
+    public async Task<IActionResult> GetReportSampleData(
+        Guid id,
+        Guid reportId,
+        string format,
+        [FromQuery] int? rows,
+        [FromQuery] int? seed,
+        CancellationToken ct)
+    {
+        var isCsv = string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase);
+        if (!isCsv && !string.Equals(format, "json", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "Format must be json or csv." });
+        }
+
+        var item = await _store.GetCatalogItemAsync(reportId, ct);
+        if (item == null || item.RunId != id || item.ItemType != ItemType.Report)
+        {
+            return NotFound(new { message = "Report not found." });
+        }
+
+        var stored = SampleDataOptionsStore.Get(_cache, id);
+        var options = new SampleDataOptions(
+            rows ?? stored.RowsPerDataset,
+            RandomSeed: seed ?? stored.RandomSeed);
+
+        var catalog = new StagedCatalog(id, await _store.GetCatalogItemsAsync(id, ct: ct));
+        StagedSampleDataBuilder.PreparedLocalPreview? prepared;
+        try
+        {
+            prepared = StagedSampleDataBuilder.PrepareLocalPreview(catalog, item.SourcePath, "/", options);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = Redactor.RedactSecrets(ex.Message) });
+        }
+
+        if (prepared == null)
+        {
+            return BadRequest(new { message = "This report is not staged, so no sample data can be generated for it." });
+        }
+        prepared.RdlStream.Dispose();
+
+        var tables = prepared.DataSources
+            .Select(d => d.Value as System.Data.DataTable)
+            .Where(t => t != null)
+            .Select(t => t!)
+            .ToList();
+
+        if (tables.Count == 0)
+        {
+            return BadRequest(new { message = "This report has no datasets to generate sample data for." });
+        }
+
+        var safeName = string.Concat((item.Name ?? "report").Split(Path.GetInvalidFileNameChars()));
+
+        if (isCsv)
+        {
+            // One CSV cannot hold several datasets honestly, so each is written under its own
+            // header block rather than silently flattened into the first one's columns.
+            var csv = new System.Text.StringBuilder();
+            foreach (var table in tables)
+            {
+                csv.Append("# dataset: ").AppendLine(table.TableName);
+                csv.AppendLine(string.Join(",", table.Columns.Cast<System.Data.DataColumn>().Select(c => CsvField(c.ColumnName))));
+                foreach (System.Data.DataRow row in table.Rows)
+                {
+                    csv.AppendLine(string.Join(",", table.Columns.Cast<System.Data.DataColumn>()
+                        .Select(c => CsvField(FormatSampleValue(row[c])))));
+                }
+                csv.AppendLine();
+            }
+            return File(System.Text.Encoding.UTF8.GetBytes(csv.ToString()), "text/csv", $"{safeName}-sample-data.csv");
+        }
+
+        var payload = tables.ToDictionary(
+            t => t.TableName,
+            t => t.Rows.Cast<System.Data.DataRow>()
+                .Select(r => t.Columns.Cast<System.Data.DataColumn>()
+                    .ToDictionary(c => c.ColumnName, c => FormatSampleValue(r[c])))
+                .ToList());
+
+        var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
+        return File(System.Text.Encoding.UTF8.GetBytes(json), "application/json", $"{safeName}-sample-data.json");
+    }
+
+    private static string FormatSampleValue(object? value) => value switch
+    {
+        null or DBNull => "",
+        DateTime dt => dt.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        bool b => b ? "True" : "False",
+        IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? ""
+    };
+
+    private static string CsvField(string value) =>
+        value.Contains(',') || value.Contains('"') || value.Contains('\n')
+            ? "\"" + value.Replace("\"", "\"\"") + "\""
+            : value;
+
+    /// <summary>
     /// Feature 2: Pre-flight dry-run preview of Step 5 upload actions under the selected conflict policy.
     /// </summary>
     [HttpPost("runs/{id:guid}/upload/dry-run")]
@@ -2121,6 +2500,97 @@ public class MigrationController : ControllerBase
     /// rows" — both light up red. This exports both sides to CSV and diffs the records, so the
     /// operator gets a straight answer: layout only, reordered, changed values, or missing rows.
     /// </summary>
+    /// <summary>
+    /// The cached AI verdict for a report, or a reason there isn't one. Never calls a provider.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/ai-visual-verdict")]
+    public async Task<IActionResult> GetAiVisualVerdict(Guid id, Guid reportId, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var verdict = await _store.GetAiVisualVerdictAsync(reportId, ct);
+        if (verdict == null)
+        {
+            var ready = _aiVisual.Resolve();
+            return Ok(new
+            {
+                available = false,
+                configured = ready.Ok,
+                errorCode = ready.ErrorCode,
+                reason = ready.Ok
+                    ? "This report has not been reviewed yet."
+                    : ready.ErrorMessage
+            });
+        }
+
+        return Ok(BuildAiVerdictDto(verdict));
+    }
+
+    /// <summary>
+    /// Runs the review now. On demand only: nothing in a migration run calls this, and a failure
+    /// here never changes the report's validation outcome.
+    /// </summary>
+    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-visual-verdict")]
+    public async Task<IActionResult> RunAiVisualVerdict(
+        Guid id, Guid reportId, [FromBody] AiVisualVerdictRequest? req, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        if (req?.Refresh != true)
+        {
+            var cached = await _store.GetAiVisualVerdictAsync(reportId, ct);
+            if (cached is { Status: "Ok" }) return Ok(BuildAiVerdictDto(cached));
+        }
+
+        var outcome = await _aiVisualValidator.JudgeAsync(run!, report!, ct);
+
+        if (!outcome.Available)
+        {
+            return Ok(new { available = false, configured = outcome.ErrorCode != ErrorCatalogue.Ai001, errorCode = outcome.ErrorCode, reason = outcome.Reason });
+        }
+
+        return Ok(BuildAiVerdictDto(outcome.Verdict!));
+    }
+
+    private object BuildAiVerdictDto(AiVisualVerdict v) => new
+    {
+        available = true,
+        configured = true,
+        status = v.Status,
+        errorCode = v.ErrorCode,
+        reason = v.ErrorMessage,
+        verdict = v.Verdict,
+        confidence = v.Confidence,
+        similarityScore = v.SimilarityScore,
+        layoutOnly = v.LayoutOnly,
+        summary = v.Summary,
+        recommendedAction = v.RecommendedAction,
+        differences = BoldMigrate.Engine.Ai.AiVerdictParser.ReadDifferences(v.DifferencesJson),
+        deterministicScore = v.DeterministicScore,
+        deterministicDrift = v.DeterministicDrift,
+        providerId = v.ProviderId,
+        model = v.Model,
+        inputTokens = v.InputTokens,
+        outputTokens = v.OutputTokens,
+        durationMs = v.DurationMs,
+        createdUtc = v.CreatedUtc
+    };
+
+    private async Task<(MigrationRun? Run, CatalogItem? Report, IActionResult? Failure)> ResolveReportAsync(
+        Guid id, Guid reportId, CancellationToken ct)
+    {
+        var run = await _store.GetRunAsync(id, ct);
+        if (run == null) return (null, null, NotFound(new { available = false, reason = "Run not found." }));
+
+        var report = await _store.GetCatalogItemAsync(reportId, ct);
+        if (report == null || report.RunId != id || report.ItemType != ItemType.Report)
+            return (null, null, NotFound(new { available = false, reason = "Report not found." }));
+
+        return (run, report, null);
+    }
+
     [HttpGet("runs/{id:guid}/reports/{reportId:guid}/data-diff")]
     public async Task<IActionResult> GetReportDataDiff(Guid id, Guid reportId, CancellationToken ct = default)
     {
@@ -2410,12 +2880,84 @@ public class MigrationController : ControllerBase
                 AiEnabled: req.AiEnabled,
                 DataFolders: req.DataFolders,
                 MarkerStyle: req.MarkerStyle,
-                RepairExpressions: req.RepairExpressions);
+                RepairExpressions: req.RepairExpressions,
+                Evidence: req.Evidence);
 
         QueueBackgroundWork(id, EventCodes.ConvFail, "Crystal conversion", (orch, token) =>
             orch.StartConversionAsync(id, overrides, token));
 
         return Accepted(new { status = "Converting", runId = id });
+    }
+
+    /// <summary>
+    /// The default selection for a proving pass: every report whose first pass left a question open,
+    /// plus a 5% sample of the clean ones as a control. Without the control sample, "clean in pass A"
+    /// is an assertion rather than a measurement. The sample is seeded from the run id, so reloading
+    /// the page does not reshuffle it under the operator.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/crystal/proof-selection")]
+    public async Task<IActionResult> GetCrystalProofSelection(Guid id, CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+
+        var records = await _store.GetReportRecordsAsync(id, ct: ct);
+        var names = (await _store.GetCatalogItemsAsync(id, ItemType.Report, ct))
+            .ToDictionary(i => i.Id, i => i.Name);
+
+        var converted = records
+            .Where(r => !string.IsNullOrWhiteSpace(r.ConversionOutcome))
+            .ToList();
+
+        var flagged = new List<CrystalProofEntry>();
+        var clean = new List<ReportRecord>();
+
+        foreach (var r in converted)
+        {
+            var reasons = new List<string>();
+            if (r.FidelityUnmapped > 0) reasons.Add($"{r.FidelityUnmapped} unmapped construct(s)");
+            if (r.FidelityNoEquivalent > 0) reasons.Add($"{r.FidelityNoEquivalent} construct(s) with no equivalent");
+            if (r.ExpressionRate is < 100) reasons.Add($"expressions {r.ExpressionRate:0.0}%");
+            // DesignRate folds in DesignImagePass on the worker side, so a failed drawing comparison
+            // shows up here as a design rate below 100.
+            if (r.DesignRate is < 100) reasons.Add($"design {r.DesignRate:0.0}%");
+
+            if (reasons.Count == 0)
+            {
+                clean.Add(r);
+                continue;
+            }
+
+            flagged.Add(new CrystalProofEntry(
+                r.CatalogItemId,
+                names.GetValueOrDefault(r.CatalogItemId) ?? r.CatalogItemId.ToString(),
+                string.Join(", ", reasons),
+                false));
+        }
+
+        var sampleSize = clean.Count == 0 ? 0 : Math.Max(1, (int)Math.Ceiling(clean.Count * 0.05));
+        var rng = new Random(id.GetHashCode());
+        var control = clean
+            .OrderBy(_ => rng.Next())
+            .Take(sampleSize)
+            .Select(r => new CrystalProofEntry(
+                r.CatalogItemId,
+                names.GetValueOrDefault(r.CatalogItemId) ?? r.CatalogItemId.ToString(),
+                "control sample",
+                true))
+            .ToList();
+
+        var selection = flagged.Concat(control).ToList();
+
+        return Ok(new
+        {
+            runId = id,
+            convertedCount = converted.Count,
+            flaggedCount = flagged.Count,
+            controlCount = control.Count,
+            cleanCount = clean.Count,
+            reportIds = selection.Select(s => s.ReportId).ToList(),
+            reports = selection
+        });
     }
 
     [HttpGet("runs/{id:guid}/fidelity")]
@@ -2706,6 +3248,8 @@ public record CrystalCredentialsRequest(
     string? AnthropicApiKey = null,
     bool ClearAnthropicKey = false,
     bool ClearDatabaseLogons = false);
+/// <summary><c>Refresh</c> forces a new call even when a good verdict is already cached.</summary>
+public record AiVisualVerdictRequest(bool Refresh = false);
 public record CrystalDiscoverFolderRequest(string FolderPath, bool Recursive = true, List<string>? DataFolders = null);
 public record CrystalConvertRequest(
     List<Guid>? ReportIds = null,
@@ -2714,11 +3258,37 @@ public record CrystalConvertRequest(
     bool? AiEnabled = null,
     List<string>? DataFolders = null,
     string? MarkerStyle = null,
-    bool? RepairExpressions = null);
+    bool? RepairExpressions = null,
+    /// <summary>"full", "essential" or "none"; omitted uses Conversion.Evidence. A proving pass
+    /// over already-converted reports sends ReportIds together with "full".</summary>
+    string? Evidence = null);
+/// <summary>One row of the default proving selection: why this report is in it, and whether it is
+/// there because something looked wrong or as part of the clean-report control sample.</summary>
+public record CrystalProofEntry(Guid ReportId, string Name, string Reason, bool Control);
 public record CredentialModeRequest(string CredentialMode);
 public record ConnectRequest(string SourceUrl, string? Username = null, string? Password = null, string? AuthMode = "Integrated", string? CredentialMode = null);
 public record ConnectDestinationRequest(string DestinationUrl, string? Email = null, string? Password = null, string? BearerToken = null);
 public record DataSourceCredentialRequest(string? UserName = null, string? Password = null, string? CredentialRetrieval = null, string? ConnectString = null, bool? TrustServerCertificate = null);
+/// <summary>The account one report's embedded connection should use. No ConnectString: an embedded
+/// connection is rewritten through the remap endpoint, never through the credential editor.</summary>
+/// <summary>How much sample data the Step 2 viewer should invent. Preview only - it never touches a
+/// staged file or the uploaded report.</summary>
+public record SampleDataOptionsRequest(int? RowsPerDataset = null, int? RandomSeed = null);
+public record EmbeddedDataSourceCredentialRequest(
+    string? DataSourceName = null,
+    string? UserName = null,
+    string? Password = null,
+    string? CredentialRetrieval = null);
+public record RemapEmbeddedDataSourcesRequest(
+    Guid[]? ReportIds = null,
+    string[]? DataSourceNames = null,
+    string? FindServer = null,
+    string? ReplaceServer = null,
+    string? FindDatabase = null,
+    string? ReplaceDatabase = null,
+    string? RawFind = null,
+    string? RawReplace = null,
+    bool DryRun = true);
 public record ApproveRequest(string? UserId, string? UserName, string? Comment);
 public record SelectReportsRequest(Guid[]? SelectedReportIds);
 public record DeleteDestinationReportsRequest(Guid[]? ReportIds = null, string[]? Sections = null, bool DeleteAll = false, bool DeleteCategories = false);

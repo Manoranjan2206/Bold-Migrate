@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -12,6 +12,7 @@ using BoldMigrate.Core.StateMachine;
 using BoldMigrate.Engine.Logging;
 using BoldMigrate.Engine.Metrics;
 using BoldMigrate.Engine.Preview;
+using BoldMigrate.Engine.Transform;
 using BoldMigrate.Infrastructure.Credentials;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -1335,6 +1336,10 @@ public class UploadLayer
         var datasetLookup = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var dataSourceNameMap = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var datasetNameMap = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // Embedded (report-level) connections the operator gave credentials for, keyed by a signature
+        // of the connection itself so fifty Crystal reports against one database create one server
+        // data source rather than fifty.
+        var embeddedDataSourceMap = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
 
         try
         {
@@ -1356,7 +1361,7 @@ public class UploadLayer
             var parentPath = StagedCatalog.ParentOf(normPath);
             folderCategoryMap.TryGetValue(parentPath, out var parentCatId);
 
-            if (await UploadItemWithRetryAsync(runId, folder, client, "Category", folderCategoryMap, datasetLookup, parentCatId, conflictPolicy, dataSourceNameMap, datasetNameMap, ct))
+            if (await UploadItemWithRetryAsync(runId, folder, client, "Category", folderCategoryMap, datasetLookup, parentCatId, conflictPolicy, dataSourceNameMap, datasetNameMap, embeddedDataSourceMap, ct))
             {
                 if (!string.IsNullOrEmpty(folder.DestinationItemId))
                     folderCategoryMap[normPath] = folder.DestinationItemId;
@@ -1372,7 +1377,7 @@ public class UploadLayer
         await Parallel.ForEachAsync(dataSources, new ParallelOptions { MaxDegreeOfParallelism = maxParallel, CancellationToken = ct }, async (ds, token) =>
         {
             if (isPaused()) return;
-            if (await UploadItemWithRetryAsync(runId, ds, client, "Datasource", folderCategoryMap, datasetLookup, null, conflictPolicy, dataSourceNameMap, datasetNameMap, token))
+            if (await UploadItemWithRetryAsync(runId, ds, client, "Datasource", folderCategoryMap, datasetLookup, null, conflictPolicy, dataSourceNameMap, datasetNameMap, embeddedDataSourceMap, token))
             {
                 Interlocked.Increment(ref uploadedCount);
             }
@@ -1385,7 +1390,7 @@ public class UploadLayer
         await Parallel.ForEachAsync(datasets, new ParallelOptions { MaxDegreeOfParallelism = maxParallel, CancellationToken = ct }, async (ds, token) =>
         {
             if (isPaused()) return;
-            if (await UploadItemWithRetryAsync(runId, ds, client, "Dataset", folderCategoryMap, datasetLookup, null, conflictPolicy, dataSourceNameMap, datasetNameMap, token))
+            if (await UploadItemWithRetryAsync(runId, ds, client, "Dataset", folderCategoryMap, datasetLookup, null, conflictPolicy, dataSourceNameMap, datasetNameMap, embeddedDataSourceMap, token))
             {
                 if (!string.IsNullOrEmpty(ds.DestinationItemId))
                 {
@@ -1441,7 +1446,7 @@ public class UploadLayer
             var normFolder = StagedCatalog.ParentOf(report.SourcePath);
             folderCategoryMap.TryGetValue(normFolder, out var categoryId);
 
-            var success = await UploadItemWithRetryAsync(runId, report, client, "Report", folderCategoryMap, datasetLookup, categoryId, conflictPolicy, dataSourceNameMap, datasetNameMap, token);
+            var success = await UploadItemWithRetryAsync(runId, report, client, "Report", folderCategoryMap, datasetLookup, categoryId, conflictPolicy, dataSourceNameMap, datasetNameMap, embeddedDataSourceMap, token);
 
             await _storeLock.WaitAsync(token);
             try
@@ -1486,6 +1491,7 @@ public class UploadLayer
         ConflictResolutionPolicy conflictPolicy,
         ConcurrentDictionary<string, string> dataSourceNameMap,
         ConcurrentDictionary<string, string> datasetNameMap,
+        ConcurrentDictionary<string, string> embeddedDataSourceMap,
         CancellationToken ct)
     {
         var hasGenuineDestId = !string.IsNullOrEmpty(item.DestinationItemId) &&
@@ -1651,6 +1657,12 @@ public class UploadLayer
                         })
                         .ToList();
 
+                    // Embedded connections the operator supplied credentials for are bound the same
+                    // way a shared one is - by name, through dsMappings - so the password stays on
+                    // the server and the uploaded RDL is byte-for-byte what was staged.
+                    dsMappings.AddRange(await BindEmbeddedDataSourcesAsync(
+                        runId, item, content, client, tenantId, conflictPolicy, embeddedDataSourceMap, ct));
+
                     var dsetMappings = deps.SharedDataSets
                         .Select(d =>
                         {
@@ -1795,6 +1807,130 @@ public class UploadLayer
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Creates a server-side data source for each of a report's embedded connections that the
+    /// operator has given credentials for, and returns the dsMappings entries that bind the report
+    /// to them.
+    ///
+    /// Bold Reports resolves a report's data source <em>by name</em>, so this needs no change to the
+    /// RDL at all: the staged definition is uploaded exactly as it was converted, and the password
+    /// never leaves the vault for the report payload. An embedded connection with no stored
+    /// credentials is left alone, which is the behaviour every existing run had.
+    /// </summary>
+    private async Task<List<Dictionary<string, object>>> BindEmbeddedDataSourcesAsync(
+        Guid runId,
+        CatalogItem report,
+        byte[] rdl,
+        DestinationClient client,
+        string tenantId,
+        ConflictResolutionPolicy conflictPolicy,
+        ConcurrentDictionary<string, string> embeddedDataSourceMap,
+        CancellationToken ct)
+    {
+        var mappings = new List<Dictionary<string, object>>();
+        if (_credStore == null) return mappings;
+
+        IReadOnlyList<EmbeddedDataSourceScanner.EmbeddedDataSource> embedded;
+        try
+        {
+            embedded = EmbeddedDataSourceScanner.Read(rdl);
+        }
+        catch (Exception ex)
+        {
+            _logger.Log(Microsoft.Extensions.Logging.LogLevel.Warning, "CONN-EMB-SCAN", runId,
+                $"Could not read embedded data sources from '{report.Name}': {Redactor.RedactSecrets(ex.Message)}");
+            return mappings;
+        }
+
+        foreach (var ds in embedded)
+        {
+            if (string.IsNullOrWhiteSpace(ds.DataSourceName) || string.IsNullOrWhiteSpace(ds.ConnectString))
+            {
+                continue;
+            }
+
+            var cred = _credStore.GetDataSourceCredential(
+                EmbeddedDataSourceScanner.CredentialKey(report.Id, ds.DataSourceName));
+            if (cred == null) continue;
+
+            var userName = string.IsNullOrEmpty(cred.Domain) ? cred.UserName : $"{cred.Domain}\\{cred.UserName}";
+            var signature = $"{ds.Provider}|{ds.ConnectString}|{userName}";
+
+            if (embeddedDataSourceMap.TryGetValue("sig:" + signature, out var alreadyCreated))
+            {
+                mappings.Add(new Dictionary<string, object>
+                {
+                    ["Name"] = ds.DataSourceName,
+                    ["DataSourceName"] = alreadyCreated
+                });
+                continue;
+            }
+
+            // Keep the operator's own name where it is free. Where a different connection has already
+            // claimed it, disambiguate rather than let the conflict policy overwrite someone else's
+            // data source with this one's connection string.
+            var desiredName = ds.DataSourceName;
+            var claimKey = "name:" + desiredName;
+            var claimed = embeddedDataSourceMap.GetOrAdd(claimKey, signature);
+            if (!string.Equals(claimed, signature, StringComparison.Ordinal))
+            {
+                desiredName = $"{ds.DataSourceName}_{ShortSignature(signature)}";
+            }
+
+            try
+            {
+                var (ok, dsId, effectiveName) = await client.CreateDataSourceWithPolicyAsync(
+                    tenantId,
+                    desiredName,
+                    ds.ConnectString,
+                    string.IsNullOrWhiteSpace(ds.Provider) ? "SQL" : ds.Provider,
+                    userName,
+                    cred.Password,
+                    "Store",
+                    !string.IsNullOrEmpty(cred.Domain),
+                    impersonateUser: false,
+                    conflictPolicy,
+                    allowSkipFallback: true,
+                    ct);
+
+                if (!ok && string.IsNullOrWhiteSpace(dsId))
+                {
+                    // Not fatal: the report still uploads with its own connection string, exactly as
+                    // it would have before this binding existed.
+                    _logger.Log(Microsoft.Extensions.Logging.LogLevel.Warning, "CONN-EMB-BIND", runId,
+                        $"Could not create a destination data source for '{report.Name}' / '{ds.DataSourceName}'; the report keeps its embedded connection.");
+                    continue;
+                }
+
+                var boundName = string.IsNullOrWhiteSpace(effectiveName) ? desiredName : effectiveName;
+                embeddedDataSourceMap["sig:" + signature] = boundName;
+
+                mappings.Add(new Dictionary<string, object>
+                {
+                    ["Name"] = ds.DataSourceName,
+                    ["DataSourceName"] = boundName
+                });
+
+                _logger.Log(Microsoft.Extensions.Logging.LogLevel.Information, "CONN-EMB-BIND", runId,
+                    $"Bound '{report.Name}' / '{ds.DataSourceName}' to destination data source '{boundName}'.");
+            }
+            catch (Exception ex)
+            {
+                _logger.Log(Microsoft.Extensions.Logging.LogLevel.Warning, "CONN-EMB-BIND", runId,
+                    $"Could not bind '{report.Name}' / '{ds.DataSourceName}': {Redactor.RedactSecrets(ex.Message)}");
+            }
+        }
+
+        return mappings;
+    }
+
+    /// <summary>Eight hex characters of a connection signature - enough to tell two apart in a name.</summary>
+    private static string ShortSignature(string signature)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(signature));
+        return Convert.ToHexString(hash, 0, 4).ToLowerInvariant();
     }
 
     private async Task<byte[]?> ReadItemBytesAsync(CatalogItem item, CancellationToken ct)

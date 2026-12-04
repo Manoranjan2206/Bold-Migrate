@@ -18,19 +18,25 @@ public static class Redactor
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex JsonSecretRegex = new(
-        @"(?<=""(?:password|pwd|secret|token|bearerToken|serviceAuthorizationToken|access_token|licenseKey|anthropicApiKey|databaseLogons|databaseLogonsJson)""\s*:\s*"")(?>(\\.|[^""\\])+)(?="")",
+        @"(?<=""(?:password|pwd|secret|token|bearerToken|serviceAuthorizationToken|access_token|licenseKey|anthropicApiKey|apiKey|api_key|databaseLogons|databaseLogonsJson)""\s*:\s*"")(?>(\\.|[^""\\])+)(?="")",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex EscapedJsonSecretRegex = new(
-        @"(?<=\\""(?:password|pwd|secret|token|bearerToken|serviceAuthorizationToken|access_token|licenseKey|anthropicApiKey|databaseLogons|databaseLogonsJson)\\""\s*:\s*\\"")([^""\\]+)(?=\\"")",
+        @"(?<=\\""(?:password|pwd|secret|token|bearerToken|serviceAuthorizationToken|access_token|licenseKey|anthropicApiKey|apiKey|api_key|databaseLogons|databaseLogonsJson)\\""\s*:\s*\\"")([^""\\]+)(?=\\"")",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex XmlPasswordRegex = new(
         @"(?<=<PassWord>)([^<]+)(?=</PassWord>)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    private static readonly Regex AnthropicKeyRegex = new(
-        @"\bsk-ant-[A-Za-z0-9\-_]{8,}\b",
+    // Covers sk-ant-… and OpenAI's sk-… in one pattern, so a key pasted into the wrong provider's
+    // field is still redacted. Deliberately broader than the Anthropic-only pattern it replaces.
+    private static readonly Regex SkKeyRegex = new(
+        @"\bsk-[A-Za-z0-9\-_]{16,}\b",
+        RegexOptions.Compiled);
+
+    private static readonly Regex GoogleKeyRegex = new(
+        @"\bAIza[0-9A-Za-z\-_]{30,}\b",
         RegexOptions.Compiled);
 
     public static string RedactConnectionString(string? connectionString)
@@ -49,7 +55,8 @@ public static class Redactor
         result = JsonSecretRegex.Replace(result, "[redacted]");
         result = EscapedJsonSecretRegex.Replace(result, "[redacted]");
         result = XmlPasswordRegex.Replace(result, "[redacted]");
-        result = AnthropicKeyRegex.Replace(result, "[redacted]");
+        result = SkKeyRegex.Replace(result, "[redacted]");
+        result = GoogleKeyRegex.Replace(result, "[redacted]");
 
         return result;
     }

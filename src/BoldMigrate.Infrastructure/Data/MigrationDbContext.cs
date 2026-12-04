@@ -20,6 +20,7 @@ public class MigrationDbContext : DbContext
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<FidelityFinding> FidelityFindings => Set<FidelityFinding>();
     public DbSet<ConversionArtifact> ConversionArtifacts => Set<ConversionArtifact>();
+    public DbSet<AiVisualVerdict> AiVisualVerdicts => Set<AiVisualVerdict>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -120,6 +121,12 @@ public class MigrationDbContext : DbContext
         {
             b.HasKey(a => a.Id);
             b.HasIndex(a => new { a.RunId, a.CatalogItemId });
+        });
+
+        modelBuilder.Entity<AiVisualVerdict>(b =>
+        {
+            b.HasKey(v => v.Id);
+            b.HasIndex(v => new { v.RunId, v.CatalogItemId });
         });
     }
 }

@@ -1,12 +1,12 @@
 namespace BoldMigrate.Core;
 
 /// <summary>
-/// Record describing a standardized error code in the Bold Migrate specification.
+/// Record describing a standardized error code in the Bold Reports Migrate specification.
 /// </summary>
 public record ErrorDefinition(string Code, string Category, string RaisedWhen, string MessageTemplate);
 
 /// <summary>
-/// Shipped error catalogue containing codes and user-facing messages per the Bold Migrate specification.
+/// Shipped error catalogue containing codes and user-facing messages per the Bold Reports Migrate specification.
 /// Each follows the three-part rule: what happened, the likely cause, what to do next.
 /// </summary>
 public static class ErrorCatalogue
@@ -29,6 +29,11 @@ public static class ErrorCatalogue
     public const string Cry003 = "CRY-003";
     public const string Cry004 = "CRY-004";
     public const string Lic001 = "LIC-001";
+
+    // AI Visual Review Errors (AI)
+    public const string Ai001 = "AI-001";
+    public const string Ai002 = "AI-002";
+    public const string Ai003 = "AI-003";
 
     // Destination Server Errors (DST)
     public const string Dst001 = "DST-001";
@@ -92,7 +97,7 @@ public static class ErrorCatalogue
             Src006,
             "Source Server",
             "SSRS 2008 or 2008 R2 detected",
-            "This server is SSRS 2008, which Bold Migrate does not support. Reports can still be exported by hand and uploaded individually."),
+            "This server is SSRS 2008, which Bold Reports Migrate does not support. Reports can still be exported by hand and uploaded individually."),
         [Src007] = new(
             Src007,
             "Source Server",
@@ -119,12 +124,12 @@ public static class ErrorCatalogue
             Cry001,
             "Crystal Conversion",
             "Crystal conversion attempted on a non-Windows host",
-            "Crystal Reports (.rpt) conversion cannot run on this non-Windows host. SAP Crystal Reports relies on a Windows-only native print engine. Run Bold Migrate on a Windows machine with the SAP Crystal Reports runtime installed to convert .rpt files."),
+            "Crystal Reports (.rpt) conversion cannot run on this non-Windows host. SAP Crystal Reports relies on a Windows-only native print engine. Run Bold Reports Migrate on a Windows machine with the SAP Crystal Reports runtime installed to convert .rpt files."),
         [Cry002] = new(
             Cry002,
             "Crystal Conversion",
             "SAP Crystal Reports runtime is not installed in the GAC",
-            "The SAP Crystal Reports runtime assemblies were not found on this machine. Bold Migrate requires CrystalDecisions.CrystalReports.Engine in the .NET Framework GAC to read .rpt files. Install the SAP Crystal Reports runtime MSI (CRRuntime_32bit or CRRuntime_64bit) and re-run preflight."),
+            "The SAP Crystal Reports runtime assemblies were not found on this machine. Bold Reports Migrate requires CrystalDecisions.CrystalReports.Engine in the .NET Framework GAC to read .rpt files. Install the SAP Crystal Reports runtime MSI (CRRuntime_32bit or CRRuntime_64bit) and re-run preflight."),
         [Cry003] = new(
             Cry003,
             "Crystal Conversion",
@@ -249,7 +254,23 @@ public static class ErrorCatalogue
             Sys004,
             "System",
             "A second run is started while one is active",
-            "A migration is already running on this server. Finish or abandon it before starting another.")
+            "A migration is already running on this server. Finish or abandon it before starting another."),
+
+        [Ai001] = new(
+            Ai001,
+            "AI Review",
+            "An AI visual review is asked for before a provider key is configured",
+            "AI review needs a provider key. Add one in Settings, AI Review. Everything else about validation works without it."),
+        [Ai002] = new(
+            Ai002,
+            "AI Review",
+            "The AI provider refused or could not answer the request",
+            "The AI provider rejected this review: {reason} Check the model id and the key in Settings, AI Review."),
+        [Ai003] = new(
+            Ai003,
+            "AI Review",
+            "The AI provider could not be reached within the timeout",
+            "The AI provider could not be reached: {reason} The report's own validation result is unaffected.")
     };
 
     /// <summary>

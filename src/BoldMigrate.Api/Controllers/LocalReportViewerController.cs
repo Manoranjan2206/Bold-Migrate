@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Reflection;
 using BoldMigrate.Api.Preview;
 using BoldMigrate.Core.Models;
@@ -116,7 +116,8 @@ public class LocalReportViewerController : ControllerBase, IReportController, IR
                 var sub = StagedSampleDataBuilder.PrepareLocalPreview(
                     _server.Catalog,
                     reportOption.SubReportModel.ReportPath,
-                    _sampleContextFolder);
+                    _sampleContextFolder,
+                    SampleDataOptionsStore.Get(_cache, _currentRunId));
                 if (sub != null)
                 {
                     reportOption.SubReportModel.Stream = sub.RdlStream;
@@ -133,7 +134,8 @@ public class LocalReportViewerController : ControllerBase, IReportController, IR
             var main = StagedSampleDataBuilder.PrepareLocalPreview(
                 _server.Catalog,
                 reportOption.ReportModel.ReportPath,
-                "/");
+                "/",
+                SampleDataOptionsStore.Get(_cache, _currentRunId));
             if (main != null)
             {
                 _sampleContextFolder = main.ContextFolder;

@@ -89,6 +89,6 @@ public class MigrationHealthChecks : IHealthCheck
             return HealthCheckResult.Degraded(string.Join(" ", issues), data: data);
         }
 
-        return HealthCheckResult.Healthy("All Bold Migrate components healthy.", data: data);
+        return HealthCheckResult.Healthy("All Bold Reports Migrate components healthy.", data: data);
     }
 }

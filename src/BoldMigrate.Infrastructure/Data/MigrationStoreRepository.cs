@@ -341,4 +341,40 @@ public class MigrationStoreRepository : IMigrationStore
         _db.ConversionArtifacts.RemoveRange(existing);
         await _db.SaveChangesAsync(ct);
     }
+
+    // --- AiVisualVerdict ---
+
+    public async Task UpsertAiVisualVerdictAsync(AiVisualVerdict verdict, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(verdict);
+
+        var existing = await _db.AiVisualVerdicts
+            .Where(v => v.CatalogItemId == verdict.CatalogItemId)
+            .ToListAsync(ct);
+        if (existing.Count > 0) _db.AiVisualVerdicts.RemoveRange(existing);
+
+        await _db.AiVisualVerdicts.AddAsync(verdict, ct);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<AiVisualVerdict?> GetAiVisualVerdictAsync(Guid catalogItemId, CancellationToken ct = default) =>
+        await _db.AiVisualVerdicts
+            .Where(v => v.CatalogItemId == catalogItemId)
+            .OrderByDescending(v => v.CreatedUtc)
+            .FirstOrDefaultAsync(ct);
+
+    public async Task<IReadOnlyList<AiVisualVerdict>> GetAiVisualVerdictsByRunAsync(Guid runId, CancellationToken ct = default) =>
+        await _db.AiVisualVerdicts
+            .Where(v => v.RunId == runId)
+            .OrderByDescending(v => v.CreatedUtc)
+            .ToListAsync(ct);
+
+    public async Task DeleteAiVisualVerdictsByRunAsync(Guid runId, CancellationToken ct = default)
+    {
+        var existing = await _db.AiVisualVerdicts.Where(v => v.RunId == runId).ToListAsync(ct);
+        if (existing.Count == 0) return;
+
+        _db.AiVisualVerdicts.RemoveRange(existing);
+        await _db.SaveChangesAsync(ct);
+    }
 }

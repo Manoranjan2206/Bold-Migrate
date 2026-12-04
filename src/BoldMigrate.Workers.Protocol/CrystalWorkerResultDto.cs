@@ -21,5 +21,12 @@ namespace BoldMigrate.Workers.Protocol
         public List<string> Reasons { get; set; } = new List<string>();
         public string? BlockReasonCode { get; set; }
         public long DurationMs { get; set; }
+
+        /// <summary>
+        /// True when the report was converted without a valid Bold Reports license. The conversion
+        /// is still complete and usable; rendered previews may carry an evaluation watermark or a
+        /// page limit, so the host surfaces this rather than treating it as a failure.
+        /// </summary>
+        public bool LicenseMissing { get; set; }
     }
 }

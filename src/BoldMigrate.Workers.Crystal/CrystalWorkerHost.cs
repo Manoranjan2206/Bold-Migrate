@@ -121,7 +121,20 @@ namespace BoldMigrate.Workers.Crystal
                 LegacyProgram.LicenseProbeResult licenseProbe = LegacyProgram.ProbeAndRegisterLicense(msg => sink.OnLog("Warning", "LIC-LOGONS", msg));
                 if (!licenseProbe.Valid)
                 {
-                    throw new CrystalConversionAbortException(licenseProbe.ErrorCode ?? "LIC-001", licenseProbe.Message);
+                    // A Bold Reports license is not required to convert. Unlicensed, the renderers
+                    // still run and still produce a usable RDL; previews may carry an evaluation
+                    // watermark or a page cap. Refusing to touch the report made an evaluation
+                    // impossible, so this warns, records the fact on the result, and continues.
+                    sink.OnLog(
+                        "Warning",
+                        licenseProbe.ErrorCode ?? "LIC-001",
+                        CrystalSecretRedactor.RedactSecrets(licenseProbe.Message)
+                            + " Converting without a license; rendered previews may carry evaluation watermarks or page limits.");
+
+                    // CrystalPreview.exe and BoldRender.exe refuse to start without a license key so
+                    // that a stray manual invocation says what is missing. This is that decision,
+                    // made once by the host, inherited by every child process it starts.
+                    Environment.SetEnvironmentVariable("BOLDMIGRATE_ALLOW_UNLICENSED", "1");
                 }
 
                 if (string.IsNullOrWhiteSpace(request.InputPath) || !File.Exists(request.InputPath))
@@ -133,6 +146,7 @@ namespace BoldMigrate.Workers.Crystal
                 Settings settings = Settings.Load();
                 settings.KeepEvidence = opt.KeepEvidence;
                 settings.DesignerMode = Settings.NormalizeDesignerMode(opt.DesignerMode);
+                settings.Evidence = Settings.NormalizeEvidence(opt.Evidence);
                 settings.DesignerSeconds = opt.DesignerSeconds > 0 ? opt.DesignerSeconds : settings.DesignerSeconds;
                 settings.ComparePreview = NormalizeComparePreview(opt.ComparePreview);
                 settings.PreviewPages = Math.Max(1, opt.PreviewPages);
@@ -142,6 +156,7 @@ namespace BoldMigrate.Workers.Crystal
                 settings.AcceptRate = opt.AcceptRate > 0 ? opt.AcceptRate : settings.AcceptRate;
                 settings.DesignTarget = opt.DesignTarget > 0 ? opt.DesignTarget : settings.DesignTarget;
                 settings.ExpressionLoops = opt.RepairExpressions ? Math.Max(0, opt.ExpressionLoops) : 0;
+                settings.ExpressionBisectBudget = Math.Max(0, opt.ExpressionBisectBudget);
                 settings.MarkerStyle = Settings.NormalizeMarkerStyle(opt.MarkerStyle);
                 settings.TimeoutSeconds = request.TimeoutSeconds > 0 ? Math.Max(60, request.TimeoutSeconds) : settings.TimeoutSeconds;
 
@@ -162,8 +177,9 @@ namespace BoldMigrate.Workers.Crystal
                 {
                     settings.AiModel = opt.AiModel.Trim();
                 }
-                settings.AiAttempts = Math.Max(0, opt.AiAttempts);
+                settings.AiAttempts = opt.AiAttempts <= 0 ? 3 : Math.Min(10, opt.AiAttempts);
                 settings.AiStall = Math.Max(1, opt.AiStall);
+                settings.AiBudgetSeconds = opt.AiBudgetSeconds <= 0 ? 900 : Math.Min(3600, opt.AiBudgetSeconds);
                 settings.AiImages = opt.AiImages;
                 if (opt.AiEnabled)
                 {
@@ -202,6 +218,7 @@ namespace BoldMigrate.Workers.Crystal
                 }
 
                 CrystalWorkerResultDto dto = MapResult(result, outputRoot, clock.ElapsedMilliseconds);
+                dto.LicenseMissing = !licenseProbe.Valid;
                 emit(new CrystalWorkerEvent
                 {
                     Type = "result",
@@ -407,11 +424,15 @@ namespace BoldMigrate.Workers.Crystal
                 new CrystalPreflightProbe
                 {
                     Id = "bold-license",
-                    Name = "Bold Reports License",
-                    Status = licenseProbe.Valid ? "Pass" : "Fail",
+                    Name = "Bold Reports License (Recommended)",
+                    // Recommended, not required: conversion runs unlicensed, so this must not
+                    // hold the run back. It stays a visible warning because an unlicensed render
+                    // can carry an evaluation watermark or a page cap.
+                    Status = licenseProbe.Valid ? "Pass" : "Warn",
                     Detail = licenseProbe.Valid
                         ? "Validated from " + licenseProbe.Source + "."
-                        : CrystalSecretRedactor.RedactSecrets(licenseProbe.Message),
+                        : CrystalSecretRedactor.RedactSecrets(licenseProbe.Message)
+                            + " Conversion still runs; rendered previews may carry evaluation watermarks or page limits.",
                     Remedy = licenseProbe.Valid ? null : licenseProbe.Remedy,
                 },
                 new CrystalPreflightProbe
@@ -459,7 +480,9 @@ namespace BoldMigrate.Workers.Crystal
                 },
             };
 
-            bool ready = isWindows && gac.Installed && loadedRuntime != null && crpeLoadable && licenseProbe.Valid && coreToolsPresent;
+            // The Bold Reports license is deliberately not a conjunct: it is recommended, not
+            // required, and an evaluation must be able to run the full pipeline without one.
+            bool ready = isWindows && gac.Installed && loadedRuntime != null && crpeLoadable && coreToolsPresent;
             return new CrystalPreflightReport
             {
                 Ready = ready,
@@ -562,6 +585,12 @@ namespace BoldMigrate.Workers.Crystal
         {
             private readonly Action<CrystalWorkerEvent> _emit;
 
+            // Every event carries how far into the convert it happened, and a phase event also carries what
+            // the phase before it cost. That makes the event stream itself a timeline, so the host can tell
+            // where a slow report spent its time without opening the evidence folder.
+            private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+            private long _lastPhaseMs;
+
             public ProtocolSink(Action<CrystalWorkerEvent> emit) => _emit = emit;
 
             public void OnProgress(string phase, int percent, string detail = null) =>
@@ -571,15 +600,23 @@ namespace BoldMigrate.Workers.Crystal
                     Phase = phase,
                     Percent = percent,
                     Detail = detail == null ? null : CrystalSecretRedactor.RedactSecrets(detail),
+                    ElapsedMs = _clock.ElapsedMilliseconds,
                 });
 
-            public void OnPhase(string phase, string detail = null) =>
+            public void OnPhase(string phase, string detail = null)
+            {
+                long elapsed = _clock.ElapsedMilliseconds;
+                long phaseMs = elapsed - _lastPhaseMs;
+                _lastPhaseMs = elapsed;
                 _emit(new CrystalWorkerEvent
                 {
                     Type = "phase",
                     Phase = phase,
                     Detail = detail == null ? null : CrystalSecretRedactor.RedactSecrets(detail),
+                    ElapsedMs = elapsed,
+                    PhaseMs = phaseMs,
                 });
+            }
 
             public void OnLog(string level, string code, string message) =>
                 _emit(new CrystalWorkerEvent
@@ -588,6 +625,7 @@ namespace BoldMigrate.Workers.Crystal
                     Level = level ?? "Information",
                     Code = code,
                     Message = CrystalSecretRedactor.RedactSecrets(message),
+                    ElapsedMs = _clock.ElapsedMilliseconds,
                 });
 
             public void OnFinding(string path, string construct, MapStatus status, string detail, string articleUrl, string sourceExcerpt) =>

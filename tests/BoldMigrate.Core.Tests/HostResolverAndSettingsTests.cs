@@ -123,7 +123,10 @@ public class HostResolverAndSettingsTests
     {
         var s = new MigrationSettings();
         Assert.True(s.ConversionKeepEvidence);
-        Assert.Equal(2, s.ConversionMaxParallel);
+        // 0 means "work it out from this machine": the ceiling is memory, not CPU, and a fixed 2
+        // held a 64 GB box to a laptop's throughput.
+        Assert.Equal(0, s.ConversionMaxParallel);
+        Assert.Equal(1600, s.ConversionPerReportBudgetMb);
         Assert.Equal(600, s.ConversionTimeoutSeconds);
         Assert.Equal("auto", s.ConversionDesignerMode);
         Assert.Equal(90, s.ConversionDesignerSeconds);
@@ -139,7 +142,11 @@ public class HostResolverAndSettingsTests
         Assert.True(s.ConversionRepairExpressions);
         Assert.False(s.ConversionAiEnabled);
         Assert.Equal("claude-opus-5-5", s.ConversionAiModel);
-        Assert.Equal(0, s.ConversionAiAttempts);
+        // The repair loop used to default to 0, meaning "run until something stops you" — which in
+        // practice was the host killing the worker at 630 s and discarding the best attempt it had.
+        Assert.Equal(3, s.ConversionAiAttempts);
+        Assert.Equal(900, s.ConversionAiBudgetSeconds);
+        Assert.Equal("full", s.ConversionEvidence);
         Assert.Equal(3, s.ConversionAiStall);
         Assert.True(s.ConversionAiImages);
         Assert.Null(s.ConversionDataFolders);
@@ -169,7 +176,7 @@ public class HostResolverAndSettingsTests
         var (ok, err) = s.ValidateAndNormalize();
         Assert.True(ok);
         Assert.Null(err);
-        Assert.Equal(4, s.ConversionMaxParallel);
+        Assert.Equal(16, s.ConversionMaxParallel);
         Assert.Equal(60, s.ConversionTimeoutSeconds);
         Assert.Equal(600, s.ConversionDesignerSeconds);
         Assert.Equal(1, s.ConversionPreviewPages);
@@ -180,7 +187,7 @@ public class HostResolverAndSettingsTests
         Assert.Equal(100, s.ConversionDesignTarget);
         Assert.Equal(10, s.ConversionExpressionLoops);
         Assert.Equal("claude-opus-5-5", s.ConversionAiModel);
-        Assert.Equal(20, s.ConversionAiAttempts);
+        Assert.Equal(10, s.ConversionAiAttempts);
         Assert.Equal(1, s.ConversionAiStall);
         Assert.Equal("C:\\data\\csv", s.ConversionDataFolders);
     }

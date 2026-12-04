@@ -1,0 +1,567 @@
+/* ==========================================================================
+   Bold Reports Migrate — shell, rail, typography and layout
+   Part of the stylesheet that app.css pulls together. The order matters:
+   tokens.css, then base, then components, then studio. Token NAMES are a
+   public contract (scanner.html and the embedded widgets read them), so they
+   are never renamed here — only redefined under a theme.
+   ========================================================================== */
+
+/* ==========================================================================
+   Bold Reports Migrate — Final Studio Daylight Stylesheet
+   70% Zero-Sidebar Guided Utility + 30% Elevated Kinetic Studio Polish
+   Preserves legacy modal, diff, compare, log, and scanner.html classes.
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  min-height: 100%;
+  margin: 0;
+  font-family: var(--br-font-sans);
+  background: radial-gradient(circle at 50% -12%, rgba(255, 72, 0, 0.055), transparent 44%), var(--br-background);
+  color: var(--br-text);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+code, pre, .mono {
+  font-family: var(--br-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Calm Sticky Top Bar (Zero-Sidebar Shell)
+   ========================================================================== */
+.bm-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  height: 54px;
+  background: var(--br-topbar-bg);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--br-border);
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.bm-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+
+.bm-brand-mark {
+  /* Wide enough for the three-letter BRM mark without squeezing it. */
+  min-width: 38px;
+  padding: 0 6px;
+  height: 34px;
+  border-radius: 10px;
+  letter-spacing: 0.02em;
+  background: linear-gradient(135deg, #FF5E1A 0%, #FF4800 58%, #D93800 100%);
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 14px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 6px 14px -4px rgba(255, 72, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.bm-brand-title {
+  font-weight: 700;
+  font-size: 15.5px;
+  letter-spacing: -0.02em;
+  color: var(--br-text);
+}
+
+.bm-brand-sub {
+  font-size: 11.5px;
+  color: var(--br-text-muted);
+}
+
+.bm-status-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 13px;
+  border-radius: var(--br-radius-pill);
+  background: var(--br-surface-hover);
+  border: 1px solid var(--br-border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--br-text-secondary);
+  max-width: 440px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bm-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-dot,
+.bm-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--br-success);
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.bm-pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid var(--br-success);
+  opacity: 0;
+  animation: bm-pulse-ring 2.2s ease-out infinite;
+}
+
+.bm-pulse-dot.warn,
+.status-dot.warn {
+  background: var(--br-warning);
+}
+
+.bm-pulse-dot.warn::after {
+  border-color: var(--br-warning);
+}
+
+.bm-pulse-dot.info {
+  background: var(--br-info);
+}
+
+.bm-pulse-dot.info::after {
+  border-color: var(--br-info);
+}
+
+@keyframes bm-pulse-ring {
+  0% { transform: scale(0.7); opacity: 0.75; }
+  80%, 100% { transform: scale(1.75); opacity: 0; }
+}
+
+/* ==========================================================================
+   Centered Studio Container & 3-Step Animated Milestone Rail
+   ========================================================================== */
+.studio-wrap {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 22px 24px 90px;
+}
+
+.milestone-rail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  background: var(--br-surface);
+  padding: 9px;
+  border-radius: var(--br-radius-card);
+  border: 1px solid var(--br-border);
+  box-shadow: var(--br-shadow-sm);
+  margin-bottom: 18px;
+}
+
+.m-step {
+  border: 0;
+  background: transparent;
+  border-radius: 11px;
+  padding: 10px 13px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  cursor: pointer;
+  text-align: left;
+  color: var(--br-text-muted);
+  transition: all 0.24s var(--br-ease-spring);
+}
+
+.m-step:hover {
+  background: var(--br-surface-hover);
+  color: var(--br-text);
+}
+
+.m-step:focus-visible {
+  outline: 2px solid var(--br-border-focus);
+  outline-offset: 1px;
+}
+
+.m-step.active {
+  background: var(--br-accent);
+  color: #FFFFFF;
+  box-shadow: 0 8px 20px -6px rgba(255, 72, 0, 0.55);
+  transform: translateY(-1px);
+}
+
+.m-step.done {
+  background: var(--br-success-bg);
+  color: var(--br-success-text);
+}
+
+.m-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 12px;
+  background: rgba(15, 23, 42, 0.08);
+  flex-shrink: 0;
+}
+
+.m-step.active .m-num {
+  background: rgba(255, 255, 255, 0.25);
+  color: #FFFFFF;
+}
+
+.m-step.done .m-num {
+  background: var(--br-success);
+  color: #FFFFFF;
+}
+
+.m-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.m-sub {
+  display: block;
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+
+.tab-pane {
+  display: none;
+}
+
+.tab-pane.is-active {
+  display: block;
+  animation: bm-step-slide 0.36s var(--br-ease-spring) both;
+}
+
+@keyframes bm-step-slide {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* ==========================================================================
+   Typography, Cards & Layout Grids
+   ========================================================================== */
+.main-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding-bottom: 4px;
+  margin-bottom: 16px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.main-header > div {
+  min-width: 0;
+}
+
+.main-header > div:last-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--br-text);
+  letter-spacing: -0.02em;
+}
+
+.sub {
+  margin: 4px 0 0;
+  color: var(--br-text-secondary);
+  font-size: 13.5px;
+}
+
+.card {
+  background: var(--br-surface-card);
+  border: 1px solid var(--br-border);
+  border-radius: var(--br-radius-lg);
+  padding: 20px 22px;
+  box-shadow: var(--br-shadow-sm);
+  transition: transform 0.2s var(--br-ease-spring), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.card h2 {
+  margin: 0 0 10px;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--br-text);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* ==========================================================================
+   Compact Live Pipeline Strip (Step 1) & Unified Source-Target Shell
+   ========================================================================== */
+.pipeline-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr) 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--br-radius-inner);
+  border: 1px solid var(--br-border);
+  background: var(--br-surface);
+  box-shadow: var(--br-shadow-xs);
+  margin-bottom: 14px;
+}
+
+.pipeline-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--br-border);
+  background: var(--br-surface-alt);
+}
+
+.pipeline-node.core {
+  background: var(--br-accent-tint);
+  border-color: var(--br-accent-border);
+}
+
+.pipeline-node-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.pipeline-node-title {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--br-text);
+  line-height: 1.25;
+}
+
+.pipeline-node-sub {
+  display: block;
+  font-size: 11px;
+  color: var(--br-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pipeline-arrow {
+  display: grid;
+  place-items: center;
+  color: var(--br-text-subtle);
+  font-size: 13px;
+  font-weight: 700;
+  user-select: none;
+}
+
+.s1-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.s1-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--br-surface-alt);
+  border: 1px solid var(--br-border);
+}
+
+.s1-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--br-border);
+}
+
+.s1-panel-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--br-text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.s1-step-tag {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--br-primary);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.s1-panel-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.s1-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--br-border);
+}
+
+.bm-ico {
+  width: 14px;
+  height: 14px;
+  display: inline-block;
+  vertical-align: -2px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   4-Choice Source Cards & Progressive Disclosure
+   ========================================================================== */
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
+.choice-card {
+  border: 1px solid var(--br-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--br-surface);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: all 0.2s var(--br-ease-spring);
+}
+
+.choice-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--br-border-strong);
+  box-shadow: var(--br-shadow-xs);
+}
+
+.choice-card.selected {
+  border-color: var(--br-accent);
+  background: var(--br-accent-tint);
+  box-shadow: 0 0 0 2px rgba(255, 72, 0, 0.14);
+}
+
+.progressive-box {
+  overflow: hidden;
+  max-height: 220px;
+  opacity: 1;
+  transition: max-height 0.3s var(--br-ease-spring), opacity 0.25s ease;
+}
+
+.progressive-box.collapsed {
+  max-height: 0;
+  opacity: 0;
+  pointer-events: none;
+  margin: 0 !important;
+}
+
+.ds-alert-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  margin-top: 14px;
+  border: 1px solid var(--br-border);
+  background: var(--br-surface);
+  transition: all 0.25s ease;
+}
+
+.ds-alert-pill.needs-action {
+  border-color: var(--br-warning-border);
+  background: var(--br-warning-bg);
+}
+
+.ds-alert-pill.resolved {
+  border-color: var(--br-success-border);
+  background: var(--br-success-bg);
+}
+
+.land-drop {
+  border: 2px dashed var(--br-border-strong);
+  border-radius: 14px;
+  padding: 32px 24px;
+  text-align: center;
+  background: var(--br-surface-alt);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.land-drop:hover,
+.land-drop.dragover {
+  border-color: var(--br-accent);
+  background: var(--br-accent-soft);
+}

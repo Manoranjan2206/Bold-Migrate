@@ -3,17 +3,29 @@ using System.Text.Json.Serialization;
 namespace BoldMigrate.Core.Configuration;
 
 /// <summary>
-/// Configuration settings for the Bold Migrate module with defaults matching the specification.
+/// Configuration settings for the Bold Reports Migrate module with defaults matching the specification.
 /// </summary>
 public class MigrationSettings
 {
-    public const string SectionName = "BoldMigrate";
+    /// <summary>
+    /// The configuration section the product reads: <c>BoldReportsMigrate:*</c> in appsettings.json,
+    /// <c>BoldReportsMigrate__*</c> as environment variables.
+    /// </summary>
+    public const string SectionName = "BoldReportsMigrate";
 
     /// <summary>
-    /// BoldMigrate.Enabled: Hides the module entirely when false.
+    /// The section name used before the product was renamed to Bold Reports Migrate. It is still
+    /// bound — first, so a key in <see cref="SectionName"/> wins — so that an existing
+    /// appsettings.json or an existing set of <c>BoldMigrate__*</c> environment variables keeps
+    /// working untouched. Do not remove it without a migration note.
+    /// </summary>
+    public const string LegacySectionName = "BoldMigrate";
+
+    /// <summary>
+    /// BoldReportsMigrate.Enabled: Hides the module entirely when false.
     /// Default: true
     /// </summary>
-    [JsonPropertyName("BoldMigrate.Enabled")]
+    [JsonPropertyName("BoldReportsMigrate.Enabled")]
     public bool Enabled { get; set; } = true;
 
     /// <summary>
@@ -151,6 +163,81 @@ public class MigrationSettings
     public int ValidationRenderDpi { get; set; } = 96;
 
     /// <summary>
+    /// Ai.Visual.Provider: which bring-your-own-key vision provider judges the two renders —
+    /// "anthropic", "openai", "gemini" or "azure-openai". The key itself never lives here; it is
+    /// held in the credential vault.
+    /// Default: "anthropic"
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.Provider")]
+    public string AiVisualProvider { get; set; } = "anthropic";
+
+    /// <summary>
+    /// Ai.Visual.Model: the model id to call. Empty means "use the provider's shipped default",
+    /// which is how a model id can change without an operator having to edit anything.
+    /// Default: null
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.Model")]
+    public string? AiVisualModel { get; set; }
+
+    /// <summary>
+    /// Ai.Visual.Endpoint: Azure OpenAI resource endpoint. The only operator-supplied host in this
+    /// feature, so it is the only one checked by OutboundUrlGuard.
+    /// Default: null
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.Endpoint")]
+    public string? AiVisualEndpoint { get; set; }
+
+    /// <summary>
+    /// Ai.Visual.Deployment: Azure OpenAI deployment name, which is what Azure treats as the model.
+    /// Default: null
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.Deployment")]
+    public string? AiVisualDeployment { get; set; }
+
+    /// <summary>
+    /// Ai.Visual.TimeoutSeconds: how long one verdict may take (10 to 600).
+    /// Default: 90
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.TimeoutSeconds")]
+    public int AiVisualTimeoutSeconds { get; set; } = 90;
+
+    /// <summary>
+    /// Ai.Visual.MaxPerRun: runaway guard on how many reports in one run may be judged (1 to 500).
+    /// Reviews are on demand, so this is a ceiling rather than a budget to plan around.
+    /// Default: 25
+    /// </summary>
+    [JsonPropertyName("Ai.Visual.MaxPerRun")]
+    public int AiVisualMaxPerRun { get; set; } = 25;
+
+    /// <summary>
+    /// Ai.MaxImageEdge: longest edge, in pixels, that a render is downscaled to before it is sent
+    /// (256 to 4096). Past roughly 1568 the extra pixels are paid for and not used.
+    /// Default: 1568
+    /// </summary>
+    [JsonPropertyName("Ai.MaxImageEdge")]
+    public int AiMaxImageEdge { get; set; } = 1568;
+
+    /// <summary>
+    /// Ai.AllowLocalClaudeKey: when true, an Anthropic key this machine already holds — the
+    /// ANTHROPIC_API_KEY environment variable, or env.ANTHROPIC_API_KEY in the operator's own
+    /// ~/.claude/settings.json — is used without being pasted again. A key saved in the vault
+    /// always wins. The Claude sign-in token is never read: it is a subscription credential, not
+    /// an API key.
+    /// Default: true
+    /// </summary>
+    [JsonPropertyName("Ai.AllowLocalClaudeKey")]
+    public bool AiAllowLocalClaudeKey { get; set; } = true;
+
+    /// <summary>
+    /// Ai.AllowLocalClaudeHelper: whether the apiKeyHelper command named in ~/.claude/settings.json
+    /// may be executed to obtain that key. Separate from Ai.AllowLocalClaudeKey because this one
+    /// runs a command rather than reading a value. Ignored when Ai.AllowLocalClaudeKey is false.
+    /// Default: true
+    /// </summary>
+    [JsonPropertyName("Ai.AllowLocalClaudeHelper")]
+    public bool AiAllowLocalClaudeHelper { get; set; } = true;
+
+    /// <summary>
     /// Run.ScheduledWindow: Cron expression when heavy stages run, or null.
     /// Default: null (not set)
     /// </summary>
@@ -197,7 +284,7 @@ public class MigrationSettings
     public string[] AllowedLocalFolderRoots { get; set; } = [];
 
     /// <summary>
-    /// Optional allowlist of hosts Bold Migrate may make server-side requests to (source SSRS/PBIRS
+    /// Optional allowlist of hosts Bold Reports Migrate may make server-side requests to (source SSRS/PBIRS
     /// and destination Bold Reports servers). Empty = any host except link-local / cloud metadata
     /// endpoints, which <see cref="Common.OutboundUrlGuard"/> always blocks.
     /// </summary>
@@ -233,8 +320,21 @@ public class MigrationSettings
     [JsonPropertyName("Conversion.KeepEvidence")]
     public bool ConversionKeepEvidence { get; set; } = true;
 
+    /// <summary>
+    /// How many reports convert at once. 0 means "work it out from this machine", which is the
+    /// honest default: the ceiling is memory, not CPU, and a hard 4 held a 64 GB box at the same
+    /// throughput as a laptop. See <c>CrystalConversionService.ResolveParallelism</c>.
+    /// </summary>
     [JsonPropertyName("Conversion.MaxParallel")]
-    public int ConversionMaxParallel { get; set; } = 2;
+    public int ConversionMaxParallel { get; set; }
+
+    /// <summary>
+    /// Memory to allow per concurrent report, in MB. A full-evidence conversion holds a net48
+    /// worker, a headless browser and up to two renderers at once, which measures at roughly
+    /// 1.2-2.3 GB; a leaner evidence tier holds no browser at all.
+    /// </summary>
+    [JsonPropertyName("Conversion.PerReportBudgetMb")]
+    public int ConversionPerReportBudgetMb { get; set; } = 1600;
 
     [JsonPropertyName("Conversion.TimeoutSeconds")]
     public int ConversionTimeoutSeconds { get; set; } = 600;
@@ -269,11 +369,32 @@ public class MigrationSettings
     [JsonPropertyName("Conversion.ExpressionLoops")]
     public int ConversionExpressionLoops { get; set; } = 5;
 
+    /// <summary>
+    /// How many renders one report's expression bisection may spend. Each render is a cold WPF start of
+    /// BoldRender.exe; with the loop limit at 5 and a hundred candidate expressions, the bisector could
+    /// cost minutes of pure process startup on a single report, invisibly, inside "phase 5".
+    /// </summary>
+    [JsonPropertyName("Conversion.ExpressionBisectBudget")]
+    public int ConversionExpressionBisectBudget { get; set; } = 20;
+
     [JsonPropertyName("Conversion.MarkerStyle")]
     public string ConversionMarkerStyle { get; set; } = "Visible";
 
     [JsonPropertyName("Conversion.RepairExpressions")]
     public bool ConversionRepairExpressions { get; set; } = true;
+
+    /// <summary>
+    /// Conversion.Evidence: how much proof a conversion pass produces.
+    /// "full" runs every phase. "essential" keeps the conversion, the mapping, the expressions,
+    /// the RDL confirmation and the in-process design comparison, and skips the Crystal preview,
+    /// the Bold designer host, the headless browser and the preview diff &#8212; which is where most
+    /// of a report's wall-clock time goes. "none" also leaves the design drawings uncompared.
+    /// What a tier drops is recorded as absent, never as a zero score, and a report converted
+    /// cheaply can be proved afterwards from its compare view.
+    /// Default: "full"
+    /// </summary>
+    [JsonPropertyName("Conversion.Evidence")]
+    public string ConversionEvidence { get; set; } = "full";
 
     [JsonPropertyName("Conversion.AiEnabled")]
     public bool ConversionAiEnabled { get; set; } = false;
@@ -281,8 +402,25 @@ public class MigrationSettings
     [JsonPropertyName("Conversion.AiModel")]
     public string ConversionAiModel { get; set; } = "claude-opus-5-5";
 
+    /// <summary>
+    /// Conversion.AiAttempts: how many times the Crystal AI repair loop may propose fixes and
+    /// re-run phases 4&#8211;8 (1 to 10). Each attempt re-runs those phases from scratch, including a
+    /// fresh browser, so an unbounded loop is a multi-minute tail on one report that the host's
+    /// own worker timeout then cuts off, losing the best attempt with it.
+    /// 0 is read as the default rather than as "unlimited", which is what it used to mean.
+    /// Default: 3
+    /// </summary>
     [JsonPropertyName("Conversion.AiAttempts")]
-    public int ConversionAiAttempts { get; set; } = 0;
+    public int ConversionAiAttempts { get; set; } = 3;
+
+    /// <summary>
+    /// Conversion.AiBudgetSeconds: wall-clock ceiling on the whole AI repair loop for one report
+    /// (60 to 3600). When it is spent the loop stops <em>cleanly</em> between attempts and keeps
+    /// its best result, rather than being killed mid-attempt by the worker timeout.
+    /// Default: 900
+    /// </summary>
+    [JsonPropertyName("Conversion.AiBudgetSeconds")]
+    public int ConversionAiBudgetSeconds { get; set; } = 900;
 
     [JsonPropertyName("Conversion.AiStall")]
     public int ConversionAiStall { get; set; } = 3;
@@ -312,7 +450,18 @@ public class MigrationSettings
         ValidationMaxParallel = Math.Clamp(ValidationMaxParallel, 1, 8);
         LoggingRetentionDays = Math.Clamp(LoggingRetentionDays, 7, 365);
 
-        ConversionMaxParallel = Math.Clamp(ConversionMaxParallel, 1, 4);
+        AiVisualProvider = NormalizeAiProvider(AiVisualProvider);
+        AiVisualModel = Blank(AiVisualModel);
+        AiVisualEndpoint = Blank(AiVisualEndpoint)?.TrimEnd('/');
+        AiVisualDeployment = Blank(AiVisualDeployment);
+        AiVisualTimeoutSeconds = Math.Clamp(AiVisualTimeoutSeconds, 10, 600);
+        AiVisualMaxPerRun = Math.Clamp(AiVisualMaxPerRun, 1, 500);
+        AiMaxImageEdge = Math.Clamp(AiMaxImageEdge, 256, 4096);
+
+        // 0 is kept, because it means "work it out from this machine"; anything else is the
+        // operator's explicit ceiling, up to the 16 that no estate has yet been shown to beat.
+        ConversionMaxParallel = ConversionMaxParallel <= 0 ? 0 : Math.Clamp(ConversionMaxParallel, 1, 16);
+        ConversionPerReportBudgetMb = Math.Clamp(ConversionPerReportBudgetMb, 256, 8192);
         ConversionTimeoutSeconds = Math.Clamp(ConversionTimeoutSeconds, 60, 3600);
         ConversionDesignerMode = NormalizeDesignerMode(ConversionDesignerMode);
         ConversionDesignerSeconds = Math.Clamp(ConversionDesignerSeconds, 15, 600);
@@ -324,9 +473,15 @@ public class MigrationSettings
         ConversionAcceptRate = Math.Clamp(ConversionAcceptRate, 50, 100);
         ConversionDesignTarget = Math.Clamp(ConversionDesignTarget, 50, 100);
         ConversionExpressionLoops = Math.Clamp(ConversionExpressionLoops, 0, 10);
+        // 0 means "no limit", which is what it meant before the budget existed.
+        ConversionExpressionBisectBudget = ConversionExpressionBisectBudget <= 0 ? 0 : Math.Clamp(ConversionExpressionBisectBudget, 4, 200);
         ConversionMarkerStyle = NormalizeMarkerStyle(ConversionMarkerStyle);
+        ConversionEvidence = NormalizeEvidence(ConversionEvidence);
         ConversionAiModel = string.IsNullOrWhiteSpace(ConversionAiModel) ? "claude-opus-5-5" : ConversionAiModel.Trim();
-        ConversionAiAttempts = Math.Clamp(ConversionAiAttempts, 0, 20);
+        // 0 used to mean "no limit". It now means "use the default", so an existing settings file
+        // carrying the old sentinel gets a bounded loop instead of the unbounded one.
+        ConversionAiAttempts = ConversionAiAttempts <= 0 ? 3 : Math.Clamp(ConversionAiAttempts, 1, 10);
+        ConversionAiBudgetSeconds = Math.Clamp(ConversionAiBudgetSeconds, 60, 3600);
         ConversionAiStall = Math.Clamp(ConversionAiStall, 1, 10);
         ConversionDataFolders = string.IsNullOrWhiteSpace(ConversionDataFolders) ? null : ConversionDataFolders.Trim();
 
@@ -382,6 +537,35 @@ public class MigrationSettings
             "true" or "always" => "true",
             "false" or "never" => "false",
             _ => "auto"
+        };
+    }
+
+    /// <summary>
+    /// Keeps the provider id to the four this build has clients for. An unrecognised value falls
+    /// back to the default rather than failing startup, since the id is also typed into
+    /// appsettings.json by hand.
+    /// </summary>
+    public static string NormalizeAiProvider(string? provider)
+    {
+        return provider?.Trim().ToLowerInvariant() switch
+        {
+            "openai" => "openai",
+            "gemini" or "google" => "gemini",
+            "azure-openai" or "azure" or "azureopenai" => "azure-openai",
+            _ => "anthropic"
+        };
+    }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>Anything unrecognised falls back to "full", so a typo never silently drops evidence.</summary>
+    public static string NormalizeEvidence(string? evidence)
+    {
+        return evidence?.Trim().ToLowerInvariant() switch
+        {
+            "essential" => "essential",
+            "none" => "none",
+            _ => "full"
         };
     }
 

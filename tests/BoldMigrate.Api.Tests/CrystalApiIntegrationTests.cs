@@ -733,7 +733,10 @@ public class CrystalApiIntegrationTests
             using var sr = new StreamReader(stream, leaveOpen: true);
             var inMemoryRdl = sr.ReadToEnd();
             Assert.Contains("<DefaultValue>", inMemoryRdl, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains(DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), inMemoryRdl, StringComparison.Ordinal);
+            // The default is the lookup dataset's first generated row. Sample dates are now fixed
+            // rather than relative to today, so a preview — and a visual diff taken from one —
+            // reproduces tomorrow exactly as it did today.
+            Assert.Contains("2023-01-15", inMemoryRdl, StringComparison.Ordinal);
             Assert.DoesNotContain("<DataSetReference>", inMemoryRdl, StringComparison.OrdinalIgnoreCase);
         }
         finally

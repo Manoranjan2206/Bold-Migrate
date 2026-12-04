@@ -1,6 +1,6 @@
-// Bold Migrate — Core Shell, Navigation, Activity & Poller
+// Bold Reports Migrate — Core Shell, Navigation, Activity & Poller
 
-// Bold Migrate — Enterprise Frontend Controller
+// Bold Reports Migrate — Enterprise Frontend Controller
 // Realistic Sequential Migration Journey
 
 let currentTab = "connections";
@@ -12,6 +12,8 @@ let selectedReportIds = new Set();
 let selectedReportsInitialized = false;
 let rdlCache = {};
 let dataSourcesCache = [];
+// Report-level connections, which a Crystal run has instead of shared data sources.
+let embeddedDataSourcesCache = [];
 let currentLibFilter = "all";
 let isPaused = false;
 let currentDiffMode = "side-by-side";
@@ -22,6 +24,18 @@ let valRenderVersion = Date.now();
 let currentSourceEntryMode = "live";
 let sourceModeSelected = false;
 let latestPollCache = null;
+// The run id the Step 1 form was last filled from. A field the new run has no value for is
+// cleared on a change of run rather than left showing the previous run's answer.
+let hydratedRunId = null;
+
+// A Crystal upload run has no source server, so the backend stores this marker in its place.
+// It is an internal token: it must never be shown to the operator, and never typed into a URL box.
+const CRYSTAL_UPLOAD_SOURCE_MARKER = "uploaded-crystal-reports";
+
+function displaySourceServerUrl(run) {
+  const url = (run?.sourceServerUrl || "").trim();
+  return url === CRYSTAL_UPLOAD_SOURCE_MARKER ? "" : url;
+}
 
 function getRunEntryMode(run) {
   if (!run) return "live";
@@ -53,7 +67,7 @@ function getRunDisplayName(run) {
 function formatRunSourceSummary(run) {
   if (!run) return "";
   if (run.sourceFolderPath) return run.sourceFolderPath;
-  if (run.sourceServerUrl === "uploaded-crystal-reports") return "Uploaded .rpt files";
+  if (run.sourceServerUrl === CRYSTAL_UPLOAD_SOURCE_MARKER) return "Uploaded .rpt files";
   return run.sourceServerUrl || "";
 }
 
@@ -86,12 +100,19 @@ async function selectMigrationType(mode, focusTab = true) {
       currentRun = await Api.createOrGetRun(meta.name, "", true, meta.kind);
       resetLocalRunState();
       destinationSessionCache = { destinationUrl: "", bearerToken: "" };
+      // The mode moves before the form is filled in, so Step 1 is hydrated as the workflow the
+      // operator just picked rather than as the one they left.
+      currentSourceEntryMode = mode;
       await refreshConnectionsState();
       await refreshLibraryState();
       await refreshDashboardState();
     } else if (!hasProgress && (isCrystalRun() !== (mode === "crystal") || /ssrs|migration run/i.test(currentRun.name || ""))) {
       currentRun = await Api.createOrGetRun(meta.name, "", true, meta.kind);
       resetLocalRunState();
+      currentSourceEntryMode = mode;
+      // Without this the new run's (empty) source fields are only written on the next poll, so
+      // the previous run's URL stays on screen in the meantime.
+      await refreshConnectionsState();
     }
   }
 
@@ -196,7 +217,7 @@ function syncTrackCopy(explicitMode = null) {
   const dsSub = document.getElementById("drawer-ds-subtitle");
   if (dsSub) {
     dsSub.textContent = crystal
-      ? "Optional database logins or connection overrides for converted Crystal report sources."
+      ? "Database logins for the connections embedded in each converted Crystal report."
       : (folder
         ? "Validate & store SQL/DB credentials required by local .rds/.rsds data sources."
         : "SSRS never exposes saved database passwords. Validate & store credentials for SQL login sources.");
@@ -204,8 +225,11 @@ function syncTrackCopy(explicitMode = null) {
 
   const dsEmpty = document.getElementById("drawer-ds-empty-row");
   if (dsEmpty) {
+    // Crystal connections live inside each converted report, so they appear under "Embedded
+    // connections" below rather than here. Saying "none required" used to imply there was nothing
+    // to configure at all, which was the opposite of true.
     dsEmpty.textContent = crystal
-      ? "No external shared data sources required; Crystal connections are embedded inside each converted report."
+      ? "No shared data sources. Crystal connections are embedded in each converted report — see Embedded connections below."
       : "No data sources discovered yet. Complete Step 1: Source & Target first.";
   }
 }
@@ -233,6 +257,7 @@ function sanitizeAppUrl(url) {
 
 document.addEventListener("DOMContentLoaded", async () => {
   // Chrome first: these are pure DOM and must not depend on the API coming up.
+  initTheme();
   initSidebarState();
   renderSteppers();
   watchStatTiles();
@@ -940,6 +965,137 @@ function getToastContainer() {
   return host;
 }
 
+/* ===========================================================================
+   Theme
+   The head script has already applied a remembered choice; this only labels the
+   button and keeps it in step with the machine's own setting while nobody has
+   chosen one.
+   =========================================================================== */
+
+function prefersDarkTheme() {
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function currentTheme() {
+  return document.documentElement.getAttribute("data-theme")
+    || (prefersDarkTheme() ? "dark" : "light");
+}
+
+function initTheme() {
+  paintThemeToggle();
+  // Follow the machine for as long as the operator has not overridden it.
+  if (window.matchMedia) {
+    const query = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => { if (!document.documentElement.hasAttribute("data-theme")) paintThemeToggle(); };
+    if (query.addEventListener) query.addEventListener("change", onChange);
+    else if (query.addListener) query.addListener(onChange);
+  }
+}
+
+function toggleTheme() {
+  const next = currentTheme() === "dark" ? "light" : "dark";
+  // Repaint in one step rather than letting every element crossfade on its own.
+  document.documentElement.classList.add("bm-theme-switching");
+  document.documentElement.setAttribute("data-theme", next);
+  requestAnimationFrame(() => requestAnimationFrame(
+    () => document.documentElement.classList.remove("bm-theme-switching")));
+  try {
+    localStorage.setItem("bm-theme", next);
+  } catch (e) {
+    // Storage is off: the theme still applies, it just will not be remembered.
+  }
+  paintThemeToggle();
+}
+
+function paintThemeToggle() {
+  const dark = currentTheme() === "dark";
+  const btn = document.getElementById("btn-theme-toggle");
+  if (btn) {
+    btn.setAttribute("aria-pressed", dark ? "true" : "false");
+    btn.title = dark ? "Switch to the light theme" : "Switch to the dark theme";
+  }
+  const glyph = document.getElementById("theme-toggle-glyph");
+  if (glyph) glyph.innerText = dark ? "☾" : "☀";
+  const label = document.getElementById("theme-toggle-label");
+  if (label) label.innerText = dark ? "Dark theme" : "Light theme";
+}
+
+/* ===========================================================================
+   Motion with a job
+   =========================================================================== */
+
+// Skeleton rows that hold the table's shape while its contents are fetched.
+// Previously the body said "Loading..." in one cell and the page jumped when
+// the rows landed.
+function skeletonRows(rowCount, columnCount) {
+  let html = "";
+  for (let r = 0; r < rowCount; r++) {
+    html += "<tr>";
+    for (let c = 0; c < columnCount; c++) {
+      html += '<td><span class="bm-skeleton' + (c === 0 ? " bm-skeleton-lg" : " bm-skeleton-sm") + '"></span></td>';
+    }
+    html += "</tr>";
+  }
+  return html;
+}
+
+// Rows arrive in reading order rather than all at once. The delay is capped so a
+// large estate does not spend ten seconds animating.
+function staggerRows(container, selector = "tr", step = 18, cap = 320) {
+  if (!container) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const rows = container.querySelectorAll(selector);
+  rows.forEach((row, index) => {
+    row.classList.add("bm-row-in");
+    row.style.animationDelay = Math.min(index * step, cap) + "ms";
+  });
+}
+
+// Counts the tile up to its new value, so a number that changed says so.
+function countUp(el, to, { decimals = 0, suffix = "", duration = 650 } = {}) {
+  if (!el) return;
+  const target = Number(to);
+  if (!isFinite(target)) { el.innerText = String(to ?? ""); return; }
+
+  const from = Number(String(el.dataset.countValue ?? "").trim()) || 0;
+  el.dataset.countValue = String(target);
+  el.classList.add("bm-count");
+
+  const write = (value) => { el.innerText = value.toFixed(decimals) + suffix; };
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced || from === target || duration <= 0) { write(target); return; }
+
+  const start = performance.now();
+  const tick = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    // Ease out: the number slows into place instead of stopping dead.
+    write(from + (target - from) * (1 - Math.pow(1 - t, 3)));
+    if (t < 1) requestAnimationFrame(tick);
+    else el.classList.add("bm-count-done");
+  };
+  requestAnimationFrame(tick);
+}
+
+// A ring that says how much is left. `percent` of null draws the indeterminate
+// ring, which claims no number it does not have.
+function progressRing(percent, label) {
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius;
+  const known = typeof percent === "number" && isFinite(percent);
+  const clamped = known ? Math.max(0, Math.min(100, percent)) : 0;
+  const offset = known ? circumference * (1 - clamped / 100) : 0;
+
+  return '<div class="bm-ring' + (known ? "" : " bm-ring-indeterminate") + '" role="img" aria-label="'
+    + escapeHtml(label || (known ? Math.round(clamped) + "% complete" : "Working")) + '">'
+    + '<svg viewBox="0 0 54 54" aria-hidden="true">'
+    + '<circle class="bm-ring-track" cx="27" cy="27" r="' + radius + '"></circle>'
+    + '<circle class="bm-ring-value" cx="27" cy="27" r="' + radius + '" '
+    + 'stroke-dasharray="' + circumference.toFixed(1) + '" stroke-dashoffset="' + offset.toFixed(1) + '"></circle>'
+    + "</svg>"
+    + (known ? '<span class="bm-ring-label">' + Math.round(clamped) + "%</span>" : "")
+    + "</div>";
+}
+
 function showToast(msg, isError = false) {
   if (!msg) return;
   const host = getToastContainer();
@@ -1006,4 +1162,210 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 }
+
+/* ---------------------------------------------------------------------------
+ * Info tooltip
+ *
+ * "Density on demand": a row carries the verdict, the detail behind it lives
+ * one hover, click or Tab-and-Enter away. One bubble is shared by every
+ * trigger and lives directly on <body>, because the triggers sit inside
+ * scrolling tables and cards that would clip an absolutely positioned child.
+ *
+ * Content travels as data, never as markup: buildInfoTooltip serialises it
+ * into a data- attribute and the renderer escapes every field again on the way
+ * into the DOM, so a report name or a server message cannot become HTML
+ * (AGENTS.md invariant 6).
+ * ------------------------------------------------------------------------ */
+
+/**
+ * Build the trigger button for an info tooltip.
+ *
+ * @param {string} title     Heading shown at the top of the bubble.
+ * @param {Array}  rows      Items of { label, value, tone? } where tone is
+ *                           "ok" | "warn" | "bad" | "muted", or plain strings,
+ *                           which render as a full-width line. Entries that are
+ *                           falsy or have an empty value are dropped.
+ * @param {object} [options] { note, ariaLabel, className }
+ * @returns {string} HTML for one button, or "" when there is nothing to show.
+ */
+function buildInfoTooltip(title, rows, options) {
+  const opts = options || {};
+  const normalized = (rows || [])
+    .map(row => {
+      if (row === null || row === undefined || row === false) return null;
+      if (typeof row === "string") return row.trim() ? { text: row } : null;
+      const value = (row.value === null || row.value === undefined) ? "" : String(row.value);
+      if (!value.trim()) return null;
+      return { label: String(row.label || ""), value: value, tone: row.tone || "" };
+    })
+    .filter(Boolean);
+
+  const note = opts.note ? String(opts.note) : "";
+  if (normalized.length === 0 && !note) return "";
+
+  const payload = JSON.stringify({ title: title || "", rows: normalized, note: note });
+  const label = opts.ariaLabel || (title ? title + " — show details" : "Show details");
+  const extraClass = opts.className ? " " + opts.className : "";
+
+  return '<button type="button" class="bm-info' + escapeHtml(extraClass) +
+    '" aria-label="' + escapeHtml(label) +
+    '" aria-expanded="false" data-info=\'' + escapeHtml(payload) +
+    '\'><span aria-hidden="true">i</span></button>';
+}
+
+(function initInfoTooltips() {
+  const BUBBLE_ID = "bm-tooltip-bubble";
+  const BUBBLE_SELECTOR = "#" + BUBBLE_ID;
+  const GAP = 8;
+  let bubble = null;
+  let activeTrigger = null;
+
+  function ensureBubble() {
+    if (bubble && document.body.contains(bubble)) return bubble;
+    bubble = document.createElement("div");
+    bubble.id = BUBBLE_ID;
+    bubble.className = "bm-tooltip";
+    bubble.setAttribute("role", "tooltip");
+    bubble.hidden = true;
+    document.body.appendChild(bubble);
+    return bubble;
+  }
+
+  function renderContent(payload) {
+    const titleHtml = payload.title
+      ? '<div class="bm-tooltip-title">' + escapeHtml(payload.title) + "</div>"
+      : "";
+
+    const rowsHtml = (payload.rows || []).map(row => {
+      if (row.text !== undefined) {
+        return '<div class="bm-tooltip-line">' + escapeHtml(row.text) + "</div>";
+      }
+      const toneClass = row.tone ? " tone-" + escapeHtml(row.tone) : "";
+      return '<div class="bm-tooltip-row"><span class="bm-tooltip-label">' + escapeHtml(row.label) +
+        '</span><span class="bm-tooltip-value' + toneClass + '">' + escapeHtml(row.value) + "</span></div>";
+    }).join("");
+
+    const noteHtml = payload.note
+      ? '<div class="bm-tooltip-note">' + escapeHtml(payload.note) + "</div>"
+      : "";
+
+    return titleHtml + (rowsHtml ? '<div class="bm-tooltip-rows">' + rowsHtml + "</div>" : "") + noteHtml;
+  }
+
+  function position(trigger) {
+    const rect = trigger.getBoundingClientRect();
+    const box = bubble.getBoundingClientRect();
+    const viewportW = document.documentElement.clientWidth;
+    const viewportH = document.documentElement.clientHeight;
+
+    let left = rect.left + rect.width / 2 - box.width / 2;
+    left = Math.max(GAP, Math.min(left, viewportW - box.width - GAP));
+
+    let top = rect.bottom + GAP;
+    let above = false;
+    if (top + box.height > viewportH - GAP && rect.top - box.height - GAP >= GAP) {
+      top = rect.top - box.height - GAP;
+      above = true;
+    }
+
+    bubble.style.left = Math.round(left) + "px";
+    bubble.style.top = Math.round(top) + "px";
+    bubble.classList.toggle("is-above", above);
+  }
+
+  function show(trigger) {
+    let payload;
+    try {
+      payload = JSON.parse(trigger.getAttribute("data-info") || "{}");
+    } catch {
+      return;
+    }
+
+    ensureBubble();
+    bubble.innerHTML = renderContent(payload);
+    bubble.hidden = false;
+    bubble.classList.remove("is-visible");
+
+    if (activeTrigger && activeTrigger !== trigger) {
+      activeTrigger.setAttribute("aria-expanded", "false");
+      activeTrigger.removeAttribute("aria-describedby");
+    }
+    activeTrigger = trigger;
+    trigger.setAttribute("aria-expanded", "true");
+    trigger.setAttribute("aria-describedby", BUBBLE_ID);
+
+    // Place it once it has been laid out, then again on the next frame in case
+    // a long note rewrapped once the max-width applied.
+    position(trigger);
+    requestAnimationFrame(() => {
+      if (activeTrigger !== trigger) return;
+      position(trigger);
+      bubble.classList.add("is-visible");
+    });
+  }
+
+  function hide() {
+    if (activeTrigger) {
+      activeTrigger.setAttribute("aria-expanded", "false");
+      activeTrigger.removeAttribute("aria-describedby");
+      activeTrigger = null;
+    }
+    if (bubble) {
+      bubble.hidden = true;
+      bubble.classList.remove("is-visible");
+    }
+  }
+
+  function triggerFrom(target) {
+    return (target && target.closest) ? target.closest(".bm-info") : null;
+  }
+
+  function insideBubble(node) {
+    return !!(node && node.closest && node.closest(BUBBLE_SELECTOR));
+  }
+
+  document.addEventListener("click", (e) => {
+    const trigger = triggerFrom(e.target);
+    if (!trigger) {
+      if (!insideBubble(e.target)) hide();
+      return;
+    }
+    // The row around the trigger has its own click handlers; the icon must not
+    // also open the report or toggle its checkbox.
+    e.preventDefault();
+    e.stopPropagation();
+    if (activeTrigger === trigger) hide();
+    else show(trigger);
+  });
+
+  document.addEventListener("mouseover", (e) => {
+    const trigger = triggerFrom(e.target);
+    if (trigger && activeTrigger !== trigger) show(trigger);
+  });
+
+  document.addEventListener("mouseout", (e) => {
+    const trigger = triggerFrom(e.target);
+    if (!trigger || trigger !== activeTrigger) return;
+    // A keyboard user keeps it open; only a pointer-driven open closes on leave.
+    if (document.activeElement === trigger) return;
+    if (insideBubble(e.relatedTarget)) return;
+    hide();
+  });
+
+  document.addEventListener("focusin", (e) => {
+    const trigger = triggerFrom(e.target);
+    if (trigger) show(trigger);
+    else if (activeTrigger && !insideBubble(e.target)) hide();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !activeTrigger) return;
+    const trigger = activeTrigger;
+    hide();
+    if (typeof trigger.focus === "function") trigger.focus();
+  });
+
+  window.addEventListener("scroll", hide, true);
+  window.addEventListener("resize", hide);
+})();
 

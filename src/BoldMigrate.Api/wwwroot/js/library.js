@@ -1,4 +1,4 @@
-// Bold Migrate — Step 2: Assess & Verify (Report Library, Readiness & Proofing)
+// Bold Reports Migrate — Step 2: Assess & Verify (Report Library, Readiness & Proofing)
 
 // True once the report list has been fetched successfully at least once for this run. The empty
 // state must not claim "connect your SSRS server" before we actually know the list is empty.
@@ -187,7 +187,17 @@ function renderReportLibrary() {
         <div style="margin-top:4px;font-size:12px;">${escapeHtml(libraryLoadError)}</div>
         <button type="button" class="btn2 btn-sm empty-state-cta" data-lib-empty-action="retry">↻ Retry</button>`;
     } else if (!libraryLoaded) {
-      body = `<div>Loading discovered reports…</div>`;
+      // Skeleton rows keep the table's shape while the list is fetched, so the page
+      // does not jump when the rows land. The cards view gets the same treatment below.
+      tbody.innerHTML = skeletonRows(6, 6);
+      if (cardsGrid) {
+        cardsGrid.innerHTML = Array.from({ length: 3 }, () =>
+          '<div class="card" style="padding:18px;">'
+          + '<span class="bm-skeleton bm-skeleton-lg"></span>'
+          + '<span class="bm-skeleton bm-skeleton-sm"></span>'
+          + '<span class="bm-skeleton"></span></div>').join("");
+      }
+      return;
     } else {
       body = `
         <div>No reports discovered yet. Complete <strong>Step 1: Source &amp; Target</strong> first.</div>
@@ -206,14 +216,12 @@ function renderReportLibrary() {
   const reviewCount = reportsCache.filter(r => r.bucket === "NeedsReview").length;
   const blockedCount = reportsCache.filter(r => r.bucket === "Blocked").length;
 
-  const elAll = document.getElementById("lib-count-all");
-  if (elAll) elAll.innerText = reportsCache.length;
-  const elClean = document.getElementById("lib-count-clean");
-  if (elClean) elClean.innerText = cleanCount;
-  const elReview = document.getElementById("lib-count-review");
-  if (elReview) elReview.innerText = reviewCount;
-  const elBlocked = document.getElementById("lib-count-blocked");
-  if (elBlocked) elBlocked.innerText = blockedCount;
+  // Counted up rather than swapped: a number that changed after a conversion or a
+  // validation pass now says so instead of silently being different.
+  countUp(document.getElementById("lib-count-all"), reportsCache.length);
+  countUp(document.getElementById("lib-count-clean"), cleanCount);
+  countUp(document.getElementById("lib-count-review"), reviewCount);
+  countUp(document.getElementById("lib-count-blocked"), blockedCount);
 
   const btnSelectReady = document.getElementById("btn-select-clean-text");
   if (btnSelectReady) btnSelectReady.innerText = `Select Ready (${cleanCount})`;
@@ -281,11 +289,63 @@ function renderReportLibrary() {
       const n = r.fidelity?.noEquivalent ?? r.fidelityNoEquivalent ?? 0;
       const u = r.fidelity?.unmapped ?? r.fidelityUnmapped ?? 0;
       const hasFidelityCounts = (m + a + n + u) > 0;
-      const countsLine = hasFidelityCounts
-        ? `<span class="crystal-summary-inline mono">${m} mapped${a > 0 ? ` · ${a} approx` : ""}${n > 0 ? ` · ${n} no-equiv` : ""}${u > 0 ? ` · ${u} unmapped` : ""}</span>`
+
+      // The row shows the verdict and the headline rate; everything behind that
+      // number — the four component rates, the construct counts and the full
+      // summary sentence — moves into the ⓘ bubble so a library of 400 reports
+      // stays scannable. The backend summary string is unchanged: it is still
+      // what the support bundle and the exports carry.
+      const pct = (value) => (value === null || value === undefined)
+        ? ""
+        : `${Number(value).toFixed(1).replace(/\.0$/, "")}%`;
+      const rateTone = (value) => {
+        if (value === null || value === undefined) return "muted";
+        const num = Number(value);
+        if (num >= 99.5) return "ok";
+        if (num >= 90) return "warn";
+        return "bad";
+      };
+
+      const tooltipRows = [
+        { label: "Verdict", value: isConverting ? "Converting…" : verdict, tone: "muted" },
+        { label: "Conversion rate", value: pct(valRecord.conversionRate), tone: rateTone(valRecord.conversionRate) },
+        { label: "Mapping", value: pct(r.mappingRate), tone: rateTone(r.mappingRate) },
+        { label: "Expressions", value: pct(r.expressionRate), tone: rateTone(r.expressionRate) },
+        { label: "Design", value: pct(r.designRate), tone: rateTone(r.designRate) },
+        { label: "Preview", value: pct(r.previewRate), tone: rateTone(r.previewRate) }
+      ];
+
+      if (r.conversionDurationMs > 0) {
+        const secs = r.conversionDurationMs / 1000;
+        tooltipRows.push({
+          label: "Converted in",
+          value: secs >= 60 ? `${Math.floor(secs / 60)}m ${Math.round(secs % 60)}s` : `${secs.toFixed(1)}s`,
+          tone: "muted"
+        });
+      }
+
+      if (hasFidelityCounts) {
+        tooltipRows.push({ label: "Constructs mapped", value: String(m), tone: "ok" });
+        if (a > 0) tooltipRows.push({ label: "Approximated", value: String(a), tone: "warn" });
+        if (n > 0) tooltipRows.push({ label: "No equivalent", value: String(n), tone: "bad" });
+        if (u > 0) tooltipRows.push({ label: "Unmapped", value: String(u), tone: "bad" });
+      }
+
+      const fidelityInfo = typeof buildInfoTooltip === "function"
+        ? buildInfoTooltip("Conversion fidelity", tooltipRows, {
+          note: r.conversionSummary || "",
+          ariaLabel: `Conversion fidelity for ${r.name || "this report"} — show details`
+        })
         : "";
-      const summaryLine = r.conversionSummary ? `<div>${escapeHtml(r.conversionSummary)}</div>` : "";
-      proofLine = `${summaryLine}${countsLine || `<div style="margin-top:2px;">${compatText}</div>`}`;
+
+      if (fidelityInfo) {
+        crystalRateBadge = `${crystalRateBadge}${fidelityInfo}`;
+        // The detail now lives in the bubble, so the row keeps only the
+        // compatibility note it would have carried without Crystal data.
+        proofLine = isReview ? `<div style="margin-top:3px;">${compatText}</div>` : "";
+      } else {
+        proofLine = `<div style="margin-top:2px;">${compatText}</div>`;
+      }
     }
 
     const valBadge = typeof getValidationStatusBadge === "function"
@@ -402,6 +462,9 @@ function renderReportLibrary() {
     }).join("");
   }
 
+  // Rows arrive in reading order rather than all at once.
+  staggerRows(isCardsView ? cardsGrid : tbody, isCardsView ? ".card" : "tr");
+
   updateSelectedCountUI();
 }
 
@@ -490,6 +553,50 @@ function updateSelectedCountUI() {
     runTextEl.innerText = count > 0
       ? `Validate Selected (${count})`
       : (total > 0 ? `Validate All (${total})` : "Validate All Reports");
+  }
+
+  // Proving re-converts with the full evidence set, which only Crystal produces.
+  const proveBtn = document.getElementById("btn-prove-selected");
+  if (proveBtn) {
+    const crystal = typeof isCrystalRun === "function" && isCrystalRun();
+    proveBtn.style.display = crystal ? "" : "none";
+    proveBtn.innerText = count > 0 ? `Prove Selected (${count})` : "Prove (recommended set)";
+  }
+}
+
+// Captures the full evidence set for reports that were converted without it. With nothing selected it
+// asks the server for the recommended set: every report whose first pass left a question open, plus a
+// 5% control sample of the clean ones — without the control, "clean" is an assertion, not a measurement.
+async function proveSelectedReports() {
+  if (!currentRun) return;
+
+  let ids = Array.from(selectedReportIds);
+  let how = `${ids.length} selected report(s)`;
+
+  if (ids.length === 0) {
+    let selection;
+    try {
+      selection = await Api.getCrystalProofSelection(currentRun.id);
+    } catch (err) {
+      showToast(err?.message || "Could not work out which reports to prove.", true);
+      return;
+    }
+    ids = (selection?.reports || []).map(r => r.reportId);
+    if (ids.length === 0) {
+      showToast("Nothing to prove: no report has been converted yet.");
+      return;
+    }
+    how = `${selection.flaggedCount} report(s) that need a closer look and ${selection.controlCount} clean control(s)`;
+    if (!confirm(`Prove ${how}?\n\nEach one is converted again with every snapshot and diff image, which takes longer than the first pass.`)) {
+      return;
+    }
+  }
+
+  try {
+    await Api.proveCrystalReports(currentRun.id, ids);
+    showToast(`Proving ${how}. The conversion runs in the background; the rows update as it goes.`);
+  } catch (err) {
+    showToast(err?.message || "The proving pass could not be started.", true);
   }
 }
 

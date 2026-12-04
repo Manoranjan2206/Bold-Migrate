@@ -6,7 +6,7 @@ namespace BoldMigrate.Core;
 public record EventDefinition(string Code, string Level, string Description);
 
 /// <summary>
-/// Public contract event codes used across logging and telemetry per the Bold Migrate specification.
+/// Public contract event codes used across logging and telemetry per the Bold Reports Migrate specification.
 /// A code MUST NOT change meaning between releases. A code that becomes obsolete is retired, not reused.
 /// </summary>
 public static class EventCodes
@@ -100,6 +100,9 @@ public static class EventCodes
     public const string ValdNoDestRender = "VALD-NO-DEST-RENDER";
     public const string ValdStagedRenderErr = "VALD-STAGED-RENDER-ERR";
     public const string ValdError = "VALD-ERROR";
+    public const string ValdAiStart = "VALD-AI-START";
+    public const string ValdAiVerdict = "VALD-AI-VERDICT";
+    public const string ValdAiFail = "VALD-AI-FAIL";
     public const string CutDeltaEdit = "CUT-DELTA-EDIT";
     public const string RetryError = "RETRY-ERROR";
 
@@ -179,6 +182,9 @@ public static class EventCodes
         [ValdNoDestRender] = new(ValdNoDestRender, "Warning", "Destination server could not render the report for comparison"),
         [ValdStagedRenderErr] = new(ValdStagedRenderErr, "Warning", "Local staged preview render failed during validation"),
         [ValdError] = new(ValdError, "Error", "Background validation failed with an unhandled error"),
+        [ValdAiStart] = new(ValdAiStart, "Information", "An on-demand AI visual review was requested for one report"),
+        [ValdAiVerdict] = new(ValdAiVerdict, "Information", "An AI visual review returned a verdict, with provider, model and token counts"),
+        [ValdAiFail] = new(ValdAiFail, "Warning", "An AI visual review failed; the report's own validation result is unchanged"),
         [CutDeltaEdit] = new(CutDeltaEdit, "Warning", "Delta sync preserved an unsynced local designer edit"),
         [RetryError] = new(RetryError, "Error", "Background retry of failed items encountered an unhandled error")
     };

@@ -1,7 +1,7 @@
 ---
 name: frontend-ui-engineer
 role: Frontend UI & Visualization Engineer
-description: Specialist agent for the Bold Migrate vanilla HTML/CSS/JS SPA, design tokens, modals, and Bold Reports Viewer/Designer integration.
+description: Specialist agent for the Bold Reports Migrate vanilla HTML/CSS/JS SPA, design tokens, modals, and Bold Reports Viewer/Designer integration.
 ---
 
 # Frontend UI & Visualization Engineer

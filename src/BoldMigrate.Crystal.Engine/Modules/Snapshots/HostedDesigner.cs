@@ -31,6 +31,45 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
         /// <param name="report">the main report's file name (in <paramref name="folder"/>)</param>
         public static DesignerResult Capture(string host, string browser, string licenseFile, string folder, string report, string designerPng, string viewerPng, bool viewer, int maxSeconds, string viewerParameters = null)
         {
+            // The browser profile used to be keyed on the random debug port and deleted afterwards, so every
+            // report started from an empty cache and re-fetched Bold's scripts from the CDN — including the
+            // multi-megabyte designer bundle. On a slow, proxied or firewalled network that fetch is the
+            // single largest cost of a conversion, and when it fails the retry loops below pay it again.
+            // A reused profile keeps the HTTP cache; Chromium will not share one user-data-dir between live
+            // processes, so concurrent conversions take different slots.
+            using (ProfileLease lease = ProfileLease.Acquire())
+            {
+                DesignerResult result = CaptureOnce(host, browser, licenseFile, folder, report, designerPng, viewerPng, viewer, maxSeconds, viewerParameters, lease.Path);
+
+                // A cached script that will not parse looks exactly like a CDN outage. If the profile was a
+                // reused one, give it one clean run before believing the network is at fault.
+                if (lease.Reused && !result.NetworkBlocked && ScriptLoadFailure(result))
+                {
+                    double spent = result.Seconds;
+                    lease.Wipe();
+                    result = CaptureOnce(host, browser, licenseFile, folder, report, designerPng, viewerPng, viewer, maxSeconds, viewerParameters, lease.Path);
+                    result.Seconds += spent;
+                }
+
+                if (!result.NetworkBlocked && ScriptLoadFailure(result))
+                {
+                    lease.Discard();
+                }
+                return result;
+            }
+        }
+
+        /// <summary>The designer or viewer page loaded without Bold's scripts — a cold cache, a blocked CDN, or a damaged profile.</summary>
+        static bool ScriptLoadFailure(DesignerResult result) =>
+            result != null &&
+            result.Errors.Concat(result.ViewerErrors).Any(e =>
+                (e ?? string.Empty).IndexOf("is not defined", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (e ?? string.Empty).IndexOf("Failed to load", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (e ?? string.Empty).IndexOf("Unexpected token '<'", StringComparison.Ordinal) >= 0 ||
+                (e ?? string.Empty).IndexOf("scripts come from", StringComparison.OrdinalIgnoreCase) >= 0);
+
+        static DesignerResult CaptureOnce(string host, string browser, string licenseFile, string folder, string report, string designerPng, string viewerPng, bool viewer, int maxSeconds, string viewerParameters, string profile)
+        {
             var result = new DesignerResult { Png = designerPng, ViewerPng = viewerPng };
             browser = browser ?? FindBrowser();
             if (host == null || !File.Exists(host))
@@ -46,7 +85,6 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
             var clock = Stopwatch.StartNew();
             int hostPort = FreePort(), debugPort = FreePort();
             string baseUrl = "http://127.0.0.1:" + hostPort;
-            string profile = Path.Combine(Path.GetTempPath(), "RptToRdlStudio-browser-" + debugPort);
             Process hostProcess = null, browserProcess = null;
             var hostLog = new List<string>();
             try
@@ -79,6 +117,16 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
                 {
                     page.Send("Page.enable");
                     page.Send("Runtime.enable");
+                    // Network events are what tell a blocked CDN apart from a slow one. Without them a
+                    // firewalled network costs the full page timeout on every one of the attempts below.
+                    try
+                    {
+                        page.Send("Network.enable");
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // An older browser without the domain: the retry loops behave as they always did.
+                    }
                     page.Send("Emulation.setDeviceMetricsOverride", new Dictionary<string, object> { ["width"] = 1600, ["height"] = 1000, ["deviceScaleFactor"] = 1, ["mobile"] = false });
 
                     // 1. The designer opens the report.
@@ -89,8 +137,12 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
                     {
                         Navigate(page, baseUrl + "/designer.html?report=" + Uri.EscapeDataString(report));
                         settled = WaitFor(page, "window.__state && (__state.opened || __state.errors.length > 0)", maxSeconds);
-                        Thread.Sleep(2500);
+                        Settle(page, 2500);
                         state = Evaluate(page, "({opened: __state.opened, errors: __state.errors, dialogs: " + Dialogs + "})");
+                        if (Blocked(page, result, result.Errors, "designer"))
+                        {
+                            break;
+                        }
                         if (state == null || !Strings(state, "errors").Any(e => e.Contains("is not defined") || e.Contains("Failed to load") || e.Contains("Unexpected token '<'")))
                         {
                             break;
@@ -129,8 +181,12 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
                             Navigate(page, baseUrl + "/viewer.html?report=" + Uri.EscapeDataString(report) +
                                 (viewerParameters == null ? string.Empty : "&params=" + Uri.EscapeDataString(viewerParameters)));
                             rendered = WaitFor(page, "window.__state && (__state.rendered || __state.errors.length > 0)", 180);
-                            Thread.Sleep(1500);
+                            Settle(page, 1500);
                             view = Evaluate(page, "({errors: __state.errors})");
+                            if (Blocked(page, result, result.ViewerErrors, "viewer"))
+                            {
+                                break;
+                            }
                             if (view == null || !Strings(view, "errors").Any(e => e.Contains("is not defined") || e.Contains("Failed to load")))
                             {
                                 break;
@@ -194,13 +250,157 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
                     ProcessRunner.Kill(hostProcess.Id);
                 }
                 result.Seconds = clock.Elapsed.TotalSeconds;
+            }
+        }
+
+        /// <summary>
+        /// An exclusive claim on one reusable headless-browser profile. Chromium refuses to start against a
+        /// user-data-dir another live process holds, so concurrent conversions each take their own numbered
+        /// slot; the lock file is what makes "taken" visible across processes, since the worker is one process
+        /// per report. Profiles survive the run on purpose — that cached CDN bundle is the whole point.
+        /// </summary>
+        internal sealed class ProfileLease : IDisposable
+        {
+            const int MaxSlots = 32;
+            const int StaleDays = 7;
+
+            FileStream _claim;
+            bool _discard;
+
+            ProfileLease(string path, FileStream claim, bool reused)
+            {
+                Path = path;
+                _claim = claim;
+                Reused = reused;
+            }
+
+            public string Path { get; }
+
+            /// <summary>True when this slot already held a profile, so its HTTP cache is warm.</summary>
+            public bool Reused { get; private set; }
+
+            public static ProfileLease Acquire()
+            {
+                string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "BoldMigrate-browser-profiles");
                 try
                 {
-                    Directory.Delete(profile, true);
+                    Directory.CreateDirectory(root);
+                    PruneStale(root);
                 }
-                catch
+                catch (IOException)
                 {
-                    // The browser may still hold files for a moment; the temporary profile is left behind then.
+                    // Fall through: a slot may still be usable.
+                }
+
+                for (int slot = 0; slot < MaxSlots; slot++)
+                {
+                    string path = System.IO.Path.Combine(root, "slot-" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    try
+                    {
+                        bool reused = Directory.Exists(path);
+                        Directory.CreateDirectory(path);
+                        // Held open for the whole capture: another process trying this slot fails here and moves on.
+                        var claim = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                        return new ProfileLease(path, claim, reused);
+                    }
+                    catch (IOException)
+                    {
+                        // In use by another conversion.
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        // Not ours to take.
+                    }
+                }
+
+                // Every slot is busy: fall back to a throwaway profile rather than refusing to render.
+                string temporary = System.IO.Path.Combine(root, "overflow-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(temporary);
+                return new ProfileLease(temporary, null, false) { _discard = true };
+            }
+
+            /// <summary>Empties this slot now and keeps the lease, so the caller can retry on a clean profile.</summary>
+            public void Wipe()
+            {
+                Delete(Path);
+                try
+                {
+                    Directory.CreateDirectory(Path);
+                }
+                catch (IOException)
+                {
+                    // The retry will report its own failure.
+                }
+                Reused = false;
+            }
+
+            /// <summary>Marks the profile as not worth keeping; it is removed when the lease is released.</summary>
+            public void Discard() => _discard = true;
+
+            public void Dispose()
+            {
+                if (_claim != null)
+                {
+                    try
+                    {
+                        _claim.Dispose();
+                    }
+                    catch (IOException)
+                    {
+                        // Already gone.
+                    }
+                    _claim = null;
+                }
+                if (_discard)
+                {
+                    Delete(Path);
+                }
+            }
+
+            static void PruneStale(string root)
+            {
+                DateTime cutoff = DateTime.UtcNow.AddDays(-StaleDays);
+                foreach (string path in Directory.GetDirectories(root))
+                {
+                    try
+                    {
+                        if (Directory.GetLastWriteTimeUtc(path) >= cutoff)
+                        {
+                            continue;
+                        }
+                        // Only remove one nothing else is holding.
+                        using (new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                        {
+                            Delete(path);
+                        }
+                    }
+                    catch (IOException)
+                    {
+                        // In use, or already being removed by another conversion.
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        // Not ours.
+                    }
+                }
+            }
+
+            static void Delete(string path)
+            {
+                try
+                {
+                    if (Directory.Exists(path))
+                    {
+                        Directory.Delete(path, true);
+                    }
+                }
+                catch (IOException)
+                {
+                    // The browser can hold a file for a moment after it exits; the next sweep takes it.
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // Likewise.
                 }
             }
         }
@@ -220,7 +420,8 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
             if (EnvFile.Parse(text).Value(EnvFile.LicenseKey) is string envKey)
             {
                 info.EnvironmentVariables[EnvFile.LicenseKey] = envKey;
-                info.EnvironmentVariables[EnvFile.LicenseOffline] = EnvFile.IsTrue(EnvFile.Parse(text).Value(EnvFile.LicenseOffline)) ? "1" : "0";
+                info.EnvironmentVariables[EnvFile.LicenseOffline] =
+                    EnvFile.IsOfflineValidation(EnvFile.Parse(text).Value(EnvFile.LicenseOffline)) ? "1" : "0";
                 return;
             }
             Match key = Regex.Match(text, "\"LicenseKey\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.IgnoreCase);
@@ -259,11 +460,82 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
             page.Send("Page.navigate", new Dictionary<string, object> { ["url"] = url });
         }
 
+        /// <summary>
+        /// True when the network refused a script or the page itself. Loading the page again cannot reach a
+        /// CDN that is blocked, proxied or unreachable, so this ends the attempt loop and says so plainly
+        /// rather than letting the operator read "the designer did not open the report" three times over.
+        /// </summary>
+        static bool Blocked(Cdp page, DesignerResult result, List<string> errors, string what)
+        {
+            if (page.BlockedLoads.Count == 0)
+            {
+                return false;
+            }
+            result.NetworkBlocked = true;
+            errors.Add("the " + what + "'s scripts did not load (" + string.Join("; ", page.BlockedLoads.Distinct().Take(3)) +
+                       "): Bold's scripts come from cdn.boldreports.com, so check the proxy, firewall or internet connection");
+            return true;
+        }
+
+        /// <summary>
+        /// Waits until the page has stopped changing, for at most <paramref name="capMs"/> milliseconds.
+        /// The designer and viewer pages already raise their own "opened" and "rendered" signals; the
+        /// fixed sleeps that followed them were paint-settle guesses, paid in full on every report even
+        /// when the page had finished in a fraction of the time. This asks the page instead: two
+        /// animation frames for the paint it last scheduled, then a DOM that has stopped growing.
+        /// The old sleep stays as the ceiling, so this path can only be faster, never slower.
+        /// </summary>
+        static void Settle(Cdp page, int capMs)
+        {
+            DateTime end = DateTime.Now.AddMilliseconds(capMs);
+
+            // Two frames: whatever the last script scheduled has been laid out and painted.
+            Evaluate(page, "(window.__bmPaint = 0, requestAnimationFrame(() => requestAnimationFrame(() => window.__bmPaint = 1)), {started: true})");
+            while (DateTime.Now < end)
+            {
+                Dictionary<string, object> painted = Evaluate(page, "({done: window.__bmPaint === 1})");
+                if (painted == null || Flag(painted, "done"))
+                {
+                    break;
+                }
+                Thread.Sleep(60);
+            }
+
+            string previous = null;
+            int stable = 0;
+            while (DateTime.Now < end)
+            {
+                Thread.Sleep(150);
+                Dictionary<string, object> shape = Evaluate(page,
+                    "({n: document.getElementsByTagName('*').length, t: ((document.body && document.body.innerText) || '').length})");
+                if (shape == null)
+                {
+                    continue;
+                }
+                string now = Convert.ToString(shape["n"]) + ":" + Convert.ToString(shape["t"]);
+                if (now == previous)
+                {
+                    // Two readings the same: the page is not still drawing itself.
+                    if (++stable >= 2) return;
+                }
+                else
+                {
+                    stable = 0;
+                    previous = now;
+                }
+            }
+        }
+
         static bool WaitFor(Cdp page, string condition, int seconds)
         {
             DateTime end = DateTime.Now.AddSeconds(seconds);
             while (DateTime.Now < end)
             {
+                // A script that the network refused is never going to arrive: stop waiting for it.
+                if (page.BlockedLoads.Count > 0)
+                {
+                    return false;
+                }
                 try
                 {
                     var value = page.Send("Runtime.evaluate", new Dictionary<string, object> { ["expression"] = "!!(" + condition + ")", ["returnByValue"] = true });
