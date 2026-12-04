@@ -152,6 +152,12 @@ public sealed class AiVisualValidator
         verdict.Summary = parsed.Summary;
         verdict.RecommendedAction = parsed.RecommendedAction;
         verdict.DifferencesJson = parsed.DifferencesJson;
+        verdict.LayoutSimilarity = parsed.LayoutSimilarity;
+        verdict.ContentSimilarity = parsed.ContentSimilarity;
+        verdict.SourceDataPoints = parsed.SourceDataPoints;
+        verdict.MatchedDataPoints = parsed.MatchedDataPoints;
+        verdict.DataComplete = parsed.DataComplete;
+        verdict.MissingDataJson = parsed.MissingDataJson;
         verdict.Status = "Ok";
 
         if (!images.DiffAttached && verdict.Summary.Length > 0)
@@ -163,7 +169,8 @@ public sealed class AiVisualValidator
 
         _logger.Log(LogLevel.Information, EventCodes.ValdAiVerdict, run.Id,
             $"AI visual review of '{report.Name}': {verdict.Verdict}, layout-only {verdict.LayoutOnly}, "
-            + $"model score {verdict.SimilarityScore:0}, {provider.ProviderId}/{provider.Model}, "
+            + $"model score {verdict.SimilarityScore:0}, data {verdict.MatchedDataPoints?.ToString() ?? "?"}/{verdict.SourceDataPoints?.ToString() ?? "?"} matched, "
+            + $"{provider.ProviderId}/{provider.Model}, "
             + $"{verdict.InputTokens?.ToString() ?? "?"} in / {verdict.OutputTokens?.ToString() ?? "?"} out tokens.",
             itemPath: report.SourcePath, durationMs: result.DurationMs, outcome: verdict.Verdict);
 
@@ -203,7 +210,8 @@ public sealed class AiVisualValidator
             SystemPrompt = AiVisualPrompt.System(),
             UserText = AiVisualPrompt.Context(report, run.SourceKind, validation, facts, findings, images.DiffAttached),
             Images = attachments,
-            MaxOutputTokens = 2048
+            // The missing-data inventory lists items one by one; 2048 cut it short on dense reports.
+            MaxOutputTokens = 4096
         };
     }
 

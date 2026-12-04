@@ -53,7 +53,7 @@ public sealed class GeminiVisionProvider : AiVisionProviderBase
         if (request.StructuredOutput)
         {
             generationConfig["responseMimeType"] = "application/json";
-            generationConfig["responseSchema"] = AiVerdictSchema.ForGemini();
+            generationConfig["responseSchema"] = request.EffectiveSchema.ForGemini();
         }
 
         return new JsonObject

@@ -85,6 +85,10 @@ public static class EventCodes
     public const string ConvTimeout = "CONV-TIMEOUT";
     public const string ConvPreflight = "CONV-PREFLIGHT";
     public const string ConvAiAttempt = "CONV-AI-ATTEMPT";
+    public const string ConvAiRestructure = "CONV-AI-RESTRUCTURE";
+    public const string ConvAiRestructureFail = "CONV-AI-RESTRUCTURE-FAIL";
+    public const string ConvAiRestructureAccept = "CONV-AI-RESTRUCTURE-ACCEPT";
+    public const string ConvAiRestructureRevert = "CONV-AI-RESTRUCTURE-REVERT";
     public const string FidRecorded = "FID-RECORDED";
 
     // Operational Stage Diagnostics & Errors

@@ -221,6 +221,67 @@ public class AiProviderTests
         var sent = JsonNode.Parse(handler.LastBody!)!.AsObject();
         Assert.False(sent.ContainsKey("tools"));
     }
+
+    private const string AnthropicUnauthorised =
+        """{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}""";
+
+    private static async Task<string> AnthropicRejects(string apiKey)
+    {
+        var handler = new StubHandler(AnthropicUnauthorised, HttpStatusCode.Unauthorized);
+        var provider = new AnthropicVisionProvider(new HttpClient(handler), apiKey, "test-model", 30);
+
+        var result = await provider.TestKeyAsync(CancellationToken.None);
+
+        Assert.False(result.Success);
+        return result.Message;
+    }
+
+    [Theory]
+    // A Claude Code / Claude desktop sign-in token, the easiest thing to mistake for an API key.
+    [InlineData("sk-ant-oat01-aaaaaaaaaaaaaaaaaaaaaaaa", "subscription sign-in token")]
+    // An Admin key: real, but not a credential the Messages API takes.
+    [InlineData("sk-ant-adm01-aaaaaaaaaaaaaaaaaaaaaaaa", "Admin key")]
+    // Anything that is not an Anthropic key at all.
+    [InlineData("sk-proj-aaaaaaaaaaaaaaaaaaaaaaaaaaaa", "begins with sk-ant-")]
+    // Correctly shaped, so the key itself is the problem rather than its kind.
+    [InlineData("sk-ant-api03-aaaaaaaaaaaaaaaaaaaaaaaa", "revoked")]
+    public async Task A401NamesTheKindOfKeyItWasGivenInsteadOfRelayingTheProviderAlone(
+        string apiKey, string expected)
+    {
+        var message = await AnthropicRejects(apiKey);
+
+        // Anthropic's own words stay, because they are what the operator will search for.
+        Assert.Contains("401", message, StringComparison.Ordinal);
+        Assert.Contains("invalid x-api-key", message, StringComparison.Ordinal);
+        Assert.Contains(expected, message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task TheAuthFailureHintNeverRepeatsAnyPartOfTheKey()
+    {
+        const string key = "sk-ant-oat01-zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz";
+
+        var message = await AnthropicRejects(key);
+
+        Assert.DoesNotContain(key, message, StringComparison.Ordinal);
+        Assert.DoesNotContain("zzzz", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AStatusOtherThan401Or403GetsNoKeyShapeHint()
+    {
+        // A missing model is not a credential problem, so guessing at the key would mislead.
+        var handler = new StubHandler(
+            """{"type":"error","error":{"type":"not_found_error","message":"model: nope"}}""",
+            HttpStatusCode.NotFound);
+        var provider = new AnthropicVisionProvider(
+            new HttpClient(handler), "sk-ant-oat01-aaaaaaaaaaaa", "nope", 30);
+
+        var result = await provider.TestKeyAsync(CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.DoesNotContain("subscription", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public class AiJsonExtractorTests

@@ -40,6 +40,7 @@ public static class ErrorCatalogue
     public const string Ai001 = "AI-001";
     public const string Ai002 = "AI-002";
     public const string Ai003 = "AI-003";
+    public const string Ai004 = "AI-004";
 
     // Destination Server Errors (DST)
     public const string Dst001 = "DST-001";
@@ -298,7 +299,12 @@ public static class ErrorCatalogue
             Ai003,
             "AI Review",
             "The AI provider could not be reached within the timeout",
-            "The AI provider could not be reached: {reason} The report's own validation result is unaffected.")
+            "The AI provider could not be reached: {reason} The report's own validation result is unaffected."),
+        [Ai004] = new(
+            Ai004,
+            "AI Review",
+            "An AI restructure of a converted report cannot start, or none of its edits could be applied safely",
+            "The AI restructure of '{reportName}' was not applied: {reason} The staged RDL is unchanged.")
     };
 
     /// <summary>

@@ -31,6 +31,36 @@ public sealed class AnthropicVisionProvider : AiVisionProviderBase
         message.Headers.TryAddWithoutValidation("anthropic-version", AnthropicVersion);
     }
 
+    /// <summary>
+    /// Anthropic answers every unusable credential with the same "invalid x-api-key", which leaves
+    /// an operator who pasted a real-looking string with nowhere to go. The prefix says which kind
+    /// of string it is, and the kinds fail for different reasons, so name the kind. Only the kind
+    /// is reported — never the key, never a fragment of it.
+    /// </summary>
+    protected override string? DescribeAuthFailure()
+    {
+        if (ApiKey.StartsWith("sk-ant-oat", StringComparison.OrdinalIgnoreCase))
+        {
+            return "That key is a Claude subscription sign-in token (sk-ant-oat…), which the "
+                 + "Anthropic API does not accept. Create an API key at console.anthropic.com.";
+        }
+
+        if (ApiKey.StartsWith("sk-ant-adm", StringComparison.OrdinalIgnoreCase))
+        {
+            return "That key is an Anthropic Admin key (sk-ant-adm…). Admin keys manage an "
+                 + "organisation and cannot call the Messages API; use an API key (sk-ant-api…).";
+        }
+
+        if (!ApiKey.StartsWith("sk-ant-", StringComparison.OrdinalIgnoreCase))
+        {
+            return "An Anthropic API key begins with sk-ant-; this one does not, so it is likely "
+                 + "a key for another service or an incomplete copy.";
+        }
+
+        return "The key is shaped like an Anthropic API key, so it has most likely been revoked, "
+             + "or belongs to an organisation or workspace without access to this model.";
+    }
+
     protected override JsonObject BuildBody(AiVisionRequest request)
     {
         var content = ImageAndLabelParts(
@@ -64,15 +94,15 @@ public sealed class AnthropicVisionProvider : AiVisionProviderBase
             {
                 new JsonObject
                 {
-                    ["name"] = AiVerdictSchema.ToolName,
-                    ["description"] = AiVerdictSchema.ToolDescription,
-                    ["input_schema"] = AiVerdictSchema.Canonical()
+                    ["name"] = request.EffectiveSchema.Name,
+                    ["description"] = request.EffectiveSchema.Description,
+                    ["input_schema"] = request.EffectiveSchema.Canonical()
                 }
             };
             body["tool_choice"] = new JsonObject
             {
                 ["type"] = "tool",
-                ["name"] = AiVerdictSchema.ToolName
+                ["name"] = request.EffectiveSchema.Name
             };
         }
 

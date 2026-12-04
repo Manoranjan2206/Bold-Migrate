@@ -127,6 +127,7 @@ builder.Services.AddSingleton<BoldMigrate.Engine.Ai.LocalClaudeKeyLocator>(sp =>
         sp.GetService<ILogger<BoldMigrate.Engine.Ai.LocalClaudeKeyLocator>>()));
 builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiProviderFactory>();
 builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiVisualValidator>();
+builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiRdlRestructurer>();
 
 // Orchestrator (Single instance hosted background service)
 builder.Services.AddSingleton<MigrationOrchestrator>();
@@ -363,6 +364,18 @@ using (var scope = app.Services.CreateScope())
                 CreatedUtc TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS IX_AiVisualVerdicts_RunId_CatalogItemId ON AiVisualVerdicts (RunId, CatalogItemId);");
+
+        // The similarity breakdown and missing-data inventory came after the table did. Nullable,
+        // so a verdict recorded before them reads back as "not measured" rather than as zero.
+        await EnsureColumnsAsync(conn, "AiVisualVerdicts",
+        [
+            ("LayoutSimilarity", "REAL NULL"),
+            ("ContentSimilarity", "REAL NULL"),
+            ("SourceDataPoints", "INTEGER NULL"),
+            ("MatchedDataPoints", "INTEGER NULL"),
+            ("DataComplete", "INTEGER NULL"),
+            ("MissingDataJson", "TEXT NULL")
+        ]);
     }
     catch (Exception ex)
     {

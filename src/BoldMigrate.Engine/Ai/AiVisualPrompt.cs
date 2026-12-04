@@ -45,6 +45,26 @@ public static class AiVisualPrompt
         - Broken images, placeholder boxes, "#Error", "#N/A" or an error banner.
         - Content that is cut off, overlapping or unreadable in one image but not the other.
 
+        How to compare. Follow these steps in order:
+        1. Work out which part of the report BOTH images show. Compare only inside that shared
+           area. Content that one image shows and the other does not, because it was cut off or
+           the viewer scrolled, is NOT missing data; say so in the summary instead.
+        2. Inventory the source inside that area: every column header, row label, data value,
+           total and subtotal, chart, image, title and parameter caption. That count is
+           sourceDataPoints. Count a repeated label once per place it appears.
+        3. Find each one in the Bold Reports image. It matches only if it reads identically: the
+           same digits, sign, decimal places, currency symbol and date format. That count is
+           matchedDataPoints.
+        4. Every item you could not find at all goes in missingData, with its text exactly as the
+           source shows it. An item that IS present but reads differently is not missing: list it
+           in differences as a text-difference or data-difference.
+        5. Score layoutSimilarity on arrangement alone and contentSimilarity on what reads the
+           same, then give the overall similarityScore, weighing content above layout. A report
+           with every number right in a shifted layout is far more similar than one in a perfect
+           layout with a wrong total.
+        6. Set dataComplete true only when missingData is empty and matchedDataPoints equals
+           sourceDataPoints.
+
         Rules you must follow:
         - Never report a difference you cannot point at in the images. If you are unsure, do not
           list it. A short, correct list is worth far more than a long, speculative one.
@@ -56,6 +76,21 @@ public static class AiVisualPrompt
           the verdict Unusable and say which image. Do not invent differences to fill the answer.
         - Judge only what the images show. The numbers you are given are context, not the answer.
         """;
+
+    /// <summary>
+    /// The built-in comparison procedure in the operator's words, shown in the compare view so
+    /// the numbers can be read knowing how they were produced. Mirrors the numbered steps in
+    /// <see cref="System"/>; a test keeps the two in step.
+    /// </summary>
+    public static readonly IReadOnlyList<string> OperatorSteps =
+    [
+        "Find the part of the report both images show, and compare only there — content cut off or scrolled out of one image is not counted as missing.",
+        "Inventory every column header, row label, value, total, chart, image, title and parameter caption in the source.",
+        "Look for each one in the Bold Reports render. It matches only if it reads identically: digits, sign, decimals, currency and date format.",
+        "List anything not found at all as missing data. Something present but reading differently is a difference, not missing.",
+        "Score layout and content separately, then overall, weighing content above layout.",
+        "Call the data complete only when nothing is missing and every inventoried item matched."
+    ];
 
     public static string SourceLabel(SourceKind kind) =>
         kind is SourceKind.CrystalFolder or SourceKind.CrystalUpload

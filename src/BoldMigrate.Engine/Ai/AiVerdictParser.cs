@@ -62,9 +62,46 @@ public static class AiVerdictParser
                 }
             }
 
+            verdict.LayoutSimilarity = OptionalNumber(root, "layoutSimilarity") is { } layout ? Math.Clamp(layout, 0, 100) : null;
+            verdict.ContentSimilarity = OptionalNumber(root, "contentSimilarity") is { } content ? Math.Clamp(content, 0, 100) : null;
+
+            var sourcePoints = OptionalNumber(root, "sourceDataPoints") is { } sp ? (int?)Math.Max(0, (int)Math.Round(sp)) : null;
+            var matchedPoints = OptionalNumber(root, "matchedDataPoints") is { } mp ? (int?)Math.Max(0, (int)Math.Round(mp)) : null;
+            // "Found 52 of 50" is a counting slip, not evidence of extra data; cap it.
+            if (sourcePoints.HasValue && matchedPoints > sourcePoints) matchedPoints = sourcePoints;
+            verdict.SourceDataPoints = sourcePoints;
+            verdict.MatchedDataPoints = matchedPoints;
+
+            List<AiMissingData>? missing = null;
+            if (root.TryGetProperty("missingData", out var missingArray) && missingArray.ValueKind == JsonValueKind.Array)
+            {
+                missing = [];
+                foreach (var item in missingArray.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    missing.Add(new AiMissingData
+                    {
+                        Kind = Pick(item, "kind", AiVerdictSchema.MissingKinds, "other"),
+                        Region = Pick(item, "region", AiVerdictSchema.Regions, "unknown"),
+                        Description = Text(item, "description"),
+                        SourceText = Text(item, "sourceText")
+                    });
+                }
+            }
+
+            verdict.DataComplete = root.TryGetProperty("dataComplete", out _) ? Boolean(root, "dataComplete") : null;
+
+            // The list is the specific claim. A model that names missing data has said the data is
+            // incomplete, whatever its boolean says — and one that names none but counted fewer
+            // matches than items has found a gap it could not name, which is still a gap.
+            if (missing is { Count: > 0 }) verdict.DataComplete = false;
+            else if (verdict.DataComplete == true && sourcePoints.HasValue && matchedPoints < sourcePoints) verdict.DataComplete = false;
+
+            verdict.MissingDataJson = missing == null ? null : JsonSerializer.Serialize(missing);
+
             // A model that says "layout only" and then lists a missing element or a changed number
             // has contradicted itself. The differences are the specific claim, so they win.
-            if (verdict.LayoutOnly && differences.Any(IsContentDifference))
+            if (verdict.LayoutOnly && (differences.Any(IsContentDifference) || missing is { Count: > 0 }))
             {
                 verdict.LayoutOnly = false;
             }
@@ -90,6 +127,33 @@ public static class AiVerdictParser
         {
             return [];
         }
+    }
+
+    /// <summary>The missing-data list, or null when the verdict never measured it.</summary>
+    public static IReadOnlyList<AiMissingData>? ReadMissingData(string? missingDataJson)
+    {
+        if (missingDataJson == null) return null;
+        if (string.IsNullOrWhiteSpace(missingDataJson)) return [];
+        try
+        {
+            return JsonSerializer.Deserialize<List<AiMissingData>>(missingDataJson) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static double? OptionalNumber(JsonElement parent, string name)
+    {
+        if (!parent.TryGetProperty(name, out var value)) return null;
+        return value.ValueKind switch
+        {
+            JsonValueKind.Number => value.TryGetDouble(out var number) ? number : null,
+            JsonValueKind.String => double.TryParse(value.GetString(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : null,
+            _ => null
+        };
     }
 
     private static bool IsContentDifference(AiVisualDifference d) =>

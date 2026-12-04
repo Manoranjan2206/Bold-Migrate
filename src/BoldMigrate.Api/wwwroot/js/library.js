@@ -72,6 +72,7 @@ async function refreshLibraryState() {
     } else {
       resetFidelityState();
     }
+    refreshAiRestructurePanel();
     const assessSub = document.getElementById("assess-subtitle");
     if (assessSub) {
       assessSub.textContent = isConvertedRun()
@@ -759,6 +760,180 @@ async function recheckEstate() {
     },
     "Re-evaluating compatibility rules across staged reports..."
   );
+}
+
+// -----------------------------------------------------------------------------
+// Step 2: AI restructure of converted reports below 100%. On demand: the button starts it, the
+// server works through the reports one at a time, and each result stays a candidate until the
+// operator accepts it in that report's Compare view, AI Restructure tab.
+// -----------------------------------------------------------------------------
+let aiRestructurePollTimer = null;
+let aiRestructureRunId = null;
+
+async function refreshAiRestructurePanel() {
+  const card = document.getElementById("assess-ai-restructure-card");
+  if (!card) return;
+
+  if (!currentRun || !isConvertedRun()) {
+    card.style.display = "none";
+    stopAiRestructurePolling();
+    return;
+  }
+
+  const runId = currentRun.id;
+  let data;
+  try {
+    data = await Api.getAiRestructureStatus(runId);
+  } catch (err) {
+    card.style.display = "block";
+    setAiRestructureStatus("Could not load the AI restructure status: " + (err?.message || "unknown error"));
+    return;
+  }
+  if (!currentRun || currentRun.id !== runId) return;
+
+  if (!data || data.applicable === false) {
+    card.style.display = "none";
+    return;
+  }
+
+  card.style.display = "block";
+  renderAiRestructurePanel(data);
+
+  if (data.running) {
+    startAiRestructurePolling(runId);
+  } else if (aiRestructureRunId === runId && aiRestructurePollTimer) {
+    stopAiRestructurePolling();
+    showToast("AI restructure finished. Review each candidate in its Compare view, AI Restructure tab.");
+  }
+}
+
+function setAiRestructureStatus(text) {
+  const el = document.getElementById("assess-ai-restructure-status");
+  if (el) el.textContent = text;
+}
+
+function renderAiRestructurePanel(data) {
+  const eligible = Array.isArray(data.eligible) ? data.eligible : [];
+  const plans = Array.isArray(data.plans) ? data.plans : [];
+  const count = s => plans.filter(p => p.status === s).length;
+  const ready = count("Ready"), accepted = count("Accepted"), failed = count("Failed"), none = count("NoChanges");
+
+  const btn = document.getElementById("btn-ai-restructure-bulk");
+  if (btn) {
+    // A report with a candidate waiting, or whose last attempt found no applicable edit, is not
+    // re-sent in bulk: the operator reviews it, or retries it on its own from the Compare view.
+    const pending = eligible.filter(id => !plans.some(p => p.reportId === id && (p.status === "Ready" || p.status === "NoChanges")));
+    btn.dataset.pending = JSON.stringify(pending);
+    btn.disabled = data.running || !data.configured || pending.length === 0;
+    btn.innerText = data.running
+      ? "Restructuring…"
+      : pending.length > 0
+        ? `AI-restructure ${pending.length} report(s) below 100%`
+        : "AI-restructure reports below 100%";
+    btn.title = !data.configured
+      ? (data.reason || "Add an AI provider key in Settings, AI Review.")
+      : `Sends each report's unmapped constructs and RDL (connection strings withheld) to the AI, one report at a time. Counts against the run's limit of ${data.maxPerRun ?? "?"} AI calls.`;
+  }
+
+  let status;
+  if (!data.configured) {
+    status = `${eligible.length} report(s) converted below 100%. Add an AI provider key in Settings, AI Review, to restructure them.`;
+  } else if (data.running) {
+    status = `Restructuring one report at a time… ${plans.length} plan(s) so far. Nothing is applied until you accept it.`;
+  } else if (eligible.length === 0 && plans.length === 0) {
+    status = "Every converted report mapped at 100%: nothing to restructure.";
+  } else {
+    const parts = [`${eligible.length} report(s) below 100%`];
+    if (ready) parts.push(`${ready} candidate(s) waiting for review`);
+    if (accepted) parts.push(`${accepted} accepted`);
+    if (none) parts.push(`${none} with no applicable edit`);
+    if (failed) parts.push(`${failed} failed`);
+    status = parts.join(" · ") + ". AI edits stay candidates until you accept them.";
+  }
+  setAiRestructureStatus(status);
+
+  const body = document.getElementById("assess-ai-restructure-body");
+  if (!body) return;
+  if (plans.length === 0) {
+    body.innerHTML = '<p style="margin:0;font-size:12.5px;color:var(--br-text-muted);">No report has been restructured yet.</p>';
+    return;
+  }
+
+  const sorted = [...plans].sort((a, b) => String(a.reportName || "").localeCompare(String(b.reportName || "")));
+  body.innerHTML = '<div class="table-scroll" style="max-height:240px;border:1px solid var(--br-border);border-radius:10px;background:var(--br-surface);">'
+    + "<table><thead><tr><th>Report</th><th>Result</th><th>Edits</th><th>Unresolved</th><th></th></tr></thead><tbody>"
+    + sorted.map(p => {
+      const pill = typeof aiRestructureStatusPill === "function" ? aiRestructureStatusPill(p.status) : escapeHtml(p.status || "");
+      return "<tr>"
+        + "<td><strong>" + escapeHtml(p.reportName || "") + "</strong>"
+        + (p.status === "Failed" && p.reason ? '<div style="font-size:11.5px;color:var(--br-text-secondary);">' + escapeHtml(p.reason) + "</div>" : "")
+        + "</td>"
+        + "<td>" + pill + "</td>"
+        + "<td>" + escapeHtml(String(p.applied ?? 0)) + " applied" + (p.skipped ? " · " + escapeHtml(String(p.skipped)) + " skipped" : "") + "</td>"
+        + "<td>" + escapeHtml(String(p.unresolvedCount ?? 0)) + "</td>"
+        + '<td style="text-align:right;"><button type="button" class="btn2 btn-sm" data-ai-restructure-open="' + escapeHtml(p.reportId) + '">Review</button></td>'
+        + "</tr>";
+    }).join("")
+    + "</tbody></table></div>";
+
+  body.querySelectorAll("[data-ai-restructure-open]").forEach(el => {
+    el.addEventListener("click", () => openVisualCompareModal(el.getAttribute("data-ai-restructure-open"), false, "restructure"));
+  });
+}
+
+function toggleAiRestructureBody() {
+  const body = document.getElementById("assess-ai-restructure-body");
+  const btn = document.getElementById("btn-toggle-ai-restructure-body");
+  if (!body) return;
+  const open = body.style.display === "none";
+  body.style.display = open ? "block" : "none";
+  if (btn) {
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.innerText = open ? "Results ▴" : "Results ▾";
+  }
+}
+
+async function runAiRestructureBelowFull() {
+  if (!currentRun || !isConvertedRun()) return;
+  const btn = document.getElementById("btn-ai-restructure-bulk");
+  let pending = [];
+  try { pending = JSON.parse(btn?.dataset.pending || "[]"); } catch { pending = []; }
+  if (pending.length === 0) {
+    showToast("No converted report below 100% is waiting for a restructure.");
+    return;
+  }
+
+  if (!confirm(`Ask the AI to restructure ${pending.length} report(s) converted below 100%?\n\n`
+    + "Each report's unmapped constructs and RDL (connection strings withheld) are sent to your AI provider, one report at a time. "
+    + "The results are candidates: no staged RDL changes until you accept it.")) {
+    return;
+  }
+
+  if (btn) { btn.disabled = true; btn.innerText = "Starting…"; }
+  try {
+    const res = await Api.runAiRestructureBulk(currentRun.id, pending);
+    showToast(res?.message || "AI restructure started.");
+    startAiRestructurePolling(currentRun.id);
+  } catch (err) {
+    showToast(err?.message || "The AI restructure could not start.", true);
+  }
+  await refreshAiRestructurePanel();
+}
+
+function startAiRestructurePolling(runId) {
+  if (aiRestructurePollTimer && aiRestructureRunId === runId) return;
+  stopAiRestructurePolling();
+  aiRestructureRunId = runId;
+  aiRestructurePollTimer = setInterval(() => {
+    if (!currentRun || currentRun.id !== runId) { stopAiRestructurePolling(); return; }
+    refreshAiRestructurePanel();
+  }, 4000);
+}
+
+function stopAiRestructurePolling() {
+  if (aiRestructurePollTimer) clearInterval(aiRestructurePollTimer);
+  aiRestructurePollTimer = null;
+  aiRestructureRunId = null;
 }
 
 function getFidelityStatusMeta(status) {

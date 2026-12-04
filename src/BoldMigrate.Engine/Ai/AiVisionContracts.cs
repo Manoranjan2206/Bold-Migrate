@@ -33,6 +33,15 @@ public sealed class AiVisionRequest
     /// the key probe, which only needs to know that the key and model are real.
     /// </summary>
     public bool StructuredOutput { get; init; } = true;
+
+    /// <summary>
+    /// The structured answer to pin when <see cref="StructuredOutput"/> is true. Null means the
+    /// visual verdict, which is what every request asked for before other kinds existed.
+    /// </summary>
+    public AiOutputSchema? Schema { get; init; }
+
+    /// <summary>The schema actually in force for this request.</summary>
+    public AiOutputSchema EffectiveSchema => Schema ?? AiOutputSchema.Verdict;
 }
 
 /// <summary>

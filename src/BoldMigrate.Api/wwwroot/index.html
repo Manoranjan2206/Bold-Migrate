@@ -652,6 +652,21 @@
           </div>
         </div>
 
+        <!-- AI restructure of converted RDL below 100%: on demand, every result is a candidate until accepted -->
+        <div class="crystal-fidelity-card" id="assess-ai-restructure-card" style="display:none;">
+          <div class="crystal-fidelity-head">
+            <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
+              <strong style="font-size:13px;color:var(--br-text);">AI Restructure</strong>
+              <span style="font-size:12px;color:var(--br-text-secondary);" id="assess-ai-restructure-status">Checking which reports converted below 100%…</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn2 btn-sm" id="btn-toggle-ai-restructure-body" aria-expanded="false" onclick="toggleAiRestructureBody()">Results ▾</button>
+              <button type="button" class="btn btn-sm" id="btn-ai-restructure-bulk" onclick="runAiRestructureBelowFull()" disabled>AI-restructure reports below 100%</button>
+            </div>
+          </div>
+          <div id="assess-ai-restructure-body" style="display:none;margin-top:10px;"></div>
+        </div>
+
         <div id="dep-verify-results" class="note" style="display:none;margin-bottom:14px;font-size:12.5px;"></div>
 
         <div class="note note-warn" id="dash-flagged-card" style="display:none;margin-bottom:14px;">
@@ -1622,6 +1637,7 @@
           <button type="button" class="chip" id="cmp-mode-side" onclick="setCompareMode('side')">Side-by-Side</button>
           <button type="button" class="chip" id="cmp-mode-diff" onclick="setCompareMode('diff')">Pixel Diff (raw)</button>
           <button type="button" class="chip" id="cmp-mode-ai" onclick="setCompareMode('ai')">AI Review</button>
+          <button type="button" class="chip cmp-converted-only" id="cmp-mode-restructure" onclick="setCompareMode('restructure')" style="display:none;" title="Ask AI for targeted RDL edits that close this report's conversion gaps. Nothing changes until you accept.">AI Restructure</button>
           <button type="button" class="chip cmp-ssrs-only" id="cmp-mode-data" onclick="setCompareMode('data')">Data Diff</button>
           <span class="cmp-divider-v cmp-crystal-only" style="display:none;" aria-hidden="true"></span>
           <button type="button" class="chip cmp-crystal-only" id="cmp-mode-crystal-design" data-cmp-mode="crystal-design" style="display:none;">Crystal vs Bold Design</button>
@@ -1668,6 +1684,13 @@
           <div id="cmp-ai-body" role="status" aria-live="polite">
             <div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">
               Select <strong>AI Review</strong> to ask a vision model whether these are the same report.
+            </div>
+          </div>
+        </div>
+        <div id="cmp-pane-restructure" style="display:none;">
+          <div id="cmp-restructure-body" role="status" aria-live="polite">
+            <div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">
+              Select <strong>AI Restructure</strong> to see or request AI edits for this report's RDL.
             </div>
           </div>
         </div>
@@ -1771,12 +1794,12 @@
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-viewer.min.js"></script>
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-designer.min.js"></script>
 
-  <script src="/js/api.js?v=6.3"></script>
+  <script src="/js/api.js?v=6.4"></script>
   <script src="/js/app.js?v=6.3"></script>
-  <script src="/js/modals.js?v=6.3"></script>
+  <script src="/js/modals.js?v=6.4"></script>
   <script src="/js/connections.js?v=6.3"></script>
   <script src="/js/office.js?v=6.3"></script>
-  <script src="/js/library.js?v=6.3"></script>
+  <script src="/js/library.js?v=6.4"></script>
   <script src="/js/validation.js?v=6.3"></script>
   <script src="/js/migration.js?v=6.3"></script>
   <script src="/js/tools.js?v=6.0"></script>

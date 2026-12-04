@@ -35,6 +35,10 @@ public static class AiVerdictSchema
     public static readonly string[] Regions =
         ["header", "page-header", "body", "page-footer", "footer", "unknown"];
 
+    /// <summary>What kind of source content is absent from the migrated render.</summary>
+    public static readonly string[] MissingKinds =
+        ["row", "column", "value", "total", "label", "chart", "image", "section", "parameter", "other"];
+
     public const string ToolName = "report_visual_verdict";
 
     public const string ToolDescription =
@@ -59,6 +63,20 @@ public static class AiVerdictSchema
             ["additionalProperties"] = false
         };
 
+        var missing = new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject
+            {
+                ["kind"] = Enum("string", MissingKinds, "What kind of source content is absent."),
+                ["region"] = Enum("string", Regions, "Where on the source page it appears."),
+                ["description"] = Str("One sentence naming what is missing, pointing at where it is in the source render."),
+                ["sourceText"] = Str("The value or label exactly as it reads in the source render, or an empty string.")
+            },
+            ["required"] = Arr("kind", "region", "description", "sourceText"),
+            ["additionalProperties"] = false
+        };
+
         return new JsonObject
         {
             ["type"] = "object",
@@ -66,7 +84,29 @@ public static class AiVerdictSchema
             {
                 ["verdict"] = Enum("string", Verdicts, "Overall judgement of whether this is the same report."),
                 ["confidence"] = Num("How confident you are, 0 to 1.", 0, 1),
-                ["similarityScore"] = Num("Your own similarity judgement, 0 to 100.", 0, 100),
+                ["similarityScore"] = Num("Your overall similarity judgement, 0 to 100.", 0, 100),
+                ["layoutSimilarity"] = Num(
+                    "How closely the arrangement matches — positions, sizes, alignment, grouping — ignoring what the text says, 0 to 100.",
+                    0, 100),
+                ["contentSimilarity"] = Num(
+                    "How much of the source's text, numbers and elements read identically in the Bold Reports render, 0 to 100.",
+                    0, 100),
+                ["sourceDataPoints"] = Int(
+                    "How many distinct data items you inventoried in the part of the source both images show: values, totals, column headers, row labels, charts and images."),
+                ["matchedDataPoints"] = Int(
+                    "How many of those you found reading identically in the Bold Reports render. Never more than sourceDataPoints."),
+                ["dataComplete"] = new JsonObject
+                {
+                    ["type"] = "boolean",
+                    ["description"] =
+                        "True when every data item visible in the source, within the area both images show, is present in the Bold Reports render."
+                },
+                ["missingData"] = new JsonObject
+                {
+                    ["type"] = "array",
+                    ["description"] = "Every source data item absent from the Bold Reports render. Empty when nothing is missing.",
+                    ["items"] = missing
+                },
                 ["layoutOnly"] = new JsonObject
                 {
                     ["type"] = "boolean",
@@ -83,7 +123,10 @@ public static class AiVerdictSchema
                     ["items"] = difference
                 }
             },
-            ["required"] = Arr("verdict", "confidence", "similarityScore", "layoutOnly", "summary", "recommendedAction", "differences"),
+            ["required"] = Arr(
+                "verdict", "confidence", "similarityScore", "layoutSimilarity", "contentSimilarity",
+                "sourceDataPoints", "matchedDataPoints", "dataComplete", "missingData",
+                "layoutOnly", "summary", "recommendedAction", "differences"),
             ["additionalProperties"] = false
         };
     }
@@ -93,20 +136,24 @@ public static class AiVerdictSchema
     /// additionalProperties and requires every property — but numeric bounds are not part of the
     /// supported subset, so they are stripped rather than risking a 400 at call time.
     /// </summary>
-    public static JsonObject ForOpenAiStrict()
-    {
-        var schema = Canonical();
-        StripKeys(schema, "minimum", "maximum");
-        return schema;
-    }
+    public static JsonObject ForOpenAiStrict() => ToOpenAiStrict(Canonical());
 
     /// <summary>
     /// Gemini's response_schema dialect: uppercase types, no additionalProperties, and
     /// propertyOrdering so the model emits keys in a stable order.
     /// </summary>
-    public static JsonObject ForGemini()
+    public static JsonObject ForGemini() => ToGemini(Canonical());
+
+    /// <summary>Converts any canonical schema to OpenAI strict mode, in place, and returns it.</summary>
+    public static JsonObject ToOpenAiStrict(JsonObject schema)
     {
-        var schema = Canonical();
+        StripKeys(schema, "minimum", "maximum");
+        return schema;
+    }
+
+    /// <summary>Converts any canonical schema to Gemini's dialect, in place, and returns it.</summary>
+    public static JsonObject ToGemini(JsonObject schema)
+    {
         ToGeminiDialect(schema);
         return schema;
     }
@@ -115,20 +162,23 @@ public static class AiVerdictSchema
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
-    private static JsonObject Str(string description) =>
+    internal static JsonObject Str(string description) =>
         new() { ["type"] = "string", ["description"] = description };
 
-    private static JsonObject Num(string description, double min, double max) =>
+    internal static JsonObject Num(string description, double min, double max) =>
         new() { ["type"] = "number", ["description"] = description, ["minimum"] = min, ["maximum"] = max };
 
-    private static JsonObject Enum(string type, IEnumerable<string> values, string description)
+    internal static JsonObject Int(string description) =>
+        new() { ["type"] = "integer", ["description"] = description, ["minimum"] = 0 };
+
+    internal static JsonObject Enum(string type, IEnumerable<string> values, string description)
     {
         var arr = new JsonArray();
         foreach (var v in values) arr.Add(v);
         return new JsonObject { ["type"] = type, ["enum"] = arr, ["description"] = description };
     }
 
-    private static JsonArray Arr(params string[] values)
+    internal static JsonArray Arr(params string[] values)
     {
         var arr = new JsonArray();
         foreach (var v in values) arr.Add(v);

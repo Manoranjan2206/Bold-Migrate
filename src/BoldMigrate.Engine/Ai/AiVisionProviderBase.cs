@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -51,6 +52,15 @@ public abstract class AiVisionProviderBase : IAiVisionProvider
     /// <summary>Pulls the model's payload out of the provider's response envelope.</summary>
     protected abstract (string? Payload, int? InputTokens, int? OutputTokens) ReadResponse(JsonElement root, bool structured);
 
+    /// <summary>
+    /// One sentence naming the likely cause of a 401/403, shown after the provider's own words.
+    /// A provider overrides this where the shape of the key it was handed can tell the operator
+    /// something the provider's "invalid key" reply cannot — most often that the string is a token
+    /// of a different kind. The key itself is never part of the answer, only what kind it looks
+    /// like. Returns null when nothing useful can be said.
+    /// </summary>
+    protected virtual string? DescribeAuthFailure() => null;
+
     public async Task<AiVisionResult> CompleteAsync(AiVisionRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -83,9 +93,14 @@ public abstract class AiVisionProviderBase : IAiVisionProvider
 
             if (!response.IsSuccessStatusCode)
             {
+                var hint = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                    ? DescribeAuthFailure()
+                    : null;
+
                 return AiVisionResult.Fail(
                     ErrorCatalogue.Ai002,
-                    $"{ProviderId} returned {(int)response.StatusCode}: {Summarise(body)}",
+                    $"{ProviderId} returned {(int)response.StatusCode}: {Summarise(body)}"
+                        + (hint == null ? string.Empty : $" {hint}"),
                     clock.ElapsedMilliseconds);
             }
 

@@ -86,9 +86,9 @@ public sealed class OpenAiCompatibleVisionProvider : AiVisionProviderBase
                 ["type"] = "json_schema",
                 ["json_schema"] = new JsonObject
                 {
-                    ["name"] = AiVerdictSchema.ToolName,
+                    ["name"] = request.EffectiveSchema.Name,
                     ["strict"] = true,
-                    ["schema"] = AiVerdictSchema.ForOpenAiStrict()
+                    ["schema"] = request.EffectiveSchema.ForOpenAiStrict()
                 }
             };
         }

@@ -32,6 +32,28 @@ public class AiVisualDifference
 }
 
 /// <summary>
+/// One data item visible in the source render that the model could not find in the migrated one.
+/// Serialized into <see cref="AiVisualVerdict.MissingDataJson"/>.
+/// </summary>
+public class AiMissingData
+{
+    /// <summary>row, column, value, total, label, chart, image, section, parameter or other.</summary>
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = "other";
+
+    /// <summary>header, page-header, body, page-footer, footer or unknown.</summary>
+    [JsonPropertyName("region")]
+    public string Region { get; set; } = "unknown";
+
+    [JsonPropertyName("description")]
+    public string Description { get; set; } = string.Empty;
+
+    /// <summary>The value or label exactly as the source shows it.</summary>
+    [JsonPropertyName("sourceText")]
+    public string SourceText { get; set; } = string.Empty;
+}
+
+/// <summary>
 /// A vision model's judgement of whether a migrated report is the same report as its source.
 ///
 /// This is a table of its own rather than columns on <see cref="ValidationResult"/>, because
@@ -85,6 +107,33 @@ public class AiVisualVerdict
     /// <summary>Serialized <see cref="AiVisualDifference"/> array.</summary>
     [JsonPropertyName("differencesJson")]
     public string DifferencesJson { get; set; } = "[]";
+
+    // The similarity breakdown and data inventory. All nullable: a verdict recorded before these
+    // existed, or one that failed, has not measured them, and absent must not read as zero.
+
+    /// <summary>The model's 0&#8211;100 judgement of arrangement alone, ignoring what the text says.</summary>
+    [JsonPropertyName("layoutSimilarity")]
+    public double? LayoutSimilarity { get; set; }
+
+    /// <summary>The model's 0&#8211;100 judgement of how much text, numbers and elements read identically.</summary>
+    [JsonPropertyName("contentSimilarity")]
+    public double? ContentSimilarity { get; set; }
+
+    /// <summary>Data items the model inventoried in the area both renders show.</summary>
+    [JsonPropertyName("sourceDataPoints")]
+    public int? SourceDataPoints { get; set; }
+
+    /// <summary>How many of <see cref="SourceDataPoints"/> read identically in the migrated render.</summary>
+    [JsonPropertyName("matchedDataPoints")]
+    public int? MatchedDataPoints { get; set; }
+
+    /// <summary>True when nothing visible in the source is missing from the migrated render.</summary>
+    [JsonPropertyName("dataComplete")]
+    public bool? DataComplete { get; set; }
+
+    /// <summary>Serialized <see cref="AiMissingData"/> array, or null when not measured.</summary>
+    [JsonPropertyName("missingDataJson")]
+    public string? MissingDataJson { get; set; }
 
     /// <summary>The ink-F1 score shown beside the opinion, so the operator sees both.</summary>
     [JsonPropertyName("deterministicScore")]
