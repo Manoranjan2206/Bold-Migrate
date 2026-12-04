@@ -2,18 +2,20 @@
 
 async function refreshMigrationState(knownPoll) {
   if (!currentRun) return;
-  const crystalRun = isCrystalRun();
-  const crystalExports = document.getElementById("crystal-publish-exports");
-  if (crystalExports) {
-    crystalExports.style.display = crystalRun ? "flex" : "none";
+  // Crystal, PowerPoint and Word runs all publish from converted RDL: they share the
+  // conversion export package and have no SSRS shim or delta sync to offer.
+  const convertedRun = isConvertedRun();
+  const conversionExports = document.getElementById("crystal-publish-exports");
+  if (conversionExports) {
+    conversionExports.style.display = convertedRun ? "flex" : "none";
   }
   const shimWrap = document.getElementById("cutover-ssrs-shim-wrap");
   const deltaBtn = document.getElementById("btn-delta-sync");
   const cutoverTitle = document.getElementById("cutover-strip-title");
-  if (shimWrap) shimWrap.style.display = crystalRun ? "none" : "inline-block";
-  if (deltaBtn) deltaBtn.style.display = crystalRun ? "none" : "inline-flex";
+  if (shimWrap) shimWrap.style.display = convertedRun ? "none" : "inline-block";
+  if (deltaBtn) deltaBtn.style.display = convertedRun ? "none" : "inline-flex";
   if (cutoverTitle) {
-    cutoverTitle.textContent = crystalRun
+    cutoverTitle.textContent = convertedRun
       ? "Production Cutover & Export Packages"
       : "URL Compatibility Shim & Cutover Sign-Off";
   }
@@ -260,7 +262,7 @@ function setStagePill(elId, count, status, stageKind = "") {
   if (!el) return;
   if (count === 0) {
     el.className = "pill";
-    el.innerText = isCrystalRun()
+    el.innerText = isConvertedRun()
       ? (stageKind === "datasets" || stageKind === "datasources" ? "Embedded" : "Auto")
       : "None";
   } else if (status === "Uploading") {

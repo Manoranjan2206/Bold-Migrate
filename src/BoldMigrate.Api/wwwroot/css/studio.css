@@ -61,42 +61,324 @@
 }
 
 /* -----------------------------------------------------------------------------
-   Step 2 readiness summary
-   Replaces the four KPI tiles that duplicated the filter-chip counts. One
-   sentence, one source of truth (the fetched report list), with a status accent
-   that reflects the real state instead of always reading green.
+   Step 2 overview
+   One row of figures that are also the readiness filter (the separate filter
+   chips repeated the same counts), and one sentence under it. Every figure comes
+   from the one fetched report list, so the tiles and the table cannot disagree.
+   Status is carried by the label and the sentence, the dot is only a cue.
    -------------------------------------------------------------------------- */
+.assess-overview {
+  margin-bottom: 14px;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border: 1px solid var(--br-border);
+  border-radius: var(--br-radius-inner);
+  background: var(--br-surface);
+  overflow: hidden;
+}
+
+.kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.kpi + .kpi {
+  box-shadow: inset 1px 0 0 var(--br-border);
+}
+
+button.kpi {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+button.kpi:hover {
+  background: var(--br-surface-hover);
+}
+
+button.kpi:focus-visible {
+  outline: 2px solid var(--br-border-focus);
+  outline-offset: -2px;
+  border-radius: 0;
+}
+
+.kpi.active {
+  background: var(--br-surface-alt);
+}
+
+.kpi.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--br-primary);
+}
+
+.kpi-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--br-text-secondary);
+  white-space: nowrap;
+}
+
+.kpi-label::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--br-border-strong);
+  flex-shrink: 0;
+}
+
+.kpi.tone-ok   .kpi-label::before { background: var(--br-success); }
+.kpi.tone-warn .kpi-label::before { background: var(--br-warning); }
+.kpi.tone-bad  .kpi-label::before { background: var(--br-danger); }
+.kpi.tone-info .kpi-label::before { background: var(--br-info); }
+
+.kpi-value {
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--br-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-value.is-absent {
+  color: var(--br-text-subtle);
+}
+
+.kpi-note {
+  font-size: 11.5px;
+  color: var(--br-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .assess-summary {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px 14px;
-  margin-bottom: 14px;
-  border: 1px solid var(--br-border);
-  border-left: 3px solid var(--br-border-strong);
-  border-radius: 10px;
-  background: var(--br-surface-alt, #F8FAFC);
+  gap: 6px;
+  margin: 8px 2px 0;
+  font-size: 12.5px;
 }
 
 .assess-summary-main {
-  font-size: 15px;
-  font-weight: 650;
+  font-weight: 600;
   color: var(--br-text);
 }
 
 .assess-summary-sub {
-  font-size: 12.5px;
   color: var(--br-text-secondary);
 }
-
-.assess-summary.is-ok   { border-left-color: var(--br-success); }
-.assess-summary.is-warn { border-left-color: var(--br-warning); }
-.assess-summary.is-fail { border-left-color: var(--br-danger); }
 
 .assess-summary.is-ok   .assess-summary-main { color: var(--br-success-text, var(--br-text)); }
 .assess-summary.is-warn .assess-summary-main { color: var(--br-warning-text, var(--br-text)); }
 .assess-summary.is-fail .assess-summary-main { color: var(--br-danger-text, var(--br-text)); }
+
+/* Conversion details: construct fidelity and AI restructure as rows of one
+   panel instead of two more banners stacked above the table. */
+.assess-details {
+  border: 1px solid var(--br-border);
+  border-radius: var(--br-radius-inner);
+  background: var(--br-surface);
+  margin-bottom: 14px;
+}
+
+.assess-details > .crystal-fidelity-card {
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  background: transparent;
+}
+
+/* The rows are shown and hidden by script through their inline display, so the
+   divider and the panel itself follow what is actually visible. */
+.assess-details > .crystal-fidelity-card:not([style*="none"]) ~ .crystal-fidelity-card:not([style*="none"]) {
+  box-shadow: inset 0 1px 0 var(--br-border);
+}
+
+.assess-details:not(:has(> .crystal-fidelity-card:not([style*="none"]))) {
+  display: none;
+}
+
+.detail-row-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--br-text);
+}
+
+.detail-row-sub {
+  display: block;
+  font-size: 12px;
+  color: var(--br-text-secondary);
+}
+
+/* Report table: the name, its plain-language reason and the details sit
+   together; the raw rule code stays available as a muted tag. */
+.report-meta {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--br-text-muted);
+}
+
+.reason-text {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--br-text-secondary);
+}
+
+.reason-text.is-warn {
+  color: var(--br-warning-text);
+}
+
+.reason-code {
+  display: inline-block;
+  white-space: nowrap;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-family: var(--br-font-mono);
+  font-size: 10.5px;
+  color: var(--br-text-muted);
+  background: var(--br-surface-alt);
+  border: 1px solid var(--br-border);
+}
+
+.thumb-empty {
+  display: inline-grid;
+  place-items: center;
+  width: 64px;
+  height: 40px;
+  border-radius: 6px;
+  border: 1px dashed var(--br-border-strong);
+  font-size: 10.5px;
+  color: var(--br-text-subtle);
+  background: var(--br-surface-alt);
+}
+
+.thumb-empty.is-card {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  font-size: 12px;
+}
+
+.stage-count {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--br-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+#assess-table-wrap td:nth-child(3) {
+  min-width: 190px;
+}
+
+.cell-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* A verdict and its info bubble read as one unit, so they never split across lines. */
+#assess-table-wrap .cell-badges {
+  flex-wrap: nowrap;
+}
+
+.cell-empty {
+  color: var(--br-text-subtle);
+  font-size: 12px;
+}
+
+.cell-clip {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feature-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--br-text-secondary);
+  background: var(--br-surface-alt);
+  border: 1px solid var(--br-border);
+}
+
+.assess-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.assess-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.assess-toolbar input[type="search"],
+.assess-toolbar select {
+  height: 34px;
+  border: 1px solid var(--br-border-strong);
+  border-radius: var(--br-radius-input);
+  background: var(--br-surface);
+  color: var(--br-text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.assess-toolbar input[type="search"] {
+  width: 260px;
+  padding: 0 12px;
+}
+
+.assess-toolbar select {
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 1040px) {
+  .kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .kpi:nth-child(4) {
+    box-shadow: inset 0 1px 0 var(--br-border);
+  }
+
+  .kpi:nth-child(n + 5) {
+    box-shadow: inset 1px 0 0 var(--br-border), inset 0 1px 0 var(--br-border);
+  }
+}
 
 /* Blocked rows cannot be migrated: make that visible, not just a pill colour. */
 #library-table-body input.report-checkbox[disabled] {
@@ -259,17 +541,95 @@
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 8px 20px;
+  padding: 4px 20px 0;
   border-bottom: 1px solid var(--br-border);
   background: var(--br-surface);
+}
+
+/* Underlined tabs in labelled groups, in place of one long strip of pills. */
+.cmp-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.cmp-tabs .chip {
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 0;
+  font-weight: 500;
+  color: var(--br-text-secondary);
+}
+
+.cmp-tabs .chip:hover {
+  background: var(--br-surface-hover);
+  color: var(--br-text);
+}
+
+.cmp-tabs .chip.active {
+  background: transparent;
+  color: var(--br-text);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--br-accent);
+}
+
+.cmp-tab-group {
+  margin: 0 4px 0 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--br-text-subtle);
 }
 
 .cmp-divider-v {
   width: 1px;
   height: 18px;
   background: var(--br-border-strong);
-  margin: 0 4px;
+  margin: 0 6px;
   align-self: center;
+}
+
+/* Fidelity ledger: fixed columns, so a long path wraps inside its own column
+   instead of collapsing to one character per line. */
+.ledger-table {
+  table-layout: fixed;
+  min-width: 860px;
+}
+
+.ledger-table td {
+  vertical-align: top;
+}
+
+.ledger-construct {
+  display: block;
+  font-size: 12.5px;
+  color: var(--br-text);
+  overflow-wrap: anywhere;
+}
+
+.ledger-path {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--br-font-mono);
+  font-size: 11px;
+  color: var(--br-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.ledger-detail {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ledger-excerpt {
+  display: block;
+  max-height: 96px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
 }
 
 .cmp-layer-bar {
@@ -292,10 +652,174 @@
   margin-top: 3px;
 }
 
+/* --------------------------------------------------------------------------
+   Landing: grouped workflows, each saying what it needs and what it does to
+   the source, under a three-step outline of every run.
+   -------------------------------------------------------------------------- */
 .mode-chooser-card {
-  max-width: 820px;
-  margin: 24px auto 0;
-  padding: 28px 30px;
+  max-width: 980px;
+  margin: 8px auto 0;
+  padding: 28px 32px 30px;
+}
+
+.journey-steps {
+  list-style: none;
+  margin: 18px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--br-border);
+  border-radius: var(--br-radius-inner);
+  background: var(--br-surface-alt);
+}
+
+.journey-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.journey-steps li + li {
+  box-shadow: inset 1px 0 0 var(--br-border);
+}
+
+.journey-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--br-surface);
+  border: 1px solid var(--br-border-strong);
+  color: var(--br-text-secondary);
+  flex-shrink: 0;
+}
+
+.journey-text strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--br-text);
+}
+
+.journey-text span {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--br-text-muted);
+}
+
+/* .card h2 would otherwise set these headings at 15.5px with no space above. */
+.mode-chooser-card .mode-group-title {
+  margin: 24px 0 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--br-text-muted);
+}
+
+.mode-chooser-grid.is-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mode-chooser-grid .choice-card,
+.mode-card {
+  padding: 16px 18px;
+  gap: 8px;
+}
+
+.mode-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mode-card-icon {
+  min-width: 42px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  display: inline-grid;
+  place-items: center;
+  font-family: var(--br-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--br-text-secondary);
+  background: var(--br-surface-alt);
+  border: 1px solid var(--br-border);
+  flex-shrink: 0;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.mode-card:hover .mode-card-icon,
+.mode-card:focus-visible .mode-card-icon {
+  color: var(--br-accent-text);
+  border-color: var(--br-accent-border);
+  background: var(--br-accent-soft);
+}
+
+.mode-card-title {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--br-text);
+}
+
+.mode-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mode-card-desc {
+  display: block;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--br-text-secondary);
+}
+
+.mode-card-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--br-border);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--br-text-secondary);
+}
+
+.mode-card-facts > span {
+  display: block;
+}
+
+.mode-card-facts b {
+  display: inline-block;
+  min-width: 70px;
+  font-weight: 600;
+  color: var(--br-text-muted);
+}
+
+.mode-card.is-row {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.mode-card.is-row .mode-chooser-cta {
+  margin-top: 0;
+  padding-top: 0;
+  white-space: nowrap;
 }
 
 .mode-chooser-resume {
@@ -306,42 +830,42 @@
   flex-wrap: wrap;
   margin-top: 16px;
   padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 72, 0, 0.25);
-  background: rgba(255, 72, 0, 0.05);
+  border-radius: var(--br-radius-inner);
+  border: 1px solid var(--br-accent-border);
+  background: var(--br-accent-tint);
 }
 
 .mode-chooser-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 18px;
-}
-
-.mode-chooser-grid .choice-card {
-  padding: 18px 20px;
-  gap: 6px;
+  gap: 12px;
 }
 
 .mode-chooser-cta {
   margin-top: auto;
-  padding-top: 10px;
-  font-size: 12px;
+  padding-top: 4px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: var(--br-accent);
+  color: var(--br-accent-text);
 }
 
+/* Step 1 page header: the workflow in use and the way back to the chooser. */
 .s1-selected-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 10px 14px;
+  padding: 0 0 14px;
   margin-bottom: 16px;
-  border-radius: 12px;
-  background: var(--br-surface-alt);
-  border: 1px solid var(--br-border);
+  border-bottom: 1px solid var(--br-border);
+}
+
+.s1-mode-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--br-text);
 }
 
 .cascade-box.is-na {
@@ -349,9 +873,25 @@
   background: var(--br-surface-alt);
 }
 
+@media (max-width: 1040px) {
+  .mode-chooser-grid.is-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 720px) {
-  .mode-chooser-grid {
+  .mode-chooser-grid,
+  .mode-chooser-grid.is-3,
+  .journey-steps {
     grid-template-columns: 1fr;
+  }
+
+  .journey-steps li + li {
+    box-shadow: inset 0 1px 0 var(--br-border);
+  }
+
+  .mode-chooser-card {
+    padding: 20px 18px;
   }
 }
 

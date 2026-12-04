@@ -16,7 +16,9 @@
     <Project Path="src/BoldMigrate.Workers.Crystal/BoldMigrate.Workers.Crystal.csproj">
       <Platform Project="x64" />
     </Project>
+    <Project Path="src/BoldMigrate.Workers.Ppt/BoldMigrate.Workers.Ppt.csproj" />
     <Project Path="src/BoldMigrate.Workers.Protocol/BoldMigrate.Workers.Protocol.csproj" />
+    <Project Path="src/BoldMigrate.Workers.Word/BoldMigrate.Workers.Word.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/BoldMigrate.Api.Tests/BoldMigrate.Api.Tests.csproj" />

@@ -43,6 +43,12 @@ public class SourcesController : ControllerBase
                 SourceCapabilities.CanListFolders | SourceCapabilities.CanReportModifiedUtc),
             BuildDescriptor(SourceKind.CrystalUpload, "Crystal Reports (.rpt Upload)",
                 "Upload one or more SAP Crystal Reports (.rpt) files directly from your browser.",
+                SourceCapabilities.None),
+            BuildDescriptor(SourceKind.PowerPointUpload, "PowerPoint (.pptx Upload)",
+                "Upload one or more Microsoft PowerPoint decks and convert each slide to an RDL report section.",
+                SourceCapabilities.None),
+            BuildDescriptor(SourceKind.WordUpload, "Word (.docx Upload)",
+                "Upload one or more Microsoft Word documents and convert their layout to RDL 2016.",
                 SourceCapabilities.None)
         };
 

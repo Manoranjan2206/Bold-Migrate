@@ -13,6 +13,7 @@ public interface IMigrationOrchestrator
     Task<MigrationRun?> GetActiveRunAsync(CancellationToken ct = default);
     Task StartFetchAsync(Guid runId, CancellationToken ct = default);
     Task StartConversionAsync(Guid runId, CrystalConvertOverrides? overrides = null, CancellationToken ct = default);
+    Task StartOfficeConversionAsync(Guid runId, IReadOnlyCollection<Guid>? reportIds = null, CancellationToken ct = default);
     Task<int> ReclassifyRunAsync(Guid runId, CancellationToken ct = default);
     Task StartCheckAsync(Guid runId, CancellationToken ct = default);
     Task StartUploadAsync(Guid runId, CancellationToken ct = default);

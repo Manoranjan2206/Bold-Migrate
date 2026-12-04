@@ -97,17 +97,19 @@
   --br-font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
   /* --- Shapes & radii --------------------------------------- */
-  --br-radius-sm: 8px;
-  --br-radius-input: 10px;
-  --br-radius-inner: 12px;
-  --br-radius-card: 16px;
-  --br-radius-lg: 18px;
+  /* Tighter corners and flatter cards: the page reads as one working surface
+     rather than a stack of floating tiles. */
+  --br-radius-sm: 6px;
+  --br-radius-input: 8px;
+  --br-radius-inner: 10px;
+  --br-radius-card: 12px;
+  --br-radius-lg: 12px;
   --br-radius-pill: 9999px;
 
   /* --- Layered Depth Shadows -------------------------------- */
   --br-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --br-shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.04), 0 12px 28px -10px rgba(15, 23, 42, 0.07);
-  --br-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06), 0 16px 36px -10px rgba(15, 23, 42, 0.1);
+  --br-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --br-shadow-md: 0 2px 6px rgba(15, 23, 42, 0.05), 0 8px 24px -8px rgba(15, 23, 42, 0.1);
   --br-shadow-lg: 0 12px 24px -6px rgba(15, 23, 42, 0.12);
   --br-shadow-xl: 0 24px 64px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.06);
 

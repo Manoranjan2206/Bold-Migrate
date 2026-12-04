@@ -293,4 +293,124 @@ public class AiEndpointTests
         var res = await client.SendAsync(req);
         Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
     }
+
+    // --- AI restructure of converted RDL --------------------------------------------------------
+
+    private static async Task<(Guid RunId, Guid ReportId)> SeedConvertedReportAsync(BoldMigrateApiFactory factory, HttpClient client, string sourceKind)
+    {
+        var run = await client.SendAsync(Post("/api/migration/runs", new { name = "Restructure " + sourceKind, sourceKind, forceNew = true }));
+        Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+        using var runDoc = JsonDocument.Parse(await run.Content.ReadAsStringAsync());
+        var runId = runDoc.RootElement.GetProperty("id").GetGuid();
+
+        var reportId = Guid.NewGuid();
+        using var scope = factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<BoldMigrate.Core.Interfaces.IMigrationStore>();
+        await store.AddCatalogItemsAsync(
+        [
+            new BoldMigrate.Core.Models.CatalogItem
+            {
+                Id = reportId,
+                RunId = runId,
+                Name = "Invoice",
+                SourcePath = "/Invoice.rpt",
+                ItemType = BoldMigrate.Core.Enums.ItemType.Report
+            }
+        ]);
+        await store.AddReportRecordAsync(new BoldMigrate.Core.Models.ReportRecord { CatalogItemId = reportId, ConversionRate = 70 });
+        return (runId, reportId);
+    }
+
+    [Fact]
+    public async Task RestructureIsNotOfferedForAnSsrsRun()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+
+        var run = await client.SendAsync(Post("/api/migration/runs", new { name = "SSRS", sourceUrl = "http://ssrs.local/ReportServer" }));
+        using var runDoc = JsonDocument.Parse(await run.Content.ReadAsStringAsync());
+        var runId = runDoc.RootElement.GetProperty("id").GetGuid();
+
+        var status = await client.GetAsync($"/api/migration/runs/{runId}/ai-restructure");
+        Assert.Equal(HttpStatusCode.OK, status.StatusCode);
+        using var doc = JsonDocument.Parse(await status.Content.ReadAsStringAsync());
+        Assert.False(doc.RootElement.GetProperty("applicable").GetBoolean());
+
+        var bulk = await client.SendAsync(Post($"/api/migration/runs/{runId}/ai-restructure", new { }));
+        Assert.Equal(HttpStatusCode.BadRequest, bulk.StatusCode);
+    }
+
+    [Fact]
+    public async Task WithoutAKeyRestructureExplainsItselfAndChangesNothing()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+        var (runId, reportId) = await SeedConvertedReportAsync(factory, client, "CrystalUpload");
+
+        var status = await client.GetAsync($"/api/migration/runs/{runId}/ai-restructure");
+        Assert.Equal(HttpStatusCode.OK, status.StatusCode);
+        using (var doc = JsonDocument.Parse(await status.Content.ReadAsStringAsync()))
+        {
+            Assert.True(doc.RootElement.GetProperty("applicable").GetBoolean());
+            Assert.False(doc.RootElement.GetProperty("configured").GetBoolean());
+            Assert.False(doc.RootElement.GetProperty("running").GetBoolean());
+        }
+
+        var report = await client.GetAsync($"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure");
+        Assert.Equal(HttpStatusCode.OK, report.StatusCode);
+        using (var doc = JsonDocument.Parse(await report.Content.ReadAsStringAsync()))
+        {
+            Assert.False(doc.RootElement.GetProperty("available").GetBoolean());
+            Assert.Equal(ErrorCatalogue.Ai001, doc.RootElement.GetProperty("errorCode").GetString());
+            Assert.NotEmpty(doc.RootElement.GetProperty("instructions").EnumerateArray());
+        }
+
+        var bulk = await client.SendAsync(Post($"/api/migration/runs/{runId}/ai-restructure", new { }));
+        Assert.Equal(HttpStatusCode.BadRequest, bulk.StatusCode);
+
+        var accept = await client.SendAsync(Post($"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure/accept", new { }));
+        Assert.Equal(HttpStatusCode.BadRequest, accept.StatusCode);
+
+        var revert = await client.SendAsync(Post($"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure/revert", new { }));
+        Assert.Equal(HttpStatusCode.BadRequest, revert.StatusCode);
+
+        var candidate = await client.GetAsync($"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure/candidate.rdl");
+        Assert.Equal(HttpStatusCode.NotFound, candidate.StatusCode);
+    }
+
+    [Fact]
+    public async Task ARestructureOfAReportFromAnotherRunIsNotFound()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+        var (_, reportId) = await SeedConvertedReportAsync(factory, client, "WordUpload");
+        var (otherRunId, _) = await SeedConvertedReportAsync(factory, client, "PowerPointUpload");
+
+        var res = await client.SendAsync(Post($"/api/migration/runs/{otherRunId}/reports/{reportId}/ai-restructure", new { }));
+        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task ACrossSiteRestructureWithoutTheCsrfHeaderIsRefused()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+        var (runId, reportId) = await SeedConvertedReportAsync(factory, client, "CrystalUpload");
+
+        foreach (var url in new[]
+        {
+            $"/api/migration/runs/{runId}/ai-restructure",
+            $"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure",
+            $"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure/accept",
+            $"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure/revert"
+        })
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(new { }) };
+            req.Headers.Add("Origin", "https://evil.example");
+            req.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+            var res = await client.SendAsync(req);
+            Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+        }
+    }
 }

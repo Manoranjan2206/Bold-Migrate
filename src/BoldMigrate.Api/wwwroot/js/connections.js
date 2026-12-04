@@ -8,6 +8,8 @@ let crystalOptionsDirty = false;
 
 async function refreshConnectionsState() {
   bindCrystalConnectionsEvents();
+  bindOfficeConnectionsEvents("powerpoint");
+  bindOfficeConnectionsEvents("word");
   if (!currentRun) return;
   try {
     // Show the servers this run is ACTUALLY pointed at.
@@ -21,16 +23,16 @@ async function refreshConnectionsState() {
       if (nextBtn) nextBtn.style.display = (poll.status !== "Converting") ? "inline-flex" : "none";
 
       const titleEl = document.getElementById("discovery-banner-title");
-      if (titleEl) titleEl.innerText = isCrystalRun()
-        ? `Active Crystal Batch (${poll.reportsTotal || poll.itemsTotal} report(s))`
+      if (titleEl) titleEl.innerText = isConvertedRun()
+        ? `Active ${getModeDisplayLabel(getRunEntryMode(currentRun))} Batch (${poll.reportsTotal || poll.itemsTotal} item(s))`
         : `Active Estate Discovered (${poll.itemsTotal} items)`;
 
       const descEl = document.getElementById("discovery-banner-desc");
       if (descEl) {
         const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
         const rawSummary = (poll.conversionPhaseSummary || "").replace(/\.+$/, "");
-        descEl.innerText = isCrystalRun()
-          ? `Converted ${poll.reportsConverted || 0} of ${plural(poll.reportsTotal || 0, "report", "reports")}${rawSummary ? ` · ${rawSummary}` : ""}.`
+        descEl.innerText = isConvertedRun()
+          ? `Converted ${poll.reportsConverted || 0} of ${plural(poll.reportsTotal || 0, getConvertedSourceNoun(null, false), getConvertedSourceNoun(null, true))}${rawSummary ? ` · ${rawSummary}` : ""}.`
           : `Discovered ${plural(poll.reportsTotal, "report", "reports")}, `
             + `${plural(poll.datasourcesCount, "data source", "data sources")}, `
             + `${plural(poll.datasetsCount, "dataset", "datasets")} across `
@@ -97,6 +99,10 @@ function hydrateConnectionFields() {
   if (!sourceModeSelected) {
     if (isCrystalRun()) {
       currentSourceEntryMode = "crystal";
+    } else if (currentRun.sourceKind === "PowerPointUpload") {
+      currentSourceEntryMode = "powerpoint";
+    } else if (currentRun.sourceKind === "WordUpload") {
+      currentSourceEntryMode = "word";
     } else if (currentRun.sourceKind === "LocalRdlFolder") {
       currentSourceEntryMode = "folder";
     } else {
@@ -143,17 +149,24 @@ function hydrateConnectionFields() {
   if (discoveryBanner) discoveryBanner.style.display = hasCatalog ? "flex" : "none";
   if (step1NextBtn) step1NextBtn.style.display = hasCatalog ? "inline-flex" : "none";
   if (hasCatalog && discoveryTitle && discoveryDesc) {
-    discoveryTitle.textContent = isCrystalRun()
-      ? `Crystal Batch Ready (${currentRun.status})`
+    discoveryTitle.textContent = isConvertedRun()
+      ? `${getModeDisplayLabel(getRunEntryMode(currentRun))} Batch Ready (${currentRun.status})`
       : `Active Estate Discovered (${currentRun.status})`;
-    discoveryDesc.textContent = isCrystalRun()
-      ? (currentRun.sourceFolderPath ? `Converted from ${currentRun.sourceFolderPath}` : "Uploaded .rpt batch staged and converted.")
+    discoveryDesc.textContent = isConvertedRun()
+      ? (currentRun.sourceFolderPath
+        ? `Converted from ${currentRun.sourceFolderPath}`
+        : `Uploaded ${getConvertedSourceExtLabel()} batch staged and converted.`)
       : (currentRun.sourceServerUrl ? `Synced from ${currentRun.sourceServerUrl}` : "Catalog staged and ready for assessment.");
   }
 }
 
 function syncConnectionBridgeUI(ssrsConnected, destConnected) {
   const crystalMode = currentSourceEntryMode === "crystal" || (!sourceModeSelected && isCrystalRun());
+  const officeMode = currentSourceEntryMode === "powerpoint" || currentSourceEntryMode === "word"
+    || (!sourceModeSelected && isOfficeRun());
+  const officeEntryMode = currentSourceEntryMode === "powerpoint" || currentSourceEntryMode === "word"
+    ? currentSourceEntryMode
+    : getRunEntryMode(currentRun);
   const folderMode = currentSourceEntryMode === "folder";
   const scanMode = currentSourceEntryMode === "scan";
   const srcTitle = document.getElementById("bridge-source-title");
@@ -162,10 +175,18 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
   const engLabel = document.getElementById("bridge-engine-label");
 
   if (srcTitle) {
-    srcTitle.textContent = crystalMode ? "Crystal .RPT" : folderMode ? "Local .RDL" : scanMode ? "Quick .RDL" : "Source SSRS";
+    srcTitle.textContent = crystalMode
+      ? "Source: Crystal Reports"
+      : officeMode
+        ? `Source: ${getModeDisplayLabel(officeEntryMode)}`
+        : folderMode ? "Source: local .rdl folder" : scanMode ? "Source: one .rdl file" : "Source: SSRS server";
   }
   if (engLabel) {
-    engLabel.textContent = crystalMode ? "CRPE + RDL 2016 + Proof" : scanMode ? "Rule Scanner" : "RDL 2016 + Playwright";
+    engLabel.textContent = crystalMode
+      ? "Converts to RDL 2016 and scores fidelity"
+      : officeMode
+        ? "Converts to RDL 2016 and lists the gaps"
+        : scanMode ? "Checks compatibility rules" : "Checks compatibility and compares renders";
   }
   if (ssrsPill) {
     if (crystalMode) {
@@ -173,17 +194,28 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
         ssrsPill.textContent = "Converting";
         ssrsPill.className = "pill run";
       } else if (isCrystalRun() && ["Discovered", "Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"].includes(currentRun?.status)) {
-        ssrsPill.textContent = currentRun.status;
+        ssrsPill.textContent = "Converted";
         ssrsPill.className = "pill ok";
       } else {
-        ssrsPill.textContent = "Standby";
+        ssrsPill.textContent = "No files yet";
+        ssrsPill.className = "pill";
+      }
+    } else if (officeMode) {
+      if (currentRun?.status === "Converting") {
+        ssrsPill.textContent = "Converting";
+        ssrsPill.className = "pill run";
+      } else if (isOfficeRun() && ["Discovered", "Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"].includes(currentRun?.status)) {
+        ssrsPill.textContent = "Converted";
+        ssrsPill.className = "pill ok";
+      } else {
+        ssrsPill.textContent = "No files yet";
         ssrsPill.className = "pill";
       }
     } else if (folderMode || scanMode) {
-      ssrsPill.textContent = "Local Disk";
+      ssrsPill.textContent = "Local files";
       ssrsPill.className = "pill";
     } else {
-      ssrsPill.textContent = ssrsConnected ? `Connected · ${currentRun?.sourceVersion || "SSRS"}`.trim() : "Standby";
+      ssrsPill.textContent = ssrsConnected ? `Connected · ${currentRun?.sourceVersion || "SSRS"}`.trim() : "Not connected";
       ssrsPill.className = ssrsConnected ? "pill ok" : "pill";
     }
   }
@@ -191,28 +223,35 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
     if (crystalMode) {
       ssrsLabel.textContent = currentRun?.sourceFolderPath
         || (currentRun?.sourceKind === "CrystalUpload" ? "Uploaded .rpt batch" : "Crystal Reports (.rpt)");
+    } else if (officeMode) {
+      ssrsLabel.textContent = isOfficeRun()
+        ? `Uploaded ${getConvertedSourceExtLabel(officeEntryMode)} batch`
+        : getModeDisplayLabel(officeEntryMode);
     } else if (folderMode) {
       ssrsLabel.textContent = (document.getElementById("lf-report-folder")?.value || "").trim() || "Local RDL / DataSource / Dataset export";
     } else if (scanMode) {
       ssrsLabel.textContent = "Single .rdl rule check";
     } else {
-      ssrsLabel.textContent = currentRun?.sourceServerUrl || "Read-only REST v2 / SOAP";
+      ssrsLabel.textContent = currentRun?.sourceServerUrl || "Read-only over REST or SOAP";
     }
   }
 
   const destPill = document.getElementById("bridge-dest-pill");
   const destLabel = document.getElementById("bridge-dest-label");
   if (destPill) {
-    destPill.textContent = destConnected ? "Connected" : "Standby";
+    destPill.textContent = destConnected ? "Connected" : "Not connected";
     destPill.className = destConnected ? "pill ok" : "pill";
   }
   if (destLabel) {
-    destLabel.textContent = currentRun?.destinationServerUrl || (document.getElementById("conn-dest-url")?.value || "").trim() || "Target Server 15.1.17";
+    destLabel.textContent = currentRun?.destinationServerUrl || (document.getElementById("conn-dest-url")?.value || "").trim() || "Site not set yet";
   }
 
   const engPill = document.getElementById("bridge-engine-pill");
   if (engPill && currentRun?.status) {
-    engPill.textContent = currentRun.status;
+    engPill.textContent = describeRunStatus(currentRun.status);
+    engPill.className = ["Converting", "Validating", "Uploading"].includes(currentRun.status)
+      ? "pill run"
+      : currentRun.status === "Draft" ? "pill" : "pill ok";
   }
 }
 
@@ -241,10 +280,12 @@ function setSourceEntryMode(mode, cardEl) {
   if (pipeBar && sourceModeSelected) pipeBar.style.display = isScan ? "none" : "grid";
 
   const metaByMode = {
-    live:    { badge: "Live Server",       cls: "pill",        title: "Step 1: Source & Target — SSRS Server" },
-    crystal: { badge: "Convert + Migrate", cls: "pill orange", title: "Step 1: Source & Target — Crystal Reports (.rpt)" },
-    folder:  { badge: "Offline Export",    cls: "pill",        title: "Step 1: Source & Target — Local .RDL Folder" },
-    scan:    { badge: "Instant Check",     cls: "pill ok",     title: "Quick .RDL Compatibility Scan" }
+    live:       { badge: "Live server",       cls: "pill", title: "Step 1: Source & Target — SSRS Server" },
+    crystal:    { badge: "Convert + migrate", cls: "pill", title: "Step 1: Source & Target — Crystal Reports (.rpt)" },
+    powerpoint: { badge: "Convert + migrate", cls: "pill", title: "Step 1: Source & Target — PowerPoint (.pptx)" },
+    word:       { badge: "Convert + migrate", cls: "pill", title: "Step 1: Source & Target — Word (.docx)" },
+    folder:     { badge: "Offline export",    cls: "pill", title: "Step 1: Source & Target — Local .RDL Folder" },
+    scan:       { badge: "Instant check",     cls: "pill", title: "Quick .RDL Compatibility Scan" }
   };
   const meta = metaByMode[mode] || metaByMode.live;
   if (modeBadge) {
@@ -253,18 +294,20 @@ function setSourceEntryMode(mode, cardEl) {
   }
   if (modeTitle) modeTitle.textContent = meta.title;
 
-  ["live", "folder", "crystal"].forEach(m => {
+  ["live", "folder", "crystal", "powerpoint", "word"].forEach(m => {
     const pane = document.getElementById(`src-mode-${m}`);
     if (pane) pane.style.display = m === mode ? "block" : "none";
   });
 
-  // These two result cards sit below the workspace grid rather than inside a mode pane, so
+  // These result cards sit below the workspace grid rather than inside a mode pane, so
   // hiding the pane does not hide them. A Crystal conversion card left on screen under the SSRS
   // workflow reports a conversion that has nothing to do with the run now in front of the operator.
+  // The Office card shares that failure mode, so it is scoped the same way.
   setModeScopedCardVisible("crystal-convert-progress-card", mode === "crystal");
+  setModeScopedCardVisible("office-convert-progress-card", mode === "powerpoint" || mode === "word");
   setModeScopedCardVisible("lf-results-card", mode === "folder");
 
-  ["live", "folder", "crystal", "scan"].forEach(m => {
+  ["live", "folder", "crystal", "powerpoint", "word", "scan"].forEach(m => {
     const card = document.getElementById(`choice-${m}`);
     if (card) card.classList.toggle("selected", sourceModeSelected && m === mode);
   });
@@ -274,6 +317,8 @@ function setSourceEntryMode(mode, cardEl) {
   const ctaMap = {
     live: "btn-discover-primary",
     crystal: "btn-crystal-convert",
+    powerpoint: "btn-powerpoint-convert",
+    word: "btn-word-convert",
     folder: "btn-start-lf"
   };
   Object.entries(ctaMap).forEach(([k, btnId]) => {
@@ -281,22 +326,30 @@ function setSourceEntryMode(mode, cardEl) {
     if (btn) btn.style.display = k === mode ? "inline-flex" : "none";
   });
 
+  const isOfficeMode = mode === "powerpoint" || mode === "word";
+
   const targetNote = document.getElementById("s1-target-mode-note");
   if (targetNote) {
-    targetNote.textContent = mode === "crystal"
-      ? "Optional during .rpt conversion and assessment; required before publishing in Step 3."
-      : (mode === "folder"
-        ? "Used immediately when publishing your scanned local .rdl / .rsds / .rsd folder."
-        : "Required for publishing & server validation in Step 3; reused across source modes.");
+    if (mode === "crystal" || isOfficeMode) {
+      targetNote.textContent = "Optional during conversion and assessment; required before publishing in Step 3.";
+    } else if (mode === "folder") {
+      targetNote.textContent = "Used immediately when publishing your scanned local .rdl / .rsds / .rsd folder.";
+    } else {
+      targetNote.textContent = "Required for publishing & server validation in Step 3; reused across source modes.";
+    }
   }
 
   const footerNote = document.getElementById("s1-footer-note");
   if (footerNote) {
-    footerNote.textContent = mode === "crystal"
-      ? "Read-only source intake — original .rpt files are never modified."
-      : (mode === "folder"
-        ? "Scans local export directories and publishes to Bold Reports."
-        : "Read-only source access — source SSRS server is never modified.");
+    if (mode === "crystal") {
+      footerNote.textContent = "Read-only source intake — original .rpt files are never modified.";
+    } else if (isOfficeMode) {
+      footerNote.textContent = "Read-only source intake — uploaded documents are never modified.";
+    } else if (mode === "folder") {
+      footerNote.textContent = "Scans local export directories and publishes to Bold Reports.";
+    } else {
+      footerNote.textContent = "Read-only source access — source SSRS server is never modified.";
+    }
   }
 
   const ssrsConnected = !!currentRun?.sourceServerUrl &&
@@ -309,6 +362,10 @@ function setSourceEntryMode(mode, cardEl) {
     if (currentRun) refreshCrystalCredStatus();
     if (!crystalPreflightLoaded) runCrystalPreflight(false);
     syncCrystalSetupSummaryStrip();
+  }
+  if (isOfficeMode) {
+    bindOfficeConnectionsEvents(mode);
+    renderOfficeQueue(mode);
   }
   if (typeof highlightNextAction === "function") {
     highlightNextAction(currentTab || "connections");
@@ -443,7 +500,9 @@ function renderDataSourcesTable() {
         : "No shared data sources, and no embedded connections found in the converted reports yet.")
       : (embeddedCount > 0
         ? `No shared data sources. ${embeddedCount} connection${embeddedCount === 1 ? " is" : "s are"} embedded in report definitions — configure them below.`
-        : "No data sources discovered yet. Complete Step 1: Source & Target first.");
+        : (isOfficeRun()
+          ? "No external shared data sources required; converted Office layouts embed their data definitions in the RDL."
+          : "No data sources discovered yet. Complete Step 1: Source & Target first."));
 
     tbody.innerHTML = `
       <tr>

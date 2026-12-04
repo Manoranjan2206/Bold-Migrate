@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Xml.Linq;
 using BoldMigrate.Core.Common;
@@ -112,7 +112,11 @@ public class RenderValidationEngine
             var run = await store.GetRunAsync(runId, ct);
             if (run == null) return;
 
-            if (run.SourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload)
+            // Converted Office runs keep their original .docx/.pptx, which is not a renderable
+            // source snapshot, so there is nothing to capture here.
+            if (run.SourceKind.IsOffice()) return;
+
+            if (run.SourceKind.IsCrystal())
             {
                 var artifacts = await store.GetConversionArtifactsByReportAsync(report.Id, ct);
                 var crystalArt = artifacts.FirstOrDefault(a => string.Equals(a.Kind, "CrystalPreviewPng", StringComparison.OrdinalIgnoreCase))
@@ -819,7 +823,7 @@ public class RenderValidationEngine
             using var scope = _scopeFactory.CreateScope();
             var store = scope.ServiceProvider.GetRequiredService<IMigrationStore>();
             var run = await store.GetRunAsync(runId, ct);
-            if (run == null || run.SourceKind is not (SourceKind.CrystalFolder or SourceKind.CrystalUpload)) return;
+            if (run == null || !run.SourceKind.IsCrystal()) return;
 
             var artifacts = await store.GetConversionArtifactsByReportAsync(report.Id, ct);
             var stagingRoot = Path.GetFullPath(_staging.GetRunStagingPath(runId));

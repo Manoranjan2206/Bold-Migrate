@@ -477,7 +477,7 @@
       <div class="hero-tag">Enterprise System Architecture & Workflow Reference</div>
       <h1>Complete Migration Workflow & <br><span>Supported Features Guide</span></h1>
       <p>
-        Bold Reports Migrate delivers an automated, zero-downtime pipeline to convert and migrate report catalogs from Microsoft SQL Server Reporting Services (SSRS), Power BI Report Server (PBIRS), offline <code>.rdl</code> folders, and <strong>SAP Crystal Reports (<code>.rpt</code>)</strong> to Syncfusion Bold Reports Enterprise Server.
+        Bold Reports Migrate delivers an automated, zero-downtime pipeline to convert and migrate report catalogs from Microsoft SQL Server Reporting Services (SSRS), Power BI Report Server (PBIRS), offline <code>.rdl</code> folders, <strong>SAP Crystal Reports (<code>.rpt</code>)</strong>, and <strong>Microsoft Word (<code>.docx</code>) &amp; PowerPoint (<code>.pptx</code>)</strong> documents to Syncfusion Bold Reports Enterprise Server.
       </p>
 
       <!-- Stats Bar -->
@@ -526,6 +526,10 @@
               Browser upload or folder scan + CFBF OLE validation
             </li>
             <li class="diag-item">
+              <strong>Word (.docx) &amp; PowerPoint (.pptx)</strong><br>
+              Browser upload + OOXML container validation
+            </li>
+            <li class="diag-item">
               <strong>Offline Local RDL Folder</strong><br>
               Recursive <code>.rdl</code>, <code>.rsds</code>, <code>.rds</code>, <code>.rsd</code>
             </li>
@@ -548,6 +552,10 @@
             <li class="diag-item">
               <strong>Out-of-Process Crystal Worker</strong><br>
               Dual <code>x64</code>/<code>x86</code> <code>net48</code> worker: 8-phase proving &amp; Fidelity Ledger
+            </li>
+            <li class="diag-item">
+              <strong>Out-of-Process Office Workers</strong><br>
+              Separate <code>net10.0</code> Word &amp; PowerPoint workers: RDL 2016 output &amp; Fidelity Ledger
             </li>
             <li class="diag-item">
               <strong>Transform &amp; Rules Engine</strong><br>
@@ -639,7 +647,7 @@
             <div class="step-badge">1</div>
             <div>
               <div class="step-title-text">Source &amp; Target</div>
-              <div class="step-sub-text">Migration Type Chooser ➔ Unified Source | Target Intake for SSRS, Crystal (.rpt), Local .RDL Folder &amp; Quick Scan</div>
+              <div class="step-sub-text">Migration Type Chooser ➔ Unified Source | Target Intake for SSRS, Crystal (.rpt), PowerPoint (.pptx), Word (.docx), Local .RDL Folder &amp; Quick Scan</div>
             </div>
           </div>
           <div class="step-chips">
@@ -652,7 +660,7 @@
         <div class="step-content-grid">
           <div class="step-desc">
             <p>
-              Fresh runs start with the focused <strong>Migration Type Chooser</strong> (or resume straight into active runs). Selecting a migration type reveals the 3-step workspace and contextual drawers across all three migration sources (<strong>SSRS Server</strong>, <strong>Crystal Reports (.rpt)</strong>, and <strong>Local .RDL Folder</strong>), plus zero-login <strong>Quick .RDL Scan</strong>.
+              Fresh runs start with the focused <strong>Migration Type Chooser</strong> (or resume straight into active runs). Selecting a migration type reveals the 3-step workspace and contextual drawers across all five migration sources (<strong>SSRS Server</strong>, <strong>Crystal Reports (.rpt)</strong>, <strong>PowerPoint (.pptx)</strong>, <strong>Word (.docx)</strong>, and <strong>Local .RDL Folder</strong>), plus zero-login <strong>Quick .RDL Scan</strong>.
             </p>
             <ul class="feature-list">
               <li><strong>SSRS Source Auto-Detection:</strong> Probes SSRS 2017–2022 / PBIRS via REST API v2.0 and falls back to SOAP <code>ReportingService2010</code> for SSRS 2012–2016.</li>
@@ -668,6 +676,8 @@ POST /api/migration/runs/{id}/connect | connect-destination
 POST /api/migration/runs/{id}/crystal/credentials
 POST /api/migration/runs/{id}/crystal/upload | discover-folder
 POST /api/migration/runs/{id}/crystal/convert
+POST /api/migration/runs/{id}/office/upload?sourceKind=...
+POST /api/migration/runs/{id}/office/convert
 POST /api/migration/runs/{id}/fetch | check
             </div>
           </div>
@@ -681,7 +691,7 @@ POST /api/migration/runs/{id}/fetch | check
             <div class="step-badge">2</div>
             <div>
               <div class="step-title-text">Assess &amp; Verify</div>
-              <div class="step-sub-text">Unified Compatibility Readiness, Crystal Fidelity, Dependency Audit, Playwright Validation &amp; Local Designer</div>
+              <div class="step-sub-text">Unified Compatibility Readiness, Conversion Fidelity, Dependency Audit, Playwright Validation &amp; Local Designer</div>
             </div>
           </div>
           <div class="step-chips">
@@ -694,7 +704,7 @@ POST /api/migration/runs/{id}/fetch | check
         <div class="step-content-grid">
           <div class="step-desc">
             <p>
-              Unifies compatibility assessment, Crystal construct fidelity rollups, dependency verification, Playwright render validation, interactive editing, and visual/design comparisons into a single Table/Cards stage <strong>before</strong> publishing anything to Bold Reports Server:
+              Unifies compatibility assessment, construct fidelity rollups for every converted source (Crystal, Word, PowerPoint), dependency verification, Playwright render validation, interactive editing, and visual/design comparisons into a single Table/Cards stage <strong>before</strong> publishing anything to Bold Reports Server:
             </p>
             <ul class="feature-list">
               <li><strong>Semantic XML Rewriting &amp; Link Audit:</strong> Strips UTF-8 BOMs, upgrades RDL <code>2008/01</code> and <code>2010/01</code> namespaces to <code>2016/01</code>, checks rules in <code>data/compatibility-rules.json</code> (<code>CF-*</code> / <code>CR-*</code>), audits <code>DataSourceReference</code>/<code>SharedDataSetReference</code>/<code>Subreport</code> dependencies &amp; cycles, and supports one-click XML rebinding plus Crystal <code>reclassify</code>.</li>
@@ -749,7 +759,7 @@ POST /api/preview/runs/{id}/viewer|designer/...
                   Shim ➔ /reports/{id}/MonthlySales?exportFormat=PDF
                 </div>
               </li>
-              <li><strong>Audit &amp; Crystal Exports:</strong> Download the Migration Run Report (<code>report-pdf</code>), redacted Support Bundle ZIP (including <code>fidelity-findings.json</code> &amp; <code>crystal-preflight.json</code> for Crystal runs), and Crystal exports (<code>converted-rdl.zip</code>, <code>fidelity.csv</code>, <code>summary.html</code>, <code>summary.csv</code>).</li>
+              <li><strong>Audit &amp; Converted Output Exports:</strong> Download the Migration Run Report (<code>report-pdf</code>), redacted Support Bundle ZIP (including <code>fidelity-findings.json</code> on every converted run, plus <code>crystal-preflight.json</code> for Crystal runs), and the shared Converted Output Package (<code>converted-rdl.zip</code>, <code>fidelity.csv</code>, <code>summary.html</code>, <code>summary.csv</code>).</li>
             </ul>
           </div>
           <div class="step-side-card">
@@ -793,6 +803,7 @@ GET  /api/diagnostics/runs/{id}/support-bundle
               • SSRS 2017, 2019, 2022 &amp; Power BI Report Server (PBIRS)<br>
               • SSRS 2012, 2014, 2016 (via SOAP <code>ReportingService2010</code>)<br>
               • SAP Crystal Reports (<code>.rpt</code>) via upload or folder scan (Windows)<br>
+              • Microsoft PowerPoint (<code>.pptx</code>) &amp; Word (<code>.docx</code>) via browser upload<br>
               • Offline Local Folder directory of <code>.rdl</code>, <code>.rsds</code>, <code>.rds</code>, <code>.rsd</code>
             </td>
             <td><span class="badge-ok">Full Support</span></td>

@@ -42,6 +42,7 @@ public class MigrationController : ControllerBase
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ICrystalConversionService _crystalConversion;
     private readonly CrystalExportService _crystalExports;
+    private readonly IOfficeConversionService _officeConversion;
     private readonly BoldMigrate.Engine.Ai.AiProviderFactory _aiVisual;
     private readonly BoldMigrate.Engine.Ai.AiVisualValidator _aiVisualValidator;
 
@@ -62,6 +63,7 @@ public class MigrationController : ControllerBase
         IServiceScopeFactory scopeFactory,
         ICrystalConversionService crystalConversion,
         CrystalExportService crystalExports,
+        IOfficeConversionService officeConversion,
         BoldMigrate.Engine.Ai.AiProviderFactory aiVisual,
         BoldMigrate.Engine.Ai.AiVisualValidator aiVisualValidator,
         Microsoft.Extensions.Caching.Memory.IMemoryCache cache)
@@ -83,6 +85,7 @@ public class MigrationController : ControllerBase
         _scopeFactory = scopeFactory;
         _crystalConversion = crystalConversion;
         _crystalExports = crystalExports;
+        _officeConversion = officeConversion;
     }
 
     [HttpPost("runs")]
@@ -98,13 +101,17 @@ public class MigrationController : ControllerBase
         }
 
         var kind = req.SourceKind ?? SourceKind.SsrsRest;
-        var defaultName = kind is SourceKind.CrystalFolder or SourceKind.CrystalUpload
-            ? "Crystal Reports Migration"
-            : "SSRS Migration";
+        var defaultName = kind switch
+        {
+            SourceKind.CrystalFolder or SourceKind.CrystalUpload => "Crystal Reports Migration",
+            SourceKind.WordUpload or SourceKind.PowerPointUpload => OfficeConversionService.DisplayNameFor(kind),
+            _ => "SSRS Migration"
+        };
         var defaultUrl = kind switch
         {
             SourceKind.CrystalFolder => string.Empty,
             SourceKind.CrystalUpload => "uploaded-crystal-reports",
+            SourceKind.WordUpload or SourceKind.PowerPointUpload => OfficeConversionService.SourceServerLabelFor(kind),
             _ => "http://localhost/ReportServer"
         };
 
@@ -983,7 +990,7 @@ public class MigrationController : ControllerBase
         // A report counts as validated only when a measured validation result exists for it.
         var validatedCount = uploadedItems.Count(item => validatedReportIds.Contains(item.Id));
 
-        var isCrystalRun = run?.SourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload;
+        var isConvertedRun = run?.SourceKind.IsConverted() == true;
         var allReady = actuallyUploaded > 0
                        && validatedCount == actuallyUploaded
                        && awaitingReview == 0
@@ -1035,7 +1042,7 @@ public class MigrationController : ControllerBase
             }
         };
 
-        if (!isCrystalRun)
+        if (!isConvertedRun)
         {
             gates.Add(new
             {
@@ -1054,7 +1061,7 @@ public class MigrationController : ControllerBase
             ready = allReady,
             gates,
             gateCount = gates.Count,
-            advisoryGates = isCrystalRun
+            advisoryGates = isConvertedRun
                 ? Array.Empty<string>()
                 : new[] { "URL compatibility shim configured" }
         });
@@ -2464,6 +2471,15 @@ public class MigrationController : ControllerBase
             return NotFound(new { available = false, reason = "Crystal preview PNG artifact was not captured for this report." });
         }
 
+        if (run.SourceKind.IsOffice())
+        {
+            return NotFound(new
+            {
+                available = false,
+                reason = "Converted Office documents have no source server render. Compare the staged RDL preview against the original document instead."
+            });
+        }
+
         if (string.IsNullOrWhiteSpace(run.SourceServerUrl))
             return NotFound(new { available = false, reason = "Source SSRS server URL is not configured (local-folder run)." });
 
@@ -2568,6 +2584,13 @@ public class MigrationController : ControllerBase
         summary = v.Summary,
         recommendedAction = v.RecommendedAction,
         differences = BoldMigrate.Engine.Ai.AiVerdictParser.ReadDifferences(v.DifferencesJson),
+        layoutSimilarity = v.LayoutSimilarity,
+        contentSimilarity = v.ContentSimilarity,
+        sourceDataPoints = v.SourceDataPoints,
+        matchedDataPoints = v.MatchedDataPoints,
+        dataComplete = v.DataComplete,
+        missingData = BoldMigrate.Engine.Ai.AiVerdictParser.ReadMissingData(v.MissingDataJson),
+        instructions = BoldMigrate.Engine.Ai.AiVisualPrompt.OperatorSteps,
         deterministicScore = v.DeterministicScore,
         deterministicDrift = v.DeterministicDrift,
         providerId = v.ProviderId,
@@ -2591,6 +2614,214 @@ public class MigrationController : ControllerBase
         return (run, report, null);
     }
 
+    // --- AI restructure of converted RDL ----------------------------------------------------------
+    //
+    // On demand only (ADR-005): nothing in a conversion calls these. The model's edits land in a
+    // candidate beside the staged RDL, and the staged RDL changes only on accept.
+
+    /// <summary>
+    /// Every restructure plan for the run, the reports a "below 100%" click would send, and whether
+    /// a bulk restructure is still working through them. Never calls a provider.
+    /// </summary>
+    [HttpGet("runs/{id:guid}/ai-restructure")]
+    public async Task<IActionResult> GetAiRestructureStatus(
+        Guid id, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
+    {
+        var run = await _store.GetRunAsync(id, ct);
+        if (run == null) return NotFound(new { message = "Run not found." });
+
+        if (!run.SourceKind.IsConverted())
+        {
+            return Ok(new { applicable = false, running = false, configured = false, eligible = Array.Empty<Guid>(), plans = Array.Empty<object>() });
+        }
+
+        var ready = _aiVisual.Resolve();
+        var plans = await restructurer.GetPlansAsync(id, ct);
+        var eligible = await restructurer.SelectBelowFullAsync(id, ct);
+
+        return Ok(new
+        {
+            applicable = true,
+            running = BoldMigrate.Engine.Ai.AiRdlRestructurer.IsBulkRunning(id),
+            configured = ready.Ok,
+            reason = ready.Ok ? null : ready.ErrorMessage,
+            maxPerRun = _settings.AiVisualMaxPerRun,
+            eligible,
+            plans = plans.Select(p => BuildRestructurePlanDto(p, includeEdits: false))
+        });
+    }
+
+    /// <summary>
+    /// Restructures the listed reports, or every converted report below 100% when none are listed,
+    /// one after another in the background. Poll <c>GET runs/{id}/ai-restructure</c> for progress.
+    /// </summary>
+    [HttpPost("runs/{id:guid}/ai-restructure")]
+    public async Task<IActionResult> RunAiRestructureBulk(
+        Guid id,
+        [FromBody] AiRestructureBulkRequest? req,
+        [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer,
+        CancellationToken ct = default)
+    {
+        var run = await _store.GetRunAsync(id, ct);
+        if (run == null) return NotFound(new { message = "Run not found." });
+        if (!run.SourceKind.IsConverted())
+            return BadRequest(new { message = "AI restructure applies to reports converted from Crystal Reports, Word or PowerPoint." });
+
+        var ready = _aiVisual.Resolve();
+        if (!ready.Ok) return BadRequest(new { errorCode = ready.ErrorCode, message = ready.ErrorMessage });
+
+        var eligible = await restructurer.SelectBelowFullAsync(id, ct);
+        IReadOnlyList<Guid> targets = req?.ReportIds is { Count: > 0 } requested
+            ? requested.Distinct().Where(eligible.Contains).ToList()
+            : eligible;
+
+        if (targets.Count == 0)
+            return Ok(new { queued = 0, message = "No converted report below 100% is waiting for a restructure." });
+
+        if (!BoldMigrate.Engine.Ai.AiRdlRestructurer.TryBeginBulk(id))
+            return Conflict(new { message = "An AI restructure is already running for this run." });
+
+        _ = Task.Run(async () =>
+        {
+            using var scope = _scopeFactory.CreateScope();
+            try
+            {
+                var worker = scope.ServiceProvider.GetRequiredService<BoldMigrate.Engine.Ai.AiRdlRestructurer>();
+                await worker.RestructureManyAsync(id, targets, CancellationToken.None, begun: true);
+            }
+            catch (Exception ex)
+            {
+                BoldMigrate.Engine.Ai.AiRdlRestructurer.EndBulk(id);
+                var appLogger = scope.ServiceProvider.GetRequiredService<MigrationLogger>();
+                appLogger.Log(LogLevel.Error, EventCodes.ConvAiRestructureFail, id,
+                    $"AI restructure stopped: {Redactor.RedactSecrets(ex.Message)}");
+            }
+        });
+
+        return Accepted(new
+        {
+            queued = targets.Count,
+            message = $"Restructuring {targets.Count} report(s) one at a time. Each one stays a candidate until you accept it."
+        });
+    }
+
+    /// <summary>The report's last restructure plan, with its edits. Never calls a provider.</summary>
+    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/ai-restructure")]
+    public async Task<IActionResult> GetAiRestructure(
+        Guid id, Guid reportId, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
+    {
+        var (run, _, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        if (!run!.SourceKind.IsConverted())
+            return Ok(new { available = false, applicable = false, reason = "AI restructure applies to converted reports only." });
+
+        var plan = await restructurer.GetPlanAsync(id, reportId, ct);
+        if (plan == null)
+        {
+            var ready = _aiVisual.Resolve();
+            return Ok(new
+            {
+                available = false,
+                applicable = true,
+                configured = ready.Ok,
+                errorCode = ready.ErrorCode,
+                reason = ready.Ok ? "This report has not been restructured yet." : ready.ErrorMessage,
+                instructions = BoldMigrate.Engine.Ai.AiRestructurePrompt.OperatorSteps
+            });
+        }
+
+        return Ok(BuildRestructurePlanDto(plan, includeEdits: true));
+    }
+
+    /// <summary>Restructures one report now and returns the plan. The staged RDL is not changed.</summary>
+    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-restructure")]
+    public async Task<IActionResult> RunAiRestructure(
+        Guid id, Guid reportId, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        if (BoldMigrate.Engine.Ai.AiRdlRestructurer.IsBulkRunning(id))
+            return Conflict(new { message = "An AI restructure is already running for this run. Wait for it to finish." });
+
+        var plan = await restructurer.RestructureAsync(run!, report!, ct);
+        return Ok(BuildRestructurePlanDto(plan, includeEdits: true));
+    }
+
+    /// <summary>Puts the candidate in place of the staged RDL, keeping the converter's original for revert.</summary>
+    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-restructure/accept")]
+    public async Task<IActionResult> AcceptAiRestructure(
+        Guid id, Guid reportId, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var result = await restructurer.AcceptAsync(run!, report!, ct);
+        if (!result.Ok) return BadRequest(new { message = result.Message });
+        return Ok(new { success = true, message = result.Message, plan = BuildRestructurePlanDto(result.Plan!, includeEdits: true) });
+    }
+
+    /// <summary>Restores the converter's RDL after an accepted restructure.</summary>
+    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-restructure/revert")]
+    public async Task<IActionResult> RevertAiRestructure(
+        Guid id, Guid reportId, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var result = await restructurer.RevertAsync(run!, report!, ct);
+        if (!result.Ok) return BadRequest(new { message = result.Message });
+        return Ok(new { success = true, message = result.Message, plan = BuildRestructurePlanDto(result.Plan!, includeEdits: true) });
+    }
+
+    /// <summary>The candidate RDL, for reading or opening in a designer before accepting it.</summary>
+    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/ai-restructure/candidate.rdl")]
+    public async Task<IActionResult> DownloadAiRestructureCandidate(
+        Guid id, Guid reportId, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
+    {
+        var (_, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var path = restructurer.CandidatePath(id, reportId);
+        if (!System.IO.File.Exists(path)) return NotFound(new { message = "There is no candidate RDL for this report." });
+
+        var bytes = await System.IO.File.ReadAllBytesAsync(path, ct);
+        var safeName = string.Concat((report!.Name ?? "report").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        return File(bytes, "application/xml", $"{safeName}.ai-candidate.rdl");
+    }
+
+    private static object BuildRestructurePlanDto(BoldMigrate.Engine.Ai.AiRdlRestructurer.Plan p, bool includeEdits) => new
+    {
+        available = true,
+        applicable = true,
+        configured = true,
+        reportId = p.ReportId,
+        reportName = p.ReportName,
+        status = p.Status,
+        summary = p.Summary,
+        errorCode = p.ErrorCode,
+        reason = p.ErrorMessage,
+        conversionRate = p.ConversionRate,
+        findingsConsidered = p.FindingsConsidered,
+        applied = p.Applied,
+        skipped = p.Skipped,
+        unresolvedCount = p.Unresolved.Count,
+        edits = includeEdits ? p.Edits : null,
+        unresolved = includeEdits ? p.Unresolved : null,
+        hasCandidate = p.HasCandidate,
+        hasOriginal = p.HasOriginal,
+        providerId = p.ProviderId,
+        model = p.Model,
+        inputTokens = p.InputTokens,
+        outputTokens = p.OutputTokens,
+        durationMs = p.DurationMs,
+        createdUtc = p.CreatedUtc,
+        acceptedUtc = p.AcceptedUtc,
+        revertedUtc = p.RevertedUtc,
+        instructions = includeEdits ? BoldMigrate.Engine.Ai.AiRestructurePrompt.OperatorSteps : null
+    };
+
     [HttpGet("runs/{id:guid}/reports/{reportId:guid}/data-diff")]
     public async Task<IActionResult> GetReportDataDiff(Guid id, Guid reportId, CancellationToken ct = default)
     {
@@ -2601,12 +2832,12 @@ public class MigrationController : ControllerBase
         if (report == null || report.RunId != id || report.ItemType != ItemType.Report)
             return NotFound(new { available = false, reason = "Report not found." });
 
-        if (run.SourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload)
+        if (run.SourceKind.IsConverted())
         {
             return NotFound(new
             {
                 available = false,
-                reason = "Source SSRS CSV comparison does not apply to Crystal Reports runs. Check Evidence and Preview Pages instead."
+                reason = "Source SSRS CSV comparison does not apply to converted Crystal or Office runs. Check Evidence and Preview Pages instead."
             });
         }
 
@@ -2885,6 +3116,130 @@ public class MigrationController : ControllerBase
 
         QueueBackgroundWork(id, EventCodes.ConvFail, "Crystal conversion", (orch, token) =>
             orch.StartConversionAsync(id, overrides, token));
+
+        return Accepted(new { status = "Converting", runId = id });
+    }
+
+    // -----------------------------------------------------------------------
+    // Word (.docx) & PowerPoint (.pptx) Source, Upload & Conversion
+    // -----------------------------------------------------------------------
+
+    [HttpPost("runs/{id:guid}/office/upload")]
+    [RequestSizeLimit(420_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 420_000_000)]
+    public async Task<IActionResult> UploadOfficeDocuments(
+        Guid id,
+        [FromQuery] string sourceKind,
+        [FromForm] List<IFormFile>? files,
+        CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+
+        if (!Enum.TryParse<SourceKind>(sourceKind, ignoreCase: true, out var parsedKind)
+            || !OfficeConversionService.IsOfficeSourceKind(parsedKind))
+        {
+            return BadRequest(new
+            {
+                success = false,
+                message = "sourceKind must be 'WordUpload' or 'PowerPointUpload'."
+            });
+        }
+
+        var allowed = OfficeConversionService.AllowedExtensions(parsedKind);
+        var formFiles = files is { Count: > 0 } ? files : Request.Form.Files.ToList();
+        if (formFiles.Count == 0)
+        {
+            return BadRequest(new
+            {
+                success = false,
+                runId = id,
+                uploadedCount = 0,
+                message = $"No {string.Join(" / ", allowed)} files supplied."
+            });
+        }
+
+        const long maxBatchBytes = 400L * 1024 * 1024;
+        long totalBytes = 0;
+
+        var buffered = new List<(string RawFileName, byte[] Content)>(formFiles.Count);
+        var preRejected = new List<OfficeRejectedUpload>();
+
+        foreach (var file in formFiles)
+        {
+            var rawName = file.FileName ?? string.Empty;
+            if (file.Length <= 0)
+            {
+                preRejected.Add(new OfficeRejectedUpload(rawName, "File is empty."));
+                continue;
+            }
+            if (file.Length > OfficeConversionService.MaxFileBytes)
+            {
+                preRejected.Add(new OfficeRejectedUpload(rawName,
+                    $"File exceeds the {OfficeConversionService.MaxFileBytes / (1024 * 1024)} MB limit."));
+                continue;
+            }
+            totalBytes += file.Length;
+            if (totalBytes > maxBatchBytes)
+            {
+                return BadRequest(new { success = false, runId = id, message = "Total upload exceeds the 400 MB batch limit." });
+            }
+
+            using var ms = new MemoryStream((int)file.Length);
+            await file.CopyToAsync(ms, ct);
+            buffered.Add((rawName, ms.ToArray()));
+        }
+
+        var staged = buffered.Count > 0
+            ? await _officeConversion.StageUploadedFilesAsync(id, parsedKind, buffered, ct)
+            : new OfficeUploadStageResult(id, parsedKind, 0, []);
+
+        var allRejected = preRejected.Concat(staged.RejectedFiles).ToList();
+        if (staged.UploadedCount == 0 && allRejected.Count > 0)
+        {
+            var reasonMsg = allRejected.Count == 1
+                ? allRejected[0].Reason
+                : $"{allRejected.Count} file(s) rejected: {allRejected[0].Reason}";
+            return BadRequest(new
+            {
+                success = false,
+                runId = id,
+                uploadedCount = 0,
+                message = reasonMsg,
+                rejectedFiles = allRejected
+            });
+        }
+
+        return Ok(new
+        {
+            success = true,
+            runId = id,
+            sourceKind = parsedKind.ToString(),
+            uploadedCount = staged.UploadedCount,
+            rejectedFiles = allRejected
+        });
+    }
+
+    [HttpPost("runs/{id:guid}/office/convert")]
+    public async Task<IActionResult> StartOfficeConversion(
+        Guid id,
+        [FromBody] OfficeConvertRequest? req,
+        CancellationToken ct)
+    {
+        var run = await _store.GetRunAsync(id, ct);
+        if (run == null) return NotFound();
+
+        if (!OfficeConversionService.IsOfficeSourceKind(run.SourceKind))
+        {
+            return BadRequest(new
+            {
+                success = false,
+                message = $"Run {id} is a '{run.SourceKind}' run, so there are no Office documents to convert."
+            });
+        }
+
+        var reportIds = req?.ReportIds;
+        QueueBackgroundWork(id, EventCodes.ConvFail, "Office document conversion", (orch, token) =>
+            orch.StartOfficeConversionAsync(id, reportIds, token));
 
         return Accepted(new { status = "Converting", runId = id });
     }
@@ -3248,8 +3603,12 @@ public record CrystalCredentialsRequest(
     string? AnthropicApiKey = null,
     bool ClearAnthropicKey = false,
     bool ClearDatabaseLogons = false);
+public record OfficeConvertRequest(List<Guid>? ReportIds = null);
+
 /// <summary><c>Refresh</c> forces a new call even when a good verdict is already cached.</summary>
 public record AiVisualVerdictRequest(bool Refresh = false);
+
+public record AiRestructureBulkRequest(IReadOnlyList<Guid>? ReportIds);
 public record CrystalDiscoverFolderRequest(string FolderPath, bool Recursive = true, List<string>? DataFolders = null);
 public record CrystalConvertRequest(
     List<Guid>? ReportIds = null,

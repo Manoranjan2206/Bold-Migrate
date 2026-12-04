@@ -238,6 +238,70 @@ const Api = {
     return data;
   },
 
+  // AI restructure of a converted report's RDL. Every call is on demand; the staged RDL changes
+  // only through acceptAiRestructure.
+  async getAiRestructureStatus(runId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/ai-restructure`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Could not load the AI restructure status (HTTP ${res.status})`);
+    return data;
+  },
+
+  async runAiRestructureBulk(runId, reportIds = null) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/ai-restructure`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reportIds })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `The AI restructure could not start (HTTP ${res.status})`);
+    return data;
+  },
+
+  async getAiRestructure(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-restructure`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok && !data) throw new Error(`Could not load the AI restructure (HTTP ${res.status})`);
+    return data;
+  },
+
+  async runAiRestructure(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-restructure`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || data?.reason || `The AI restructure could not run (HTTP ${res.status})`);
+    return data;
+  },
+
+  async acceptAiRestructure(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-restructure/accept`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Could not accept the restructure (HTTP ${res.status})`);
+    return data;
+  },
+
+  async revertAiRestructure(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-restructure/revert`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Could not revert the restructure (HTTP ${res.status})`);
+    return data;
+  },
+
+  aiRestructureCandidateUrl(runId, reportId) {
+    return `${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-restructure/candidate.rdl`;
+  },
+
   async getRules() {
     const res = await this.request("/api/settings/rules");
     if (!res.ok) throw new Error(`Failed to load compatibility rules (HTTP ${res.status})`);
@@ -630,6 +694,37 @@ const Api = {
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(data?.message || `Failed to start Crystal conversion (HTTP ${res.status}).`);
+    return data;
+  },
+
+  // ---------------------------------------------------------------------------
+  // Word (.docx) & PowerPoint (.pptx) Upload and Conversion
+  // ---------------------------------------------------------------------------
+
+  async uploadOfficeDocuments(runId, sourceKind, formData) {
+    const res = await this.request(
+      `${this.baseUrl}/runs/${runId}/office/upload?sourceKind=${encodeURIComponent(sourceKind)}`,
+      { method: "POST", body: formData }
+    );
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const reason = data?.message || data?.rejectedFiles?.[0]?.reason;
+      throw new Error(reason || `Failed to upload documents (HTTP ${res.status}).`);
+    }
+    return data;
+  },
+
+  async convertOfficeDocuments(runId, options = {}) {
+    const body = {
+      reportIds: Array.isArray(options.reportIds) && options.reportIds.length > 0 ? options.reportIds : null
+    };
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/office/convert`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to start document conversion (HTTP ${res.status}).`);
     return data;
   },
 
