@@ -163,7 +163,8 @@ public class ApiIntegrationTests
                 Assert.Equal(HttpStatusCode.OK, putRes.StatusCode);
                 using var doc = JsonDocument.Parse(await putRes.Content.ReadAsStringAsync());
                 Assert.False(doc.RootElement.GetProperty("Conversion.KeepEvidence").GetBoolean());
-                Assert.Equal(4, doc.RootElement.GetProperty("Conversion.MaxParallel").GetInt32());
+                // The ceiling is 16 now, not 4: an operator with the memory for it may ask for it.
+                Assert.Equal(16, doc.RootElement.GetProperty("Conversion.MaxParallel").GetInt32());
                 Assert.Equal("auto", doc.RootElement.GetProperty("Conversion.DesignerMode").GetString());
                 Assert.Equal("Annotation", doc.RootElement.GetProperty("Conversion.MarkerStyle").GetString());
                 Assert.Equal(88, doc.RootElement.GetProperty("Conversion.AcceptRate").GetInt32());
@@ -178,7 +179,9 @@ public class ApiIntegrationTests
                 Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
                 using var doc2 = JsonDocument.Parse(await getRes.Content.ReadAsStringAsync());
                 Assert.False(doc2.RootElement.GetProperty("Conversion.KeepEvidence").GetBoolean());
-                Assert.Equal(4, doc2.RootElement.GetProperty("Conversion.MaxParallel").GetInt32());
+                // Still 16 after the round trip through settings.json: the clamp did not quietly
+                // rewrite what the operator asked for.
+                Assert.Equal(16, doc2.RootElement.GetProperty("Conversion.MaxParallel").GetInt32());
                 Assert.Equal("Annotation", doc2.RootElement.GetProperty("Conversion.MarkerStyle").GetString());
                 Assert.Equal(@"C:\CrystalData", doc2.RootElement.GetProperty("Conversion.DataFolders").GetString());
             }

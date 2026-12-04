@@ -16,6 +16,12 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
     {
         public string Number, Title, Detail;
         public State State;
+
+        /// <summary>Milliseconds from the start of the job to the moment this phase was recorded.</summary>
+        public long ElapsedMs;
+
+        /// <summary>Milliseconds this phase itself took: the gap since the phase recorded before it.</summary>
+        public long DurationMs;
     }
 
     /// <summary>One RDL file the engine wrote, with its mapping ledger counts and check results.</summary>

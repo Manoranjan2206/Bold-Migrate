@@ -16,5 +16,16 @@ namespace BoldMigrate.Workers.Protocol
         public CrystalWorkerFindingDto? Finding { get; set; }
         public CrystalWorkerArtifactDto? Artifact { get; set; }
         public CrystalWorkerResultDto? Result { get; set; }
+
+        /// <summary>
+        /// Milliseconds from the start of this worker's convert request to the moment the event was emitted.
+        /// Lets the host build a timeline from the event stream alone, without parsing the evidence folder.
+        /// </summary>
+        public long? ElapsedMs { get; set; }
+
+        /// <summary>
+        /// On a "phase" event, the milliseconds the preceding phase took. Null on every other event type.
+        /// </summary>
+        public long? PhaseMs { get; set; }
     }
 }

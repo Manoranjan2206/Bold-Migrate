@@ -67,4 +67,12 @@ public interface IMigrationStore
     Task<IReadOnlyList<ConversionArtifact>> GetConversionArtifactsByRunAsync(Guid runId, CancellationToken ct = default);
     Task<IReadOnlyList<ConversionArtifact>> GetConversionArtifactsByReportAsync(Guid catalogItemId, CancellationToken ct = default);
     Task DeleteConversionArtifactsByReportAsync(Guid catalogItemId, CancellationToken ct = default);
+
+    // --- AiVisualVerdict ---
+    // One current verdict per report: an upsert replaces the previous one rather than appending,
+    // because a review is re-run until the operator is satisfied and only the latest answer matters.
+    Task UpsertAiVisualVerdictAsync(AiVisualVerdict verdict, CancellationToken ct = default);
+    Task<AiVisualVerdict?> GetAiVisualVerdictAsync(Guid catalogItemId, CancellationToken ct = default);
+    Task<IReadOnlyList<AiVisualVerdict>> GetAiVisualVerdictsByRunAsync(Guid runId, CancellationToken ct = default);
+    Task DeleteAiVisualVerdictsByRunAsync(Guid runId, CancellationToken ct = default);
 }

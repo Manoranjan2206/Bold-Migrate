@@ -1,4 +1,4 @@
-// Bold Migrate — Dialogs, Modals, Viewer & Designer
+// Bold Reports Migrate — Dialogs, Modals, Viewer & Designer
 
 let __activeAppDialogCleanup = null;
 
@@ -467,6 +467,12 @@ async function openInteractiveViewer(reportId, reportPath, mode = "staged", useS
   if (btnSample) btnSample.classList.toggle("active", effectiveSample);
   if (offlineBanner) offlineBanner.style.display = "none";
 
+  const sampleControls = document.getElementById("viewer-sample-controls");
+  if (sampleControls) {
+    sampleControls.style.display = effectiveSample ? "flex" : "none";
+    if (effectiveSample) hydrateSampleDataControls();
+  }
+
   modal.style.display = "flex";
 
   // Destroy previous viewer if any
@@ -520,6 +526,59 @@ async function openInteractiveViewer(reportId, reportPath, mode = "staged", useS
     serviceAuthorizationToken: cfg.serviceAuthorizationToken,
     reportPath: reportPath
   });
+}
+
+/**
+ * Sample data is a preview device, not a migration step: these choices live in the server's memory
+ * for the run, never in the staged report, and the uploaded report keeps the data source it was
+ * converted with.
+ */
+async function hydrateSampleDataControls() {
+  if (!currentRun) return;
+  const rows = document.getElementById("viewer-sample-rows");
+  const value = document.getElementById("viewer-sample-rows-value");
+  const seed = document.getElementById("viewer-sample-seed");
+  if (!rows || !seed || rows.dataset.loadedFor === currentRun.id) return;
+
+  try {
+    const options = await Api.getSampleDataOptions(currentRun.id);
+    rows.value = options.rowsPerDataset || 5;
+    seed.value = options.randomSeed || 0;
+    if (value) value.textContent = rows.value;
+    rows.dataset.loadedFor = currentRun.id;
+  } catch { }
+}
+
+function onSampleRowsInput(value) {
+  const label = document.getElementById("viewer-sample-rows-value");
+  if (label) label.textContent = value;
+}
+
+async function regenerateSampleData() {
+  const active = window.__activeInspectReport;
+  if (!active || !currentRun) return;
+
+  const rows = Number(document.getElementById("viewer-sample-rows")?.value || 5);
+  const seed = Number(document.getElementById("viewer-sample-seed")?.value || 0);
+
+  try {
+    await Api.setSampleDataOptions(currentRun.id, rows, seed);
+    // Re-opening is what re-runs the generator: the viewer caches the prepared report stream.
+    openInteractiveViewer(active.reportId, active.reportPath, "staged", true);
+  } catch (err) {
+    showToast(err.message || "Could not regenerate the sample data.", true);
+  }
+}
+
+function downloadSampleData(format) {
+  const active = window.__activeInspectReport;
+  if (!active || !currentRun) return;
+
+  const rows = Number(document.getElementById("viewer-sample-rows")?.value || 5);
+  const seed = Number(document.getElementById("viewer-sample-seed")?.value || 0);
+  const url = `/api/migration/runs/${currentRun.id}/reports/${active.reportId}/sample-data.${format}`
+    + `?rows=${encodeURIComponent(rows)}&seed=${encodeURIComponent(seed)}`;
+  window.open(url, "_blank");
 }
 
 function setInteractiveViewerDataMode(useSample) {
@@ -1086,7 +1145,7 @@ function openActiveCompareInDesigner() {
 }
 
 function setCompareMode(mode) {
-  const modes = ["swipe", "side", "diff", "data", "crystal-design", "crystal-preview", "fidelity", "evidence"];
+  const modes = ["swipe", "side", "diff", "ai", "data", "crystal-design", "crystal-preview", "fidelity", "evidence"];
   for (const m of modes) {
     const pane = document.getElementById(`cmp-pane-${m}`);
     const btn = document.getElementById(`cmp-mode-${m}`);
@@ -1101,11 +1160,169 @@ function setCompareMode(mode) {
     noticeEl.style.display = "block";
   }
 
-  if (mode === "data") loadDataDiff();
+  if (mode === "ai") loadAiVisualVerdict();
+  else if (mode === "data") loadDataDiff();
   else if (mode === "crystal-design") loadCrystalDesignComparison();
   else if (mode === "crystal-preview") loadCrystalPreviewComparison();
   else if (mode === "fidelity") loadReportFidelityLedger();
   else if (mode === "evidence") loadCrystalEvidenceTab();
+}
+
+// A vision model's judgement of the two renders. On demand only: opening the tab reads whatever
+// verdict is cached, and nothing contacts a provider until the operator presses the button.
+async function loadAiVisualVerdict(force = false) {
+  const host = document.getElementById("cmp-ai-body");
+  if (!host || !currentRun || !__cmpActiveReportId) return;
+  if (host.dataset.loadedFor === __cmpActiveReportId && !force) return;
+
+  const reportId = __cmpActiveReportId;
+
+  host.innerHTML = force
+    ? '<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">'
+      + '<span class="bm-spin"></span> Asking the model to compare both renders…</div>'
+    : '<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">Loading…</div>';
+
+  let data;
+  try {
+    data = force
+      ? await Api.runAiVisualVerdict(currentRun.id, reportId, true)
+      : await Api.getAiVisualVerdict(currentRun.id, reportId);
+  } catch (err) {
+    host.innerHTML = buildAiNotice("Could not reach the review service.", err?.message || "Unknown error", true);
+    return;
+  }
+
+  // Guard against a slow response landing after the operator moved to another report.
+  if (__cmpActiveReportId !== reportId) return;
+
+  host.dataset.loadedFor = reportId;
+  host.innerHTML = buildAiVerdictHtml(data);
+}
+
+function buildAiNotice(title, detail, warn) {
+  return '<div class="' + (warn ? "note note-warn" : "note") + '" style="margin:0;">'
+    + "<strong>" + escapeHtml(title) + "</strong>"
+    + '<div style="margin-top:4px;font-size:12.5px;">' + escapeHtml(detail || "") + "</div></div>";
+}
+
+function aiReviewButton(label) {
+  // A Crystal report converted below "full" evidence has no preview renders, so there is nothing for
+  // the model to look at. Proving it captures them; the button sits here because this is where the
+  // operator finds out they are missing.
+  const prove = (typeof isCrystalRun === "function" && isCrystalRun())
+    ? '<button type="button" class="btn btn-ghost" onclick="proveActiveReport(this)" '
+      + 'title="Re-convert this report with the full evidence set: both previews and the diff images.">'
+      + "Prove this report</button>"
+    : "";
+  return '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">'
+    + prove
+    + '<button type="button" class="btn btn-ghost" onclick="loadAiVisualVerdict(true)">'
+    + escapeHtml(label) + "</button></div>";
+}
+
+// Re-converts just this report with the full evidence set. The conversion runs in the background, so
+// the button reports that it started rather than pretending to wait for it.
+async function proveActiveReport(button) {
+  if (!currentRun || !__cmpActiveReportId) return;
+  const reportId = __cmpActiveReportId;
+  if (button) { button.disabled = true; button.innerText = "Proving…"; }
+  try {
+    await Api.proveCrystalReports(currentRun.id, [reportId]);
+    showToast("Proving this report: the full evidence set is being captured. Reopen the compare view when it finishes.");
+  } catch (err) {
+    showToast(err?.message || "The proving pass could not be started.", true);
+  } finally {
+    if (button) { button.disabled = false; button.innerText = "Prove this report"; }
+  }
+}
+
+function buildAiVerdictHtml(d) {
+  if (!d || d.available === false) {
+    if (d && d.configured === false) {
+      return buildAiNotice(
+        "No AI provider is configured.",
+        (d.reason || "") + " Open Settings, AI Review, to add a key. Validation is unaffected either way.",
+        false);
+    }
+    return buildAiNotice("Not reviewed yet.", d?.reason || "", false) + aiReviewButton("Review this report");
+  }
+
+  if (d.status === "Failed") {
+    return buildAiNotice("The review could not be completed.", d.reason || d.summary || "", true)
+      + aiReviewButton("Try again");
+  }
+
+  const verdictLabel = {
+    Match: "Same report",
+    MinorDifferences: "Minor differences",
+    MajorDifferences: "Major differences",
+    Mismatch: "Not the same report",
+    Unusable: "The renders could not be judged"
+  }[d.verdict] || d.verdict || "Reviewed";
+
+  const bad = d.verdict === "Mismatch" || d.verdict === "MajorDifferences";
+  const noteClass = bad ? "note note-warn" : "note";
+
+  // The headline is layoutOnly: it is the question a raw pixel diff cannot answer.
+  const headline = d.layoutOnly
+    ? "Layout only — nothing about the content differs"
+    : "Content differs, not just layout";
+
+  let html = '<div class="' + noteClass + '" style="margin:0 0 12px;">'
+    + "<strong>" + escapeHtml(verdictLabel) + " · " + escapeHtml(headline) + "</strong>"
+    + '<div style="margin-top:6px;font-size:12.5px;">' + escapeHtml(d.summary || "") + "</div>"
+    + '<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">'
+    + '<span class="pill ' + (d.layoutOnly ? "ok" : "warn") + '">'
+    + (d.layoutOnly ? "Layout only" : "Content changed") + "</span>"
+    + '<span class="pill">Model score ' + escapeHtml(String(Math.round(Number(d.similarityScore) || 0)) + "%") + "</span>"
+    + '<span class="pill">Confidence ' + escapeHtml(String(Math.round((Number(d.confidence) || 0) * 100)) + "%") + "</span>"
+    + '<span class="pill">Suggests: ' + escapeHtml(d.recommendedAction || "review") + "</span>"
+    + "</div></div>";
+
+  if (d.deterministicScore !== null && d.deterministicScore !== undefined) {
+    html += '<p class="note" style="margin:0 0 12px;font-size:12.5px;">'
+      + "Deterministic ink match: <strong>" + escapeHtml(Number(d.deterministicScore).toFixed(1)) + "%</strong>"
+      + (d.deterministicDrift ? " (vertical drift " + escapeHtml(String(d.deterministicDrift)) + " px absorbed)" : "")
+      + " — measured here, not by the model.</p>";
+  }
+
+  const diffs = Array.isArray(d.differences) ? d.differences : [];
+  if (diffs.length > 0) {
+    const rank = { critical: 0, major: 1, minor: 2, info: 3 };
+    const sorted = diffs.slice().sort((a, b) => (rank[a.severity] ?? 9) - (rank[b.severity] ?? 9));
+
+    html += '<h4 style="margin:14px 0 6px;font-size:13px;">Differences the model could point at ('
+      + sorted.length + ")</h4>"
+      + '<div class="table-scroll" style="border:1px solid var(--br-border);border-radius:10px;max-height:260px;">'
+      + "<table><thead><tr><th>Severity</th><th>Kind</th><th>Where</th><th>What</th></tr></thead><tbody>";
+
+    for (const diff of sorted) {
+      const severity = String(diff.severity || "minor");
+      const pill = (severity === "critical" || severity === "major") ? "fail" : (severity === "minor" ? "warn" : "");
+      let what = escapeHtml(diff.description || "");
+      if (diff.sourceText || diff.migratedText) {
+        what += '<div class="mono" style="margin-top:3px;font-size:11.5px;color:var(--br-text-secondary);">'
+          + escapeHtml(diff.sourceText || "—") + " → " + escapeHtml(diff.migratedText || "—") + "</div>";
+      }
+      html += '<tr><td><span class="pill ' + pill + '">' + escapeHtml(severity) + "</span></td>"
+        + "<td>" + escapeHtml(diff.category || "") + "</td>"
+        + "<td>" + escapeHtml(diff.region || "unknown") + "</td>"
+        + "<td>" + what + "</td></tr>";
+    }
+    html += "</tbody></table></div>";
+  } else {
+    html += '<p class="note" style="margin:0;font-size:12.5px;">The model listed no differences it could point at.</p>';
+  }
+
+  const tokens = (d.inputTokens || d.outputTokens)
+    ? " · " + (d.inputTokens || "?") + " in / " + (d.outputTokens || "?") + " out tokens"
+    : "";
+  const seconds = Math.round((Number(d.durationMs) || 0) / 100) / 10;
+  html += '<p class="note" style="margin:10px 0 0;font-size:11.5px;color:var(--br-text-muted);">'
+    + escapeHtml((d.providerId || "") + " · " + (d.model || "") + " · " + seconds + " s" + tokens)
+    + "</p>";
+
+  return html + aiReviewButton("Re-run review");
 }
 
 /// Answers the question the pixel diff cannot: is this visual delta layout, or real data?
@@ -1361,11 +1578,14 @@ function recomputeVisualPixelDiff() {
   const simNum = parseFloat(similarity);
 
   if (pillEl) {
+    // Named "raw" deliberately: this number compares the two images where they sit, with no
+    // alignment, so a few pixels of offset read as a large difference. The honest, aligned score
+    // is the deterministic ink match shown on the AI Review tab.
     pillEl.className = simNum >= 95 ? "pill ok" : simNum >= 85 ? "pill warn" : "pill fail";
-    pillEl.innerText = `${similarity}% match (${diffPixels.toLocaleString()} diff px)`;
+    pillEl.innerText = `${similarity}% raw pixel match (${diffPixels.toLocaleString()} diff px)`;
   }
   if (statsEl) {
-    statsEl.innerText = `${similarity}% pixel match • ${diffPixels.toLocaleString()} of ${totalPixels.toLocaleString()} pixels differ (tolerance: ±${tol})`;
+    statsEl.innerText = `${similarity}% raw pixel match • ${diffPixels.toLocaleString()} of ${totalPixels.toLocaleString()} pixels differ (tolerance: ±${tol}) • not aligned`;
   }
 }
 

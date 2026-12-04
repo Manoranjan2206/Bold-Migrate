@@ -1,4 +1,4 @@
-# Bold Migrate — Deployment, Configuration & Operations Guide
+# Bold Reports Migrate — Deployment, Configuration & Operations Guide
 
 ## 1. Running Locally
 
@@ -32,7 +32,7 @@ Converting SAP Crystal Reports (`.rpt`) files relies on native Windows print-eng
    - **SQL Server LocalDB (Optional):** Used by Phase 2 CSV sample-data seeding (`CrystalPreview.exe`) when reports reference CSV folders (`Conversion.DataFolders`).
 
 ### Word (.docx) & PowerPoint (.pptx) Converter Workers
-Word and PowerPoint conversion runs out-of-process in two `net10.0` worker executables, `BoldMigrate.Workers.Word.exe` and `BoldMigrate.Workers.Ppt.exe` (see ADR-005). They need no SAP runtime, no GAC registration and no license beyond the Bold Reports key already used for RDL validation, but they must be deployed alongside the host:
+Word and PowerPoint conversion runs out-of-process in two `net10.0` worker executables, `BoldMigrate.Workers.Word.exe` and `BoldMigrate.Workers.Ppt.exe` (see ADR-007). They need no SAP runtime, no GAC registration and no license beyond the Bold Reports key already used for RDL validation, but they must be deployed alongside the host:
 - `OfficeWorkerLocator` searches, in order: an explicit directory, `BOLDMIGRATE_OFFICE_WORKER_DIR`, `<AppBase>/office-workers/`, `<AppBase>/`, then repository `src/BoldMigrate.Workers.{Word,Ppt}/bin/{Release,Debug}` directories.
 - If neither executable is found, the run is blocked with `OFC-004` rather than failing obscurely; SSRS, `.rdl` and Crystal workflows are unaffected.
 - Each worker carries its own converter's assembly set (Syncfusion `16.1200.x` for Word, `28.2.3` for PowerPoint). Deploy each worker's output directory whole — do not merge them into one folder.
@@ -53,20 +53,28 @@ docker compose up --build -d
   - `boldmigrate_data` -> `/app/data` (`boldmigrate.db`, `settings.json`, optional encrypted `credentials.vault` / `credentials.key`)
   - `boldmigrate_staging` -> `/app/staging` (run-scoped staged definitions, `__originals/`, `__sources/`, screenshots, `_designer-cache/`)
   - `boldmigrate_logs` -> `/app/logs` (`boldmigrate-yyyyMMdd.log`)
-- **Container-to-Host Networking:** `HostResolver.Resolve()` automatically rewrites `localhost` and `127.0.0.1` URLs to `host.docker.internal` when `DOTNET_RUNNING_IN_CONTAINER=true` or `/.dockerenv` exists, allowing containerized Bold Migrate to reach host-hosted SSRS and Bold Reports instances.
+- **Container-to-Host Networking:** `HostResolver.Resolve()` automatically rewrites `localhost` and `127.0.0.1` URLs to `host.docker.internal` when `DOTNET_RUNNING_IN_CONTAINER=true` or `/.dockerenv` exists, allowing containerized Bold Reports Migrate to reach host-hosted SSRS and Bold Reports instances.
 - **Note on Crystal in Linux Containers:** Because SAP Crystal Reports Runtime `crpe32.dll` is Windows-only, use Windows deployment (`dotnet run` / Windows Service / Windows host) when converting `.rpt` files. Linux Docker containers run all SSRS, Local `.rdl` Folder, Quick Scan, Bulk Delete, and URL Shim features.
 
 ---
 
-## 3. Configuration (`BoldMigrate` Section)
+## 3. Configuration (`BoldReportsMigrate` Section)
 
-Settings are bound from `appsettings.json`, environment variables (`BoldMigrate__...`), and overridden at runtime by `settings.json` in the resolved data directory (`SettingsController`).
+Settings are bound from `appsettings.json`, environment variables (`BoldReportsMigrate__...`), and overridden at runtime by `settings.json` in the resolved data directory (`SettingsController`).
+
+> **Renamed section.** The product was renamed to Bold Reports Migrate and the configuration section
+> with it. The former `BoldMigrate` section is still bound first, so an existing `appsettings.json`
+> or an existing set of `BoldMigrate__*` environment variables keeps working with no change. A key
+> present under both names resolves to the `BoldReportsMigrate` one. The wire-level identifiers are
+> deliberately unchanged: the `X-BoldMigrate-Csrf` header, the `bm_csrf` cookie, the `BoldMigrate`
+> assembly name, `boldmigrate.db`, the `boldmigrate` health-check name and the `boldmigrate_*`
+> metric names all stay as they are.
 
 ### Core Engine, Validation, Security & Shim Settings
 
 | Key | JSON Property | Default | Bounds / Notes |
 |---|---|---|---|
-| `Enabled` | `BoldMigrate.Enabled` | `true` | Enables/disables module behavior |
+| `Enabled` | `BoldReportsMigrate.Enabled` | `true` | Enables/disables module behavior |
 | `StagingRootPath` | `Staging.RootPath` | `/migrations` (or `/app/staging` in Docker) | Base folder for run staging and `_designer-cache` |
 | `StagingDeleteOnClose` | `Staging.DeleteOnClose` | `true` | Deletes run staging & `_designer-cache` on cutover/abandon |
 | `DatabasePath` | `DatabasePath` | `/app/data/boldmigrate.db` (if `/app/data` exists) | SQLite database file path |
@@ -133,11 +141,11 @@ Settings are bound from `appsettings.json`, environment variables (`BoldMigrate_
 ## 4. Security Hardening & SQLite Schema Upgrades
 
 ### Security Hardening Checklist
-1. **Always terminate TLS (HTTPS)** in front of Bold Migrate when used outside `localhost`, especially when sending SSRS Basic credentials, SQL passwords, database logons, or license/API keys.
-2. **Set `BoldMigrate__ApiAccessToken`** in shared or non-local environments so `/api/*` endpoints reject unauthenticated callers (`401`).
-3. **Restrict `BoldMigrate__AllowedLocalFolderRoots`** in server deployments so Local Folder Import and Crystal Folder Discovery cannot browse arbitrary host directories.
+1. **Always terminate TLS (HTTPS)** in front of Bold Reports Migrate when used outside `localhost`, especially when sending SSRS Basic credentials, SQL passwords, database logons, or license/API keys.
+2. **Set `BoldReportsMigrate__ApiAccessToken`** in shared or non-local environments so `/api/*` endpoints reject unauthenticated callers (`401`).
+3. **Restrict `BoldReportsMigrate__AllowedLocalFolderRoots`** in server deployments so Local Folder Import and Crystal Folder Discovery cannot browse arbitrary host directories.
 4. **Keep `Staging.DeleteOnClose` = `true`** and `InMemory` credential mode for single-sitting migrations so customer `.rdl`/`.rpt` files and secrets are cleared at cutover/abandon.
-5. **Do not expose Bold Migrate publicly:** It has no built-in multi-user login UI; run it on a trusted administrative workstation or behind an authenticated reverse proxy.
+5. **Do not expose Bold Reports Migrate publicly:** It has no built-in multi-user login UI; run it on a trusted administrative workstation or behind an authenticated reverse proxy.
 
 ### SQLite Schema Evolution (`MigrationDbContext` + `Program.cs`)
 On startup, `Program.cs` runs `EnsureCreated()`, enables WAL mode (`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;`), creates `FidelityFindings` and `ConversionArtifacts` idempotently (`CREATE TABLE IF NOT EXISTS` + indexes), and runs `EnsureColumnsAsync` (`pragma_table_info` + `ALTER TABLE`) for backward-compatible upgrades of existing `boldmigrate.db` files:

@@ -35,6 +35,8 @@
     <Compile Remove="**\*.cs" />
     <Compile Include="TestAssemblyBehaviour.cs" />
     <Compile Include="RepoPath.cs" />
+    <Compile Include="PreviewSandboxTests.cs" />
+    <Compile Include="BrowserProfileLeaseTests.cs" />
     <Compile Include="ExtractionHostTests.cs" />
     <Compile Include="Fixture.cs" />
     <Compile Include="PipelineResultsTests.cs" />

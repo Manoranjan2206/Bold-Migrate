@@ -1,4 +1,4 @@
-// Bold Migrate — Step 3: Batch Upload Pipeline & Cutover
+// Bold Reports Migrate — Step 3: Batch Upload Pipeline & Cutover
 
 async function refreshMigrationState(knownPoll) {
   if (!currentRun) return;

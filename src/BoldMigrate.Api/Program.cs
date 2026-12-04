@@ -43,11 +43,18 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 });
 
 // Configuration
-var logsPath = builder.Configuration["BoldMigrate:LogsPath"] ?? Path.Combine(AppContext.BaseDirectory, "logs");
+// The product is "Bold Reports Migrate" and its section is BoldReportsMigrate. The former
+// BoldMigrate section is still read first so that an existing appsettings.json or an existing set
+// of BoldMigrate__* environment variables keeps working; binding the new section second means a
+// key present in both wins under the new name.
+var logsPath = builder.Configuration[$"{MigrationSettings.SectionName}:LogsPath"]
+    ?? builder.Configuration[$"{MigrationSettings.LegacySectionName}:LogsPath"]
+    ?? Path.Combine(AppContext.BaseDirectory, "logs");
 builder.Logging.AddProvider(new BoldMigrate.Api.Logging.FileLoggerProvider(logsPath));
 
 var settings = new MigrationSettings();
-builder.Configuration.GetSection("BoldMigrate").Bind(settings);
+builder.Configuration.GetSection(MigrationSettings.LegacySectionName).Bind(settings);
+builder.Configuration.GetSection(MigrationSettings.SectionName).Bind(settings);
 BoldMigrate.Api.Controllers.SettingsController.LoadPersistedSettings(settings);
 settings.ValidateAndNormalize();
 builder.Services.AddSingleton(settings);
@@ -105,6 +112,21 @@ builder.Services.AddSingleton<CrystalExportService>();
 builder.Services.AddSingleton<OfficeWorkerLocator>();
 builder.Services.AddSingleton<IOfficeWorkerClient, OfficeWorkerClient>();
 builder.Services.AddScoped<IOfficeConversionService, OfficeConversionService>();
+
+// AI visual review. A named client so the provider timeout is enforced by the request's own
+// linked token rather than by HttpClient, which would surface as a bare TaskCanceledException.
+builder.Services.AddHttpClient(BoldMigrate.Engine.Ai.AiProviderFactory.HttpClientName, client =>
+{
+    client.Timeout = Timeout.InfiniteTimeSpan;
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("BoldMigrate/1.0");
+});
+// Singleton so the five-minute scan cache — and any apiKeyHelper command behind it — is paid for
+// once per process rather than once per request.
+builder.Services.AddSingleton<BoldMigrate.Engine.Ai.LocalClaudeKeyLocator>(sp =>
+    new BoldMigrate.Engine.Ai.LocalClaudeKeyLocator(
+        sp.GetService<ILogger<BoldMigrate.Engine.Ai.LocalClaudeKeyLocator>>()));
+builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiProviderFactory>();
+builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiVisualValidator>();
 
 // Orchestrator (Single instance hosted background service)
 builder.Services.AddSingleton<MigrationOrchestrator>();
@@ -275,6 +297,7 @@ using (var scope = app.Services.CreateScope())
             ("DesignRate", "REAL NULL"),
             ("PreviewRate", "REAL NULL"),
             ("ConversionSummary", "TEXT NULL"),
+            ("ConversionDurationMs", "INTEGER NULL"),
             ("FidelityMapped", "INTEGER NOT NULL DEFAULT 0"),
             ("FidelityApproximated", "INTEGER NOT NULL DEFAULT 0"),
             ("FidelityNoEquivalent", "INTEGER NOT NULL DEFAULT 0"),
@@ -314,7 +337,32 @@ using (var scope = app.Services.CreateScope())
                 SizeBytes INTEGER NOT NULL,
                 CreatedUtc TEXT NOT NULL
             );
-            CREATE INDEX IF NOT EXISTS IX_ConversionArtifacts_RunId_CatalogItemId ON ConversionArtifacts (RunId, CatalogItemId);");
+            CREATE INDEX IF NOT EXISTS IX_ConversionArtifacts_RunId_CatalogItemId ON ConversionArtifacts (RunId, CatalogItemId);
+
+            CREATE TABLE IF NOT EXISTS AiVisualVerdicts (
+                Id TEXT NOT NULL CONSTRAINT PK_AiVisualVerdicts PRIMARY KEY,
+                RunId TEXT NOT NULL,
+                CatalogItemId TEXT NOT NULL,
+                ProviderId TEXT NOT NULL,
+                Model TEXT NOT NULL,
+                Verdict TEXT NOT NULL,
+                Confidence REAL NOT NULL,
+                SimilarityScore REAL NOT NULL,
+                LayoutOnly INTEGER NOT NULL,
+                Summary TEXT NOT NULL,
+                RecommendedAction TEXT NOT NULL,
+                DifferencesJson TEXT NOT NULL,
+                DeterministicScore TEXT NULL,
+                DeterministicDrift INTEGER NULL,
+                InputTokens INTEGER NULL,
+                OutputTokens INTEGER NULL,
+                DurationMs INTEGER NOT NULL,
+                Status TEXT NOT NULL,
+                ErrorCode TEXT NULL,
+                ErrorMessage TEXT NULL,
+                CreatedUtc TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_AiVisualVerdicts_RunId_CatalogItemId ON AiVisualVerdicts (RunId, CatalogItemId);");
     }
     catch (Exception ex)
     {
@@ -361,8 +409,8 @@ app.MapControllers();
 // Single service fallback: Any unmapped non-API GET request loads index.html
 app.MapFallbackToFile("index.html");
 
-// Secure-by-default bind guard. Bold Migrate has no login UI: every /api/* route is open unless
-// BoldMigrate:ApiAccessToken is set. Binding a tokenless instance to a non-loopback address would
+// Secure-by-default bind guard. Bold Reports Migrate has no login UI: every /api/* route is open unless
+// BoldReportsMigrate:ApiAccessToken is set. Binding a tokenless instance to a non-loopback address would
 // hand anyone on the network the ability to read staged RDL, drive migrations and bulk-delete
 // reports on the destination server, so refuse to start instead.
 app.Lifetime.ApplicationStarted.Register(() =>
@@ -393,14 +441,14 @@ app.Lifetime.ApplicationStarted.Register(() =>
     if (inContainer)
     {
         logger.LogWarning(
-            "Bold Migrate is listening on non-loopback address(es) [{Addresses}] with no BoldMigrate:ApiAccessToken set. " +
+            "Bold Reports Migrate is listening on non-loopback address(es) [{Addresses}] with no BoldReportsMigrate:ApiAccessToken set. " +
             "Ensure the container port is published to 127.0.0.1 only, or set a token.", detail);
         return;
     }
 
     logger.LogCritical(
-        "Refusing to run: Bold Migrate is bound to non-loopback address(es) [{Addresses}] with no BoldMigrate:ApiAccessToken set. " +
-        "Set BoldMigrate__ApiAccessToken, or bind to localhost.", detail);
+        "Refusing to run: Bold Reports Migrate is bound to non-loopback address(es) [{Addresses}] with no BoldReportsMigrate:ApiAccessToken set. " +
+        "Set BoldReportsMigrate__ApiAccessToken, or bind to localhost.", detail);
     app.Lifetime.StopApplication();
 });
 

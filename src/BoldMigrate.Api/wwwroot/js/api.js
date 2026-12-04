@@ -1,4 +1,4 @@
-// Bold Migrate API client
+// Bold Reports Migrate API client
 
 const Api = {
   baseUrl: "/api/migration",
@@ -179,6 +179,65 @@ const Api = {
     return await res.json();
   },
 
+  // --- AI visual review -------------------------------------------------
+  // Keys travel one way only: these calls send them, nothing returns them.
+
+  async getAiProviders() {
+    const res = await this.request(`${this.baseUrl}/ai/providers`);
+    if (!res.ok) throw new Error(`Failed to load AI providers (HTTP ${res.status})`);
+    return await res.json();
+  },
+
+  // Re-scans this machine for a key a local Claude install already has. A POST because it may
+  // run the operator's own apiKeyHelper command; the key is used server-side, never returned.
+  async detectLocalClaudeKey() {
+    const res = await this.request(`${this.baseUrl}/ai/detect-local-key`, { method: "POST" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `The local key scan could not run (HTTP ${res.status})`);
+    return data;
+  },
+
+  async saveAiCredentials(payload) {
+    const res = await this.request(`${this.baseUrl}/ai/credentials`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to save the key (HTTP ${res.status})`);
+    return data;
+  },
+
+  async testAiKey(payload) {
+    const res = await this.request(`${this.baseUrl}/ai/test-key`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `The key test could not run (HTTP ${res.status})`);
+    return data;
+  },
+
+  async getAiVisualVerdict(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-visual-verdict`);
+    const data = await res.json().catch(() => null);
+    // A 404 carries its own reason, which is more useful than a status code.
+    if (!res.ok && !data) throw new Error(`Could not load the AI verdict (HTTP ${res.status})`);
+    return data;
+  },
+
+  async runAiVisualVerdict(runId, reportId, refresh = false) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-visual-verdict`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok && !data) throw new Error(`The review could not run (HTTP ${res.status})`);
+    return data;
+  },
+
   async getRules() {
     const res = await this.request("/api/settings/rules");
     if (!res.ok) throw new Error(`Failed to load compatibility rules (HTTP ${res.status})`);
@@ -346,6 +405,60 @@ const Api = {
     return await res.json();
   },
 
+  async getSampleDataOptions(runId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/sample-data-options`);
+    if (!res.ok) return { rowsPerDataset: 5, randomSeed: 0 };
+    return await res.json();
+  },
+
+  async setSampleDataOptions(runId, rowsPerDataset, randomSeed) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/sample-data-options`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rowsPerDataset, randomSeed })
+    });
+    if (!res.ok) throw new Error(`Could not save the sample data options (HTTP ${res.status})`);
+    return await res.json();
+  },
+
+  /// Report-level connections, the ones written inside an RDL rather than into a shared .rsds.
+  async getEmbeddedDataSources(runId) {
+    try {
+      const res = await this.request(`${this.baseUrl}/runs/${runId}/embedded-datasources`);
+      if (res.ok) return await res.json();
+      return { total: 0, items: [] };
+    } catch {
+      return { total: 0, items: [] };
+    }
+  },
+
+  async setEmbeddedDataSourceCredentials(runId, reportId, dataSourceName, userName, password, credentialRetrieval) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/embedded-datasources/credentials`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataSourceName, userName, password, credentialRetrieval })
+    });
+    if (!res.ok) {
+      let message = `Failed to save credentials (HTTP ${res.status})`;
+      try {
+        const body = await res.json();
+        if (body && body.message) message = body.message;
+      } catch { }
+      throw new Error(message);
+    }
+    return await res.json();
+  },
+
+  async remapEmbeddedDataSources(runId, request) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/embedded-datasources/remap`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request)
+    });
+    if (!res.ok) throw new Error(`Remap failed (HTTP ${res.status})`);
+    return await res.json();
+  },
+
   async bulkRemapDataSources(runId, request) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/datasources/bulk-remap`, {
       method: "POST",
@@ -375,15 +488,15 @@ const Api = {
     return await res.json();
   },
 
-  /// Per-report upload outcome, including why each report did not reach the destination.
+  // Per-report upload outcome, including why each report did not reach the destination.
   async getUploadOutcome(runId) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/upload/outcome`);
     if (!res.ok) throw new Error(`Upload outcome unavailable (HTTP ${res.status}).`);
     return await res.json();
   },
 
-  /// Server-built configuration for the embedded Bold Reports Viewer / Designer against the
-  /// destination server. POST so the CSRF + same-origin check runs before a token is released.
+  // Server-built configuration for the embedded Bold Reports Viewer / Designer against the
+  // destination server. POST so the CSRF + same-origin check runs before a token is released.
   async getEmbedConfig(runId) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/embed-config`, { method: "POST" });
     const text = await res.text();
@@ -395,10 +508,10 @@ const Api = {
     return payload;
   },
 
-  /// Compares the records behind the SSRS render and the staged render. Unlike most helpers here
-  /// this one reads the body on a non-OK response too, because the server explains WHY a data
-  /// comparison is unavailable (no source server, CSV export refused, credentials missing) and
-  /// that reason is exactly what the operator needs to see.
+  // Compares the records behind the SSRS render and the staged render. Unlike most helpers here
+  // this one reads the body on a non-OK response too, because the server explains WHY a data
+  // comparison is unavailable (no source server, CSV export refused, credentials missing) and
+  // that reason is exactly what the operator needs to see.
   async getReportDataDiff(runId, reportId) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/data-diff`);
     const text = await res.text();
@@ -506,7 +619,9 @@ const Api = {
       aiEnabled: !!options.aiEnabled,
       dataFolders: this._normalizeDataFolders(options.dataFolders),
       markerStyle: options.markerStyle ?? null,
-      repairExpressions: options.repairExpressions ?? null
+      repairExpressions: options.repairExpressions ?? null,
+      // Omitted leaves Conversion.Evidence alone; a proving pass sends "full".
+      evidence: options.evidence ?? null
     };
     const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/convert`, {
       method: "POST",
@@ -547,6 +662,20 @@ const Api = {
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(data?.message || `Failed to start document conversion (HTTP ${res.status}).`);
     return data;
+  },
+
+  // The default selection for a proving pass: every report whose first pass left a question open,
+  // plus a control sample of the clean ones.
+  async getCrystalProofSelection(runId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/proof-selection`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to load the proving selection (HTTP ${res.status}).`);
+    return data;
+  },
+
+  // Re-converts the named reports with the full evidence set, whatever the configured default is.
+  async proveCrystalReports(runId, reportIds, options = {}) {
+    return await this.convertCrystalReports(runId, { ...options, reportIds, evidence: "full" });
   },
 
   async getRunFidelity(runId) {

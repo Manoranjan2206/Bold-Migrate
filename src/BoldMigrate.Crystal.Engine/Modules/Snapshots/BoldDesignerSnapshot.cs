@@ -19,6 +19,13 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Snapshots
         public List<string> Errors = new List<string>();
         public double Seconds;
 
+        /// <summary>
+        /// The network refused a script or the page itself (headless designer only). A damaged profile cache
+        /// and a blocked CDN read the same way in the page's own errors; this one says the request never
+        /// arrived, which no amount of cache-wiping or retrying can mend.
+        /// </summary>
+        public bool NetworkBlocked;
+
         /// <summary>The designer opened the report (headless designer only).</summary>
         public bool Opened;
 

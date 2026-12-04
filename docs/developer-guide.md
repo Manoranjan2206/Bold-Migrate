@@ -1,4 +1,4 @@
-# Bold Migrate — Developer Onboarding & Engineering Guide
+# Bold Reports Migrate — Developer Onboarding & Engineering Guide
 
 ## 1. Prerequisites
 
@@ -59,7 +59,7 @@ dotnet run --project src/BoldMigrate.Api/BoldMigrate.Api.csproj --urls http://lo
 | `BoldMigrate.Api` | `net10.0` | `Core`, `Infrastructure`, `Engine`, `Workers.Protocol` | ASP.NET Core host (`AssemblyName=BoldMigrate`), controllers, `SecurityMiddleware`, `UrlShimMiddleware`, `StagedReportServer`, `MigrationHealthChecks`, `FileLoggerProvider`, SPA in `wwwroot/`. |
 | `BoldMigrate.Crystal.Engine` | `net48` | `Workers.Protocol` + `src/BoldMigrate.Crystal.Assemblies/` | CRPE/RAS STA extraction, Crystal AST formula compiler, `Pipeline`, `Ledger`, `ReportJob`, `DesignComparer`, `ImageComparer`, `AiSession`, `OpenMcdf`, `OpenTelemetry`. |
 | `BoldMigrate.Workers.Crystal` | `net48` (`x64`/`x86`) | `Crystal.Engine`, `Workers.Protocol` | Dual-bitness `--worker` host (`BoldMigrate.Workers.Crystal.exe` / `BoldMigrate.Workers.Crystal.x86.exe`); packages dependencies into `Dependencies/` and child tools into `Dependencies/tools/`. |
-| `BoldMigrate.Workers.Word` / `BoldMigrate.Workers.Ppt` | `net10.0` | `Workers.Protocol` + linked `converters/` sources | One `--worker` host per converter, because `word-to-rdl` (Syncfusion `16.1200.x` + `BoldReports.Wpf` `5.3460`) and `ppt-to-rdl` (Syncfusion `28.2.3` + `BoldReports.Web` `8.1462`) ship mutually unloadable assembly sets. Both link `src/BoldMigrate.Workers.Office.Shared/*.cs`. See ADR-005. |
+| `BoldMigrate.Workers.Word` / `BoldMigrate.Workers.Ppt` | `net10.0` | `Workers.Protocol` + linked `converters/` sources | One `--worker` host per converter, because `word-to-rdl` (Syncfusion `16.1200.x` + `BoldReports.Wpf` `5.3460`) and `ppt-to-rdl` (Syncfusion `28.2.3` + `BoldReports.Web` `8.1462`) ship mutually unloadable assembly sets. Both link `src/BoldMigrate.Workers.Office.Shared/*.cs`. See ADR-007. |
 | `BoldMigrate.Crystal.Tools/*` | `net48` / `net8.0` | `CrystalPreview` (`net48` `x64`/`x86` GAC CR), `BoldRender` (`net48` `x64`/`x86` WPF + `BoldReports.WPF.dll`), `BoldDesignerHost` (`net8.0`), `AiAssistant` (`net8.0` Anthropic SDK) | Out-of-process tools deployed under `Workers.Crystal/.../Dependencies/tools/`. |
 
 ### Key Implementation Rules

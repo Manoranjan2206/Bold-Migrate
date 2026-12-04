@@ -3,16 +3,16 @@ using System.Net;
 namespace BoldMigrate.Core.Common;
 
 /// <summary>
-/// Validates operator-supplied server URLs before Bold Migrate makes a server-side request to them.
+/// Validates operator-supplied server URLs before Bold Reports Migrate makes a server-side request to them.
 ///
-/// Bold Migrate exists to talk to internal SSRS/PBIRS and Bold Reports hosts, so a blanket SSRF
+/// Bold Reports Migrate exists to talk to internal SSRS/PBIRS and Bold Reports hosts, so a blanket SSRF
 /// block is not possible — loopback and private addresses are legitimate targets. What this guard
 /// does stop is the class of destination that is never a report server and is the classic SSRF
 /// payoff: cloud instance-metadata endpoints and other link-local addresses. On Windows the
 /// adapters fall back to <c>CredentialCache.DefaultCredentials</c>, so an unguarded URL would also
 /// send the service account's NTLM/Kerberos identity to whatever host was named.
 ///
-/// Operators who want a strict perimeter can additionally set BoldMigrate:AllowedSourceHosts.
+/// Operators who want a strict perimeter can additionally set BoldReportsMigrate:AllowedSourceHosts.
 /// </summary>
 public static class OutboundUrlGuard
 {
@@ -31,7 +31,7 @@ public static class OutboundUrlGuard
     }
 
     /// <summary>
-    /// Checks whether Bold Migrate may issue a server-side request to <paramref name="url"/>.
+    /// Checks whether Bold Reports Migrate may issue a server-side request to <paramref name="url"/>.
     /// </summary>
     /// <param name="url">The operator-supplied absolute URL.</param>
     /// <param name="allowedHosts">
@@ -76,7 +76,7 @@ public static class OutboundUrlGuard
 
             if (!permitted)
             {
-                return Result.Deny($"Host '{host}' is not listed in BoldMigrate:AllowedSourceHosts.");
+                return Result.Deny($"Host '{host}' is not listed in BoldReportsMigrate:AllowedSourceHosts.");
             }
         }
 

@@ -2,11 +2,11 @@
 name: boldmigrate-testing-and-release
 description: >-
   Use this skill when writing unit or integration tests, validating compatibility
-  rules, building the Bold Migrate Docker image with Playwright Chromium, or
+  rules, building the Bold Reports Migrate Docker image with Playwright Chromium, or
   running release readiness checks.
 ---
 
-# Bold Migrate Testing & Release
+# Bold Reports Migrate Testing & Release
 
 ## Test Projects
 

@@ -1,15 +1,27 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bold Migrate — SSRS &amp; Crystal Reports Migration Studio</title>
+  <title>Bold Reports Migrate — SSRS &amp; Crystal Reports Migration Studio</title>
+  <script>
+    // Applied before the first paint, so a dark machine never flashes a white page.
+    // A choice the operator made wins over the machine's; no choice means follow the machine.
+    (function () {
+      try {
+        var saved = localStorage.getItem("bm-theme");
+        if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) {
+        // Private browsing, or storage turned off: the media query still decides.
+      }
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/css/tokens.css?v=5.9">
-  <link rel="stylesheet" href="/css/app.css?v=5.9">
+  <link rel="stylesheet" href="/css/tokens.css?v=6.0">
+  <link rel="stylesheet" href="/css/app.css?v=6.0">
   <!-- Bold Reports Designer Dependencies Styles -->
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/codemirror.min.css" rel="stylesheet" integrity="sha384-T6md2jYuokZmxpt4u/OxutZZs2NFnA/5oVdjrDkapBl/HHH3NfxhUMbFxEv5NTlh" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/addon/hint/show-hint.min.css" rel="stylesheet" integrity="sha384-v0iorViqQ20Pln37W34iDndUvqACK4iV/c59VYgs+n5WOAHoWSLULs41ILqFDLED" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -24,9 +36,9 @@
        ========================================================================= -->
   <header class="bm-topbar">
     <div class="bm-brand" onclick="switchTab('connections')" title="Go to Step 1: Source &amp; Target">
-      <div class="bm-brand-mark">BM</div>
+      <div class="bm-brand-mark">BRM</div>
       <div>
-        <div class="bm-brand-title">Bold Migrate</div>
+        <div class="bm-brand-title">Bold Reports Migrate</div>
         <div class="bm-brand-sub">Unified Report Migration Studio</div>
       </div>
     </div>
@@ -37,6 +49,11 @@
     </div>
 
     <div class="bm-topbar-actions">
+      <button type="button" class="bm-theme-toggle" id="btn-theme-toggle" onclick="toggleTheme()"
+              aria-pressed="false" title="Switch between the light and dark theme">
+        <span id="theme-toggle-glyph" aria-hidden="true">◐</span>
+        <span class="sr-only" id="theme-toggle-label">Dark theme</span>
+      </button>
       <button type="button" class="btn2 btn-sm" id="btn-open-settings" onclick="openSettingsModal('tuning')" title="Engine settings, Crystal defaults, Bulk Host Remap, Rules &amp; Cleanup">Settings</button>
       <button type="button" class="btn2 btn-sm" id="btn-fresh-run" onclick="startFreshRun()" title="Start a fresh migration run">New Run</button>
       <a href="/workflow-guide.html" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm" title="Open Workflow Guide">Guide</a>
@@ -194,7 +211,7 @@
           <div class="pipeline-arrow" aria-hidden="true">→</div>
           <div class="pipeline-node core">
             <div class="pipeline-node-meta">
-              <strong class="pipeline-node-title">Bold Migrate</strong>
+              <strong class="pipeline-node-title">Bold Reports Migrate</strong>
               <span class="pipeline-node-sub mono" id="bridge-engine-label">RDL 2016 + Playwright</span>
             </div>
             <span class="pill orange" id="bridge-engine-pill">Ready</span>
@@ -500,14 +517,19 @@
 
           <!-- Live Crystal Conversion Progress (Only visible while active/populated) -->
           <div id="crystal-convert-progress-card" class="bm-stage-banner" style="display:none;margin-top:14px;margin-bottom:0;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-              <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:var(--br-accent);">
-                <span class="bm-spin" id="crystal-progress-spin"></span>
-                <span id="crystal-progress-phase">Converting Crystal Reports...</span>
+            <div style="display:flex;align-items:center;gap:14px;margin-bottom:8px;">
+              <div id="crystal-progress-ring" aria-live="polite"></div>
+              <div style="flex:1;min-width:0;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:var(--br-accent);">
+                    <span class="bm-spin" id="crystal-progress-spin"></span>
+                    <span id="crystal-progress-phase">Converting Crystal Reports...</span>
+                  </div>
+                  <span class="mono" style="font-size:12.5px;font-weight:700;color:var(--br-text);" id="crystal-progress-counts">0 / 0 converted</span>
+                </div>
+                <div class="bar" style="margin-bottom:0;"><i id="crystal-progress-bar" style="width:0%;"></i></div>
               </div>
-              <span class="mono" style="font-size:12.5px;font-weight:700;color:var(--br-text);" id="crystal-progress-counts">0 / 0 converted</span>
             </div>
-            <div class="bar" style="margin-bottom:10px;"><i id="crystal-progress-bar" style="width:0%;"></i></div>
             <div class="log" id="crystal-live-log-box" style="max-height:150px;">Waiting for conversion logs...</div>
           </div>
 
@@ -706,6 +728,8 @@
             <strong id="lib-selected-count">0</strong> of <strong id="lib-total-count">0</strong> selected · <span id="lib-footer-status">No reports cataloged yet.</span>
           </span>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" class="btn-ghost btn-sm" id="btn-prove-selected" style="display:none;" onclick="proveSelectedReports()"
+                    title="Re-convert reports with the full evidence set: every report whose first pass left a question open, plus a control sample of the clean ones.">Prove Selected</button>
             <button type="button" class="btn-ghost btn-sm" id="btn-skip-validation" onclick="skipRenderValidationAndUpload()">Skip Visual Check &amp; Publish →</button>
             <button type="button" class="btn" id="btn-footer-migrate" onclick="startMigrationWithSelected()"><span id="btn-footer-migrate-text">Continue to Publish &amp; Cutover (0) →</span></button>
           </div>
@@ -902,6 +926,50 @@
         </table>
       </div>
 
+      <!-- Report-level connections. A Crystal-converted report has only these, so without this
+           section the entire Crystal estate was invisible to the credential editor. -->
+      <section id="conn-embedded-section" style="display:none;margin-top:24px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;">
+          <div>
+            <h4 style="margin:0;font-size:14.5px;">Embedded connections</h4>
+            <p class="sub" style="margin:3px 0 0;">Connection strings written inside a report definition rather than into a shared data source. Give one an account and Bold Reports stores the password on the server; the report itself is uploaded unchanged.</p>
+          </div>
+          <span class="pill orange" id="conn-embedded-count" style="white-space:nowrap;">0 found</span>
+        </div>
+
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Report</th>
+                <th>Data Source</th>
+                <th>Connection</th>
+                <th>Auth Mode</th>
+                <th>Username</th>
+                <th>Password</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="conn-embedded-table"></tbody>
+          </table>
+        </div>
+
+        <details id="conn-embedded-remap" style="margin-top:12px;">
+          <summary style="cursor:pointer;font-size:12.5px;color:var(--br-text-secondary);">Point these connections at a different server or database</summary>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;">
+            <input id="emb-find-server" placeholder="Find server" style="width:170px;">
+            <span style="color:var(--br-text-muted);">→</span>
+            <input id="emb-replace-server" placeholder="Replace with" style="width:170px;">
+            <input id="emb-find-db" placeholder="Find database" style="width:160px;">
+            <span style="color:var(--br-text-muted);">→</span>
+            <input id="emb-replace-db" placeholder="Replace with" style="width:160px;">
+            <button type="button" class="btn-ghost btn-sm" onclick="previewEmbeddedRemap()">Preview changes</button>
+            <button type="button" class="btn btn-sm" id="btn-emb-apply" onclick="applyEmbeddedRemap()" disabled>Apply to staged reports</button>
+          </div>
+          <div id="emb-remap-preview" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;border:1px solid var(--br-border);background:var(--br-surface);font-size:12px;"></div>
+        </details>
+      </section>
+
       <div id="conn-ds-error-box" style="display:none;margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--br-danger);background:var(--br-danger-bg);">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
           <div style="flex:1;min-width:0;">
@@ -966,9 +1034,14 @@
         </div>
 
         <label class="f" style="margin-bottom:6px;">
-          Bold Reports License Key (stored write-only in run credential vault; never echoed)
+          Bold Reports License Key — optional (stored write-only in run credential vault; never echoed)
           <input type="password" id="crystal-license-key" class="mono" autocomplete="new-password" placeholder="Paste Bold Reports License Key to set or update">
         </label>
+        <div class="crystal-summary-inline" style="margin:-2px 0 10px;">
+          Conversion runs without a key, so this is not required to evaluate the tool. Unlicensed, the
+          rendered previews and proof snapshots may carry an evaluation watermark or a page limit.
+          The key can also come from the <span class="mono">BOLD_LICENSE_KEY</span> environment variable.
+        </div>
         <label style="display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--br-text-secondary);cursor:pointer;margin-bottom:12px;">
           <input type="checkbox" id="crystal-license-offline">
           <span>Offline license key (skip online license verification)</span>
@@ -1095,6 +1168,7 @@
         <div class="segmented" id="settings-modal-tabs">
           <button type="button" class="seg-btn active" data-stab="tuning" onclick="setSettingsTab('tuning', this)">Engine &amp; Security</button>
           <button type="button" class="seg-btn" data-stab="crystal" onclick="setSettingsTab('crystal', this)">Crystal Defaults</button>
+          <button type="button" class="seg-btn" data-stab="ai" onclick="setSettingsTab('ai', this)">AI Review</button>
           <button type="button" class="seg-btn" data-stab="remap" onclick="setSettingsTab('remap', this)">Bulk Host / DB Remap</button>
           <button type="button" class="seg-btn" data-stab="rules" onclick="setSettingsTab('rules', this)">Rules &amp; Diagnostics</button>
           <button type="button" class="seg-btn" data-stab="cleanup" onclick="setSettingsTab('cleanup', this)">Cleanup &amp; Local Paths</button>
@@ -1159,7 +1233,7 @@
           <div class="grid">
             <div>
               <div class="row2">
-                <label class="f">Crystal Max Parallel<input type="number" id="setting-conv-parallel" value="2" min="1" max="4"></label>
+                <label class="f">Crystal Max Parallel (0 = auto)<input type="number" id="setting-conv-parallel" value="0" min="0" max="16"></label>
                 <label class="f">Conversion Timeout (sec)<input type="number" id="setting-conv-timeout" value="600" min="60" max="3600"></label>
               </div>
               <div class="row2">
@@ -1191,6 +1265,40 @@
               </div>
             </div>
           </div>
+          <div class="grid" style="margin-top:4px;">
+            <div>
+              <label class="f">Evidence per conversion
+                <select id="setting-conv-evidence">
+                  <option value="full" selected>Full &mdash; every snapshot and preview</option>
+                  <option value="essential">Essential &mdash; skip the previews, keep the design comparison</option>
+                  <option value="none">None &mdash; convert and map only</option>
+                </select>
+              </label>
+              <p class="note" style="margin:6px 0 0;">
+                Full is the slowest and the most complete. <strong>Essential</strong> drops the Crystal and
+                Bold preview renders &mdash; the browser, the designer host and the PDF rasteriser &mdash; and
+                keeps the in-process design comparison, which is what decides the design rate.
+                <strong>None</strong> also skips the drawing comparison, which is then recorded as
+                <em>not measured</em> rather than counted as zero. Anything dropped can be captured
+                afterwards with <strong>Prove</strong> in Step&nbsp;2 or a report's compare view.
+              </p>
+            </div>
+            <div>
+              <div class="row2">
+                <label class="f">AI Repair Attempts<input type="number" id="setting-conv-ai-attempts" value="3" min="1" max="10"></label>
+                <label class="f">AI Repair Budget (sec)<input type="number" id="setting-conv-ai-budget" value="900" min="60" max="3600"></label>
+              </div>
+              <div class="row2">
+                <label class="f">Memory per Report (MB)<input type="number" id="setting-conv-budget-mb" value="1600" min="256" max="8192" step="64"></label>
+              </div>
+              <p class="note" style="margin:6px 0 0;">
+                The repair loop stops at whichever comes first and keeps its best attempt, so a report that
+                will not improve no longer runs until the worker is killed. <strong>Max Parallel</strong> at
+                0 works the ceiling out from this machine &mdash; memory, not CPU, is what limits it &mdash;
+                and the run log says which limit applied.
+              </p>
+            </div>
+          </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;">
             <label class="note" style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;min-width:240px;">
               <input type="checkbox" id="setting-conv-keep-evidence" checked>
@@ -1203,6 +1311,73 @@
           </div>
           <div style="display:flex;justify-content:flex-end;margin-top:14px;">
             <button type="button" class="btn" onclick="saveSettings()">Save Settings</button>
+          </div>
+        </div>
+
+        <!-- Tab: AI Review (bring-your-own-key vision verdict) -->
+        <div id="stab-ai" style="display:none;">
+          <p class="sub" style="margin:0 0 12px;">
+            A vision model looks at the source render and the Bold Reports render side by side and says
+            whether they are the same report &mdash; the judgement a raw pixel diff cannot make, because a
+            four-pixel shift and a wrong total look alike to it.
+            Reviews run <strong>on demand only</strong>, from a report's compare view. Nothing is sent
+            anywhere during a migration run, and validation never waits on, or fails because of, AI.
+          </p>
+
+          <div class="grid">
+            <div>
+              <label class="f">Provider
+                <select id="setting-ai-provider" onchange="onAiProviderChange()">
+                  <option value="anthropic">Anthropic (Claude)</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="gemini">Google Gemini</option>
+                  <option value="azure-openai">Azure OpenAI</option>
+                </select>
+              </label>
+              <label class="f">Model
+                <input type="text" id="setting-ai-model" placeholder="claude-sonnet-5-5" autocomplete="off">
+              </label>
+              <label class="f">API key
+                <input type="password" id="setting-ai-key" placeholder="Paste a key to replace the stored one" autocomplete="off">
+              </label>
+              <p class="note" id="setting-ai-key-hint" style="margin:-4px 0 10px;"></p>
+
+              <div id="setting-ai-azure" style="display:none;">
+                <label class="f">Azure endpoint
+                  <input type="text" id="setting-ai-endpoint" placeholder="https://my-resource.openai.azure.com" autocomplete="off">
+                </label>
+                <label class="f">Azure deployment name
+                  <input type="text" id="setting-ai-deployment" placeholder="The name you gave the deployment" autocomplete="off">
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <div class="row2">
+                <label class="f">Review timeout (seconds)<input type="number" id="setting-ai-timeout" value="90" min="10" max="600"></label>
+                <label class="f">Max reviews per run<input type="number" id="setting-ai-max-per-run" value="25" min="1" max="500"></label>
+              </div>
+              <label class="f">Longest image edge sent (px)
+                <input type="number" id="setting-ai-max-edge" value="1568" min="256" max="4096">
+              </label>
+              <p class="note" style="margin:-4px 0 10px;">
+                Renders are downscaled to this before they are sent. Past about 1568&nbsp;px the extra
+                pixels are paid for and not used.
+              </p>
+              <div id="setting-ai-status" class="card" style="padding:12px;"></div>
+            </div>
+          </div>
+
+          <p class="note" style="margin:12px 0 0;">
+            Keys are held in the credential vault only &mdash; never in the database, in
+            <code>settings.json</code>, or in a log line. With the vault in session mode a key is gone
+            when the service restarts; switch to the encrypted vault on the Engine &amp; Security tab to
+            keep it. An Anthropic key already entered for Crystal AI repair is reused here automatically.
+          </p>
+
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+            <button type="button" class="btn btn-ghost" id="btn-ai-test-key" onclick="testAiKey()">Test key</button>
+            <button type="button" class="btn" id="btn-ai-save" onclick="saveAiSettings()">Save AI Settings</button>
           </div>
         </div>
 
@@ -1375,6 +1550,24 @@
           <button type="button" class="modal-close-btn" onclick="closeInteractiveViewer()" aria-label="Close viewer">&times;</button>
         </div>
       </div>
+      <!-- Shown only in Sample Data mode: how much data to invent, and a copy of it to take away. -->
+      <div id="viewer-sample-controls" style="display:none;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 18px;border-bottom:1px solid var(--br-border);background:var(--br-surface-alt);font-size:12.5px;">
+        <label style="display:inline-flex;align-items:center;gap:8px;">
+          <span>Rows per dataset</span>
+          <input type="range" id="viewer-sample-rows" min="1" max="100" value="5" style="width:150px;" oninput="onSampleRowsInput(this.value)">
+          <strong id="viewer-sample-rows-value" style="min-width:28px;">5</strong>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;">
+          <span>Seed</span>
+          <input type="number" id="viewer-sample-seed" value="0" min="0" max="9999" style="width:76px;padding:3px 6px;border:1px solid var(--br-border-strong);border-radius:4px;">
+        </label>
+        <button type="button" class="btn2 btn-sm" onclick="regenerateSampleData()">Regenerate</button>
+        <span style="flex:1;"></span>
+        <span style="color:var(--br-text-muted);">Download these rows:</span>
+        <button type="button" class="btn-ghost btn-sm" onclick="downloadSampleData('json')">JSON</button>
+        <button type="button" class="btn-ghost btn-sm" onclick="downloadSampleData('csv')">CSV</button>
+      </div>
+
       <div id="interactive-viewer-offline-banner" class="note note-warn" style="display:none;margin:0;border-radius:0;border-left:0;border-right:0;padding:8px 18px;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
         <span style="font-size:12.5px;"><strong>Database unreachable in local environment.</strong> Render with synthetic sample rows to inspect the converted layout right away.</span>
         <button type="button" class="btn btn-sm" onclick="setInteractiveViewerDataMode(true)">Render with Sample Data →</button>
@@ -1427,7 +1620,8 @@
         <div class="chips" id="cmp-mode-chips" role="group" aria-label="Comparison view mode">
           <button type="button" class="chip active" id="cmp-mode-swipe" onclick="setCompareMode('swipe')">Swipe</button>
           <button type="button" class="chip" id="cmp-mode-side" onclick="setCompareMode('side')">Side-by-Side</button>
-          <button type="button" class="chip" id="cmp-mode-diff" onclick="setCompareMode('diff')">Pixel Diff</button>
+          <button type="button" class="chip" id="cmp-mode-diff" onclick="setCompareMode('diff')">Pixel Diff (raw)</button>
+          <button type="button" class="chip" id="cmp-mode-ai" onclick="setCompareMode('ai')">AI Review</button>
           <button type="button" class="chip cmp-ssrs-only" id="cmp-mode-data" onclick="setCompareMode('data')">Data Diff</button>
           <span class="cmp-divider-v cmp-crystal-only" style="display:none;" aria-hidden="true"></span>
           <button type="button" class="chip cmp-crystal-only" id="cmp-mode-crystal-design" data-cmp-mode="crystal-design" style="display:none;">Crystal vs Bold Design</button>
@@ -1465,10 +1659,17 @@
         </div>
         <div id="cmp-pane-diff" style="display:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
-            <span style="font-size:12px;color:var(--br-text-secondary);" id="cmp-diff-stats">Magenta highlights pixels differing beyond tolerance.</span>
+            <span style="font-size:12px;color:var(--br-text-secondary);" id="cmp-diff-stats">Magenta highlights pixels differing beyond tolerance. This view does not align the two images, so a few pixels of offset light up as a large difference &mdash; use AI Review for the judgement.</span>
             <label style="font-size:12px;display:inline-flex;align-items:center;gap:6px;">Channel tolerance: <input type="number" id="cmp-tolerance" value="8" min="0" max="50" style="width:58px;padding:2px 6px;border:1px solid var(--br-border-strong);border-radius:4px;" onchange="recomputeVisualPixelDiff()"></label>
           </div>
           <div class="cmp-stage" style="padding:8px;text-align:center;"><canvas id="cmp-diff-canvas" style="max-width:100%;height:auto;border-radius:4px;"></canvas></div>
+        </div>
+        <div id="cmp-pane-ai" style="display:none;">
+          <div id="cmp-ai-body" role="status" aria-live="polite">
+            <div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">
+              Select <strong>AI Review</strong> to ask a vision model whether these are the same report.
+            </div>
+          </div>
         </div>
         <div id="cmp-pane-data" style="display:none;">
           <div id="cmp-data-body" role="status" aria-live="polite">
@@ -1570,16 +1771,17 @@
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-viewer.min.js"></script>
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-designer.min.js"></script>
 
-  <script src="/js/api.js?v=6.1"></script>
-  <script src="/js/app.js?v=6.1"></script>
-  <script src="/js/modals.js?v=6.1"></script>
-  <script src="/js/connections.js?v=6.1"></script>
-  <script src="/js/office.js?v=6.1"></script>
-  <script src="/js/library.js?v=6.1"></script>
-  <script src="/js/validation.js?v=6.1"></script>
-  <script src="/js/migration.js?v=6.1"></script>
-  <script src="/js/tools.js?v=6.1"></script>
-  <script src="/js/bolddelete.js?v=6.1"></script>
+  <script src="/js/api.js?v=6.3"></script>
+  <script src="/js/app.js?v=6.3"></script>
+  <script src="/js/modals.js?v=6.3"></script>
+  <script src="/js/connections.js?v=6.3"></script>
+  <script src="/js/office.js?v=6.3"></script>
+  <script src="/js/library.js?v=6.3"></script>
+  <script src="/js/validation.js?v=6.3"></script>
+  <script src="/js/migration.js?v=6.3"></script>
+  <script src="/js/tools.js?v=6.0"></script>
+  <script src="/js/ai.js?v=6.2"></script>
+  <script src="/js/bolddelete.js?v=6.0"></script>
 </body>
 
 </html>

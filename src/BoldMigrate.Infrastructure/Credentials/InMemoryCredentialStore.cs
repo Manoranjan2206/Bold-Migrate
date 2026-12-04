@@ -14,6 +14,19 @@ public sealed class CrystalCredentialSet
     public string? AnthropicApiKey { get; set; }
 }
 
+/// <summary>
+/// One bring-your-own-key AI provider's configuration. <see cref="Endpoint"/> and
+/// <see cref="Deployment"/> are used by Azure OpenAI only, where the operator supplies the host
+/// and names the model themselves.
+/// </summary>
+public sealed class AiProviderCredentialSet
+{
+    public string ProviderId { get; set; } = string.Empty;
+    public string? ApiKey { get; set; }
+    public string? Endpoint { get; set; }
+    public string? Deployment { get; set; }
+}
+
 public interface ICredentialStore : IDisposable
 {
     CredentialMode ActiveMode { get; }
@@ -38,6 +51,15 @@ public interface ICredentialStore : IDisposable
     CrystalCredentialSet? GetCrystalCredentials();
     void ClearCrystalCredentials();
 
+    /// <summary>
+    /// Stores one AI provider's key. These never reach SQLite, settings.json or the log — the
+    /// vault is the only place they live, and only its encrypted-at-rest mode writes them to disk.
+    /// </summary>
+    void SetAiProviderCredentials(AiProviderCredentialSet credentials);
+    AiProviderCredentialSet? GetAiProviderCredentials(string providerId);
+    IReadOnlyCollection<string> GetConfiguredAiProviders();
+    void ClearAiProviderCredentials(string providerId);
+
     void ClearAll();
 }
 
@@ -51,6 +73,7 @@ public class InMemoryCredentialStore : ICredentialStore
     private readonly object _lock = new();
     private readonly string? _encryptedVaultPath;
     private readonly string? _keyFilePath;
+    private readonly Dictionary<string, AiProviderCredentialSet> _aiCredentials = new(StringComparer.OrdinalIgnoreCase);
     private string? _destinationToken;
     private CrystalCredentialSet? _crystalCredentials;
     private CredentialMode _mode = CredentialMode.InMemory;
@@ -163,6 +186,49 @@ public class InMemoryCredentialStore : ICredentialStore
         }
     }
 
+    public void SetAiProviderCredentials(AiProviderCredentialSet credentials)
+    {
+        ArgumentNullException.ThrowIfNull(credentials);
+        if (string.IsNullOrWhiteSpace(credentials.ProviderId))
+            throw new ArgumentException("ProviderId is required.", nameof(credentials));
+
+        lock (_lock)
+        {
+            _aiCredentials[credentials.ProviderId.Trim()] = CloneAiCredentials(credentials);
+            if (_mode == CredentialMode.DpapiLocal) PersistEncryptedVault();
+        }
+    }
+
+    public AiProviderCredentialSet? GetAiProviderCredentials(string providerId)
+    {
+        if (string.IsNullOrWhiteSpace(providerId)) return null;
+        lock (_lock)
+        {
+            return _aiCredentials.TryGetValue(providerId.Trim(), out var creds) ? CloneAiCredentials(creds) : null;
+        }
+    }
+
+    public IReadOnlyCollection<string> GetConfiguredAiProviders()
+    {
+        lock (_lock)
+        {
+            return _aiCredentials
+                .Where(kv => !string.IsNullOrWhiteSpace(kv.Value.ApiKey))
+                .Select(kv => kv.Key)
+                .ToArray();
+        }
+    }
+
+    public void ClearAiProviderCredentials(string providerId)
+    {
+        if (string.IsNullOrWhiteSpace(providerId)) return;
+        lock (_lock)
+        {
+            _aiCredentials.Remove(providerId.Trim());
+            if (_mode == CredentialMode.DpapiLocal) PersistEncryptedVault();
+        }
+    }
+
     public void ClearAll()
     {
         lock (_lock)
@@ -171,15 +237,21 @@ public class InMemoryCredentialStore : ICredentialStore
             _dsCreds.Clear();
             _destinationToken = null;
             _crystalCredentials = null;
+            _aiCredentials.Clear();
             DeleteEncryptedVault();
         }
     }
 
+    /// <summary>
+    /// <c>AiProviderCredentials</c> is nullable with a default so a vault written by an earlier
+    /// build still deserializes rather than being discarded as corrupt.
+    /// </summary>
     private sealed record PersistedVaultDto(
         Dictionary<string, CredDto> SourceCreds,
         Dictionary<string, CredDto> DsCreds,
         string? DestinationToken,
-        CrystalCredentialSet? CrystalCredentials = null);
+        CrystalCredentialSet? CrystalCredentials = null,
+        Dictionary<string, AiProviderCredentialSet>? AiProviderCredentials = null);
 
     private sealed record CredDto(string UserName, string Password, string Domain);
 
@@ -191,6 +263,14 @@ public class InMemoryCredentialStore : ICredentialStore
         AnthropicApiKey = src.AnthropicApiKey
     };
 
+    private static AiProviderCredentialSet CloneAiCredentials(AiProviderCredentialSet src) => new()
+    {
+        ProviderId = src.ProviderId,
+        ApiKey = src.ApiKey,
+        Endpoint = src.Endpoint,
+        Deployment = src.Deployment
+    };
+
     private void PersistEncryptedVault()
     {
         if (string.IsNullOrEmpty(_encryptedVaultPath)) return;
@@ -200,7 +280,8 @@ public class InMemoryCredentialStore : ICredentialStore
                 _sourceCreds.ToDictionary(k => k.Key, k => new CredDto(k.Value.UserName, k.Value.Password, k.Value.Domain)),
                 _dsCreds.ToDictionary(k => k.Key, k => new CredDto(k.Value.UserName, k.Value.Password, k.Value.Domain)),
                 _destinationToken,
-                _crystalCredentials != null ? CloneCrystalCredentials(_crystalCredentials) : null);
+                _crystalCredentials != null ? CloneCrystalCredentials(_crystalCredentials) : null,
+                _aiCredentials.ToDictionary(k => k.Key, k => CloneAiCredentials(k.Value)));
 
             var plain = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(dto));
             byte[] protectedBytes;
@@ -248,6 +329,16 @@ public class InMemoryCredentialStore : ICredentialStore
                 _dsCreds[kv.Key] = new NetworkCredential(kv.Value.UserName, kv.Value.Password, kv.Value.Domain);
             _destinationToken = dto.DestinationToken;
             _crystalCredentials = dto.CrystalCredentials != null ? CloneCrystalCredentials(dto.CrystalCredentials) : null;
+
+            _aiCredentials.Clear();
+            if (dto.AiProviderCredentials != null)
+            {
+                foreach (var kv in dto.AiProviderCredentials)
+                {
+                    if (kv.Value == null) continue;
+                    _aiCredentials[kv.Key] = CloneAiCredentials(kv.Value);
+                }
+            }
         }
         catch
         {
@@ -322,6 +413,7 @@ public class InMemoryCredentialStore : ICredentialStore
                 _dsCreds.Clear();
                 _destinationToken = null;
                 _crystalCredentials = null;
+                _aiCredentials.Clear();
             }
             _disposed = true;
         }

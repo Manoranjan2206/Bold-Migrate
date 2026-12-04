@@ -23,7 +23,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.BoldRender
     ///   live    the report's own data sources (SQL sources without credentials use Windows authentication)
     ///   saved   the records saved in the .rpt (CrystalPreview --saved-data) for the main report, sample rows for
     ///           subreports
-    ///   csv     the CSV data the Studio prepared (--csv folder), loaded into the LocalDB database RptToRdlPreview:
+    ///   csv     the CSV data the Studio prepared (--csv folder), loaded into a per-report LocalDB sandbox named in _database.txt:
     ///           the main report and its subreports read their tables from there
     /// Parameters without a default value get a sample value of their type. The Bold license comes from a license file
     /// (.env with BOLD_LICENSE_KEY, or the old JSON file with LicenseKey, IsOfflineKey) or the BOLD_LICENSE_KEY environment variable; the key is never printed.
@@ -51,11 +51,16 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.BoldRender
                 Console.Error.WriteLine(Usage);
                 return 1;
             }
-            // BoldRender runs only when the converter console starts it: the console hands it the Bold Reports license key
-            // from its .env file after validating it. Run on its own, from a shared program folder, it stops.
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOLD_LICENSE_KEY")) && !args.Contains("--license"))
+            // BoldRender runs only when its host starts it: the host hands it the Bold Reports license key after probing
+            // it. A license is recommended but not required, so the host also sets BOLDMIGRATE_ALLOW_UNLICENSED when it
+            // has chosen to run on without one. (An environment variable rather than a switch because --raster is
+            // matched on an exact argument count, which an extra switch would break.) Run on its own with neither set,
+            // it stops and says what is missing.
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOLD_LICENSE_KEY"))
+                && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOLDMIGRATE_ALLOW_UNLICENSED"))
+                && !args.Contains("--license"))
             {
-                Console.Error.WriteLine("BoldRender is run by CrystalReportToSSRSConverter.exe, which needs a Bold Reports license key (BOLD_LICENSE_KEY in its .env file).");
+                Console.Error.WriteLine("BoldRender is run by its host, which needs a Bold Reports license key (BOLD_LICENSE_KEY) or BOLDMIGRATE_ALLOW_UNLICENSED=1 to render unlicensed.");
                 return 3;
             }
             // --raster <file.pdf> <prefix> <pages>: the first pages of a PDF as <prefix>-p1.png ... (the snapshots the
@@ -177,8 +182,11 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.BoldRender
                 Match env = Regex.Match(text, @"^[ \t]*(?:export[ \t]+)?BOLD_LICENSE_KEY[ \t]*=[ \t]*[""']?([^""'\r\n#]*)", RegexOptions.IgnoreCase | RegexOptions.Multiline);
                 Match match = env.Success ? env : Regex.Match(text, "\"LicenseKey\"\\s*:\\s*\"([^\"]*)\"", RegexOptions.IgnoreCase);
                 key = match.Success ? match.Groups[1].Value.Trim() : null;
+                // An absent BOLD_LICENSE_OFFLINE means offline, exactly as the environment variable is
+                // read below. Online validation is a network round-trip on every launch of this
+                // program, and one report's expression bisection launches it many times over.
                 offline = env.Success
-                    ? Regex.IsMatch(text, @"^[ \t]*(?:export[ \t]+)?BOLD_LICENSE_OFFLINE[ \t]*=[ \t]*[""']?(true|yes|1)\b", RegexOptions.IgnoreCase | RegexOptions.Multiline)
+                    ? !Regex.IsMatch(text, @"^[ \t]*(?:export[ \t]+)?BOLD_LICENSE_OFFLINE[ \t]*=[ \t]*[""']?(false|no|0)\b", RegexOptions.IgnoreCase | RegexOptions.Multiline)
                     : !Regex.IsMatch(text, "\"IsOfflineKey\"\\s*:\\s*false", RegexOptions.IgnoreCase);
             }
             else
@@ -422,20 +430,48 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.BoldRender
         static string Shorten(string text, int length) => text == null || text.Length <= length ? text : text.Substring(0, length) + "...";
 
         /// <summary>
-        /// CSV data (--csv: the Studio's 2-data folder, loaded into the LocalDB database RptToRdlPreview): every data
+        /// CSV data (--csv: the Studio's 2-data folder, loaded into the per-report LocalDB sandbox named in _database.txt): every data
         /// source reads that database. Tables keep their schema and name (a database name in front is dropped), and
         /// a SQL command or stored procedure reads the table holding its rows (_tables.csv names it).
         /// </summary>
         static bool IsCommand(string kind) => kind.IndexOf("Command", StringComparison.OrdinalIgnoreCase) >= 0;
 
+        /// <summary>
+        /// The LocalDB sandbox holding this report's CSV data. Each report now gets its own, so the name cannot
+        /// be a constant here: PreviewData.Load writes it beside the data it loaded (_database.txt) and this
+        /// reads it back. Falling back to the old shared name keeps a hand-made 2-data folder working.
+        /// </summary>
+        static string PreviewDatabaseName()
+        {
+            try
+            {
+                string marker = Path.Combine(_csv, "_database.txt");
+                if (File.Exists(marker))
+                {
+                    string name = File.ReadAllText(marker).Trim();
+                    // Only a plain identifier: this value is concatenated into a connection string.
+                    if (name.Length > 0 && name.Length <= 128 && name.All(c => char.IsLetterOrDigit(c) || c == '_'))
+                    {
+                        return name;
+                    }
+                }
+            }
+            catch (IOException)
+            {
+                // Fall through to the legacy name.
+            }
+            return "RptToRdlPreview";
+        }
+
         static void PreviewDatabase(XDocument doc)
         {
             XNamespace ns = doc.Root.Name.Namespace;
+            string database = PreviewDatabaseName();
             foreach (XElement source in doc.Root.Element(ns + "DataSources")?.Elements(ns + "DataSource") ?? Enumerable.Empty<XElement>())
             {
                 source.Elements().Where(e => e.Name.LocalName != "DataSourceID").Remove();
                 source.Add(new XElement(ns + "ConnectionProperties", new XElement(ns + "DataProvider", "SQL"),
-                    new XElement(ns + "ConnectString", @"Data Source=(localdb)\MSSQLLocalDB;Initial Catalog=RptToRdlPreview;Integrated Security=True"),
+                    new XElement(ns + "ConnectString", @"Data Source=(localdb)\MSSQLLocalDB;Initial Catalog=" + database + ";Integrated Security=True"),
                     new XElement(ns + "IntegratedSecurity", "true")));
             }
             List<List<string>> map = CsvRows(Path.Combine(_csv, "_tables.csv")).Skip(1).Where(r => r.Count >= 7).ToList();

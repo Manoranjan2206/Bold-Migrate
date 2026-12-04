@@ -27,6 +27,15 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         public static int ConversionRowCounter = 0;
 
         /// <summary>
+        /// Gets or sets whether conversion may proceed without a valid Bold Reports license.
+        /// The host (<c>ReportJob</c>, driven by the worker) sets this because the worker has
+        /// already probed the license and warned; a license is recommended, not required, and an
+        /// evaluation must be able to convert without one. The default stays <c>false</c> so a
+        /// direct library or CLI caller still gets the explicit abort it had before.
+        /// </summary>
+        public bool AllowUnlicensed { get; set; }
+
+        /// <summary>
         /// Validates the Bold Reports license using the BoldLicenseProvider API.
         /// </summary>
         /// <returns>True when the license is valid; otherwise false.</returns>
@@ -64,9 +73,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         /// <exception cref="InvalidOperationException">The Crystal runtime is missing, or no RDL could be written.</exception>
         public IReadOnlyList<RdlResult> ConvertWithResults(string rptFilePath, string rdlOutputPath)
         {
-            bool isValid = LicenseValidation();
-
-            if (!isValid)
+            if (!LicenseValidation() && !AllowUnlicensed)
             {
                 throw new CrystalConversionAbortException("LIC-001", "The Bold Reports license is not valid.");
             }
@@ -131,7 +138,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         public IReadOnlyList<RdlResult> ConvertXmlWithResults(string extractionXmlPath, string rdlOutputPath, string aiOverridesPath)
         {
             // Thrown, not Terminate: a library must not end the process of a batch (D5).
-            if (!LicenseValidation())
+            if (!LicenseValidation() && !AllowUnlicensed)
                 throw new CrystalConversionAbortException("LIC-001", "The Bold Reports license is not valid.");
 
             IReadOnlyList<RdlResult> results = MapXml(extractionXmlPath, rdlOutputPath, aiOverridesPath, WriteAiContext, BoldAssemblyPath, DataFolders, MarkerStyle, out Model.Ledger ledger, EventSink);

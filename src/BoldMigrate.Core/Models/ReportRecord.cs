@@ -90,6 +90,14 @@ public class ReportRecord
     [JsonPropertyName("conversionSummary")]
     public string? ConversionSummary { get; set; }
 
+    /// <summary>
+    /// Wall-clock milliseconds the Crystal worker spent converting this report. The worker has always
+    /// measured this; it used to be discarded on the way in, which left no way to tell a slow estate
+    /// from a slow report, or to show that a speed change actually helped.
+    /// </summary>
+    [JsonPropertyName("conversionDurationMs")]
+    public long? ConversionDurationMs { get; set; }
+
     [JsonPropertyName("fidelityMapped")]
     public int FidelityMapped { get; set; }
 

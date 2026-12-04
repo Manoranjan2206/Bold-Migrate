@@ -114,7 +114,10 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.ConsoleTests
             Settings s = Settings.Parse(Array.Empty<string>(), Home, is64Bit: false);
 
             Assert.Equal(Home + @"Dependencies\tools\AiAssistant\RptToRdlAi.exe", s.AiAssistant);
-            Assert.Equal(("claude-opus-5-5", 0, 3, "high"), (s.AiModel, s.AiAttempts, s.AiStall, s.AiEffort));
+            // The repair loop is bounded now: 0 meant "unlimited" and cost an unbounded tail on reports
+            // that were never going to improve.
+            Assert.Equal(("claude-opus-5-5", 3, 3, "high"), (s.AiModel, s.AiAttempts, s.AiStall, s.AiEffort));
+            Assert.Equal((900, "full"), (s.AiBudgetSeconds, s.Evidence));
             Assert.Equal((true, true), (s.AiWebSearch, s.AiImages));
             Assert.Equal((900000, 64000, 1800), (s.AiDocumentChars, s.AiMaxTokens, s.AiSeconds));
             Assert.Equal((false, null, false), (s.AiOff, s.AiKey, s.AiOn));
@@ -129,7 +132,8 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.ConsoleTests
                 "aiDocumentChars = 10", "aiMaxTokens = 100", "aiSeconds = 5", @"aiAssistant = D:\Ai\RptToRdlAi.exe",
             }, Home, true);
 
-            Assert.Equal(("claude-sonnet-5-5", 0, 1, "xhigh"), (s.AiModel, s.AiAttempts, s.AiStall, s.AiEffort));
+            // A negative attempt count is the old "unlimited" sentinel, which now reads as the default.
+            Assert.Equal(("claude-sonnet-5-5", 3, 1, "xhigh"), (s.AiModel, s.AiAttempts, s.AiStall, s.AiEffort));
             Assert.Equal((false, false), (s.AiWebSearch, s.AiImages));
             Assert.Equal((50000, 4000, 60), (s.AiDocumentChars, s.AiMaxTokens, s.AiSeconds));
             Assert.Equal(@"D:\Ai\RptToRdlAi.exe", s.AiAssistant);

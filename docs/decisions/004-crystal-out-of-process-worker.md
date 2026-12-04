@@ -7,13 +7,13 @@ Accepted (Implemented under `src/` and `tests/`, replacing the former standalone
 2026-12-02
 
 ## Context
-Integrating SAP Crystal Reports (`.rpt`) conversion and 8-phase visual/fidelity proving into Bold Migrate (`BoldMigrate.Api` / `BoldMigrate.Engine` on `net10.0`) introduced four architectural constraints:
+Integrating SAP Crystal Reports (`.rpt`) conversion and 8-phase visual/fidelity proving into Bold Reports Migrate (`BoldMigrate.Api` / `BoldMigrate.Engine` on `net10.0`) introduced four architectural constraints:
 
 1. **Runtime, COM/STA, and Bitness Incompatibility with `.NET 10`:**
    - SAP Crystal Reports Runtime (`CRRuntime` 13.0.x, `crpe32.dll`, `CrystalDecisions.*`, RAS `ClientDoc`) targets Windows `.NET Framework 4.x`, depends on CLR v2 mixed-mode assembly activation (`useLegacyV2RuntimeActivationPolicy="true"`), and requires dedicated STA threads for native COM print-engine calls.
    - Customer workstations and servers install either 64-bit (`CRRuntime_64bit`) or 32-bit (`CRRuntime_32bit`) Crystal runtimes. Loading native `crpe32.dll` across mismatched bitness fails at runtime, and native memory leaks or access violations in CRPE must not crash the ASP.NET Core migration console host.
 2. **Cross-Platform Host Preservation:**
-   - Bold Migrate's SSRS, Local RDL Folder, Playwright validation, and Docker Linux workflows must continue building and running cleanly on `net10.0` across Windows and Linux, degrading gracefully on Linux when `.rpt` conversion is requested (`CRY-001` preflight failure instead of host startup failure).
+   - Bold Reports Migrate's SSRS, Local RDL Folder, Playwright validation, and Docker Linux workflows must continue building and running cleanly on `net10.0` across Windows and Linux, degrading gracefully on Linux when `.rpt` conversion is requested (`CRY-001` preflight failure instead of host startup failure).
 3. **Zero Unsolicited Data Egress:**
    - Customer `.rpt` files frequently contain proprietary layouts, business formulas, and schema metadata. Earlier prototype code fell back to uploading RDL definitions to `demos.boldreports.com` (`designerMode = "online"`), which violates enterprise on-premises privacy expectations.
 4. **Secret Isolation Across Process Boundaries:**

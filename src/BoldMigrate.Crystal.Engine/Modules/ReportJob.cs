@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -36,6 +37,11 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         JobResult _result;
         string _source;
 
+        // Where the time goes. Phases 4-8 repeat per AI attempt, so the clock runs for the whole job and
+        // each phase record carries both its own duration and the elapsed time at which it landed.
+        readonly System.Diagnostics.Stopwatch _clock = new System.Diagnostics.Stopwatch();
+        long _lastPhaseMs;
+
         // Phases 1-3 run once; phases 4-8 run for the static conversion and again for each AI attempt, each from a copy of
         // the result after phase 3 (_base), with their files in _work (the report folder, or ai-N).
         JobResult _base;
@@ -66,6 +72,9 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         public JobResult Run()
         {
             DateTime start = DateTime.Now;
+            _clock.Restart();
+            _lastPhaseMs = 0;
+            ProcessRunner.ResetLaunchStats();
             if (Directory.Exists(_folder))
             {
                 Directory.Delete(_folder, true);
@@ -95,14 +104,76 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             }
             AiAttempts();
             _result.Elapsed = DateTime.Now - start;
+            _clock.Stop();
             Decide();
             if (_settings.KeepEvidence)
             {
                 HtmlReport.WriteReport(_result, Path.Combine(_folder, "report.html"));
             }
+            WriteTimings();
             EmitWorkerEvents();
             return _result;
         }
+
+        /// <summary>
+        /// Writes 9-timings.csv: where this report's wall-clock time went, by phase and by external tool.
+        /// This is the measurement floor the speed work is judged against — without it, "the conversion is
+        /// slow" is an impression, and a change that helps one report and hurts another looks the same.
+        /// Written unconditionally (it costs a few hundred bytes) and emitted as a TimingsCsv artifact.
+        /// </summary>
+        void WriteTimings()
+        {
+            try
+            {
+                var csv = new StringBuilder();
+                csv.AppendLine("section,name,state,count,duration_ms,elapsed_ms,detail");
+
+                foreach (PhaseRecord phase in _result.Phases ?? Enumerable.Empty<PhaseRecord>())
+                {
+                    string label = string.IsNullOrWhiteSpace(phase.Number) ? phase.Title : (phase.Number + " " + phase.Title);
+                    csv.AppendLine(string.Join(",",
+                        "phase",
+                        Csv.Field(label),
+                        Csv.Field(phase.State.ToString()),
+                        "1",
+                        phase.DurationMs.ToString(CultureInfo.InvariantCulture),
+                        phase.ElapsedMs.ToString(CultureInfo.InvariantCulture),
+                        Csv.Field(phase.Detail)));
+                }
+
+                foreach (ProcessRunner.LaunchStat stat in ProcessRunner.LaunchStats())
+                {
+                    csv.AppendLine(string.Join(",",
+                        "process",
+                        Csv.Field(stat.Exe),
+                        stat.TimedOut > 0 ? "TimedOut" : "Ok",
+                        stat.Launches.ToString(CultureInfo.InvariantCulture),
+                        Millis(stat.TotalSeconds),
+                        string.Empty,
+                        Csv.Field("slowest " + Millis(stat.SlowestSeconds) + " ms"
+                            + (stat.TimedOut > 0 ? "; " + stat.TimedOut.ToString(CultureInfo.InvariantCulture) + " timed out" : string.Empty))));
+                }
+
+                string totalMs = ((long)_result.Elapsed.TotalMilliseconds).ToString(CultureInfo.InvariantCulture);
+                csv.AppendLine(string.Join(",",
+                    "total",
+                    Csv.Field(_result.Name),
+                    Csv.Field(_result.Verdict ?? string.Empty),
+                    "1",
+                    totalMs,
+                    totalMs,
+                    string.Empty));
+
+                File.WriteAllText(Path.Combine(_folder, "9-timings.csv"), csv.ToString(), Encoding.UTF8);
+            }
+            catch (Exception)
+            {
+                // Measurement must never fail a conversion.
+            }
+        }
+
+        static string Millis(double seconds) =>
+            ((long)(seconds * 1000)).ToString(CultureInfo.InvariantCulture);
 
         void RunPhases()
         {
@@ -138,6 +209,9 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                         DataFolders = DataFolders(),
                         MarkerStyle = _settings.MarkerStyle,
                         EventSink = _sink,
+                        // The host probes the license once and warns; a missing one must not stop
+                        // the conversion, which runs unlicensed with watermarked previews.
+                        AllowUnlicensed = true,
                     };
                     converted = engine.ConvertWithResults(_source, Path.Combine(rdlFolder, name + ".rdl"));
                     _currentLedger = engine.LastLedger;
@@ -164,9 +238,19 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             DesignRenderer.Render(crystal, _result.CrystalDesign, name + ".rpt  -  Crystal Reports design");
             Record("1.", "Crystal design snapshot", State.Ok, crystal.Bands.Count + " sections, " + crystal.Bands.Sum(b => b.Items.Count) + " objects -> " + Path.GetFileName(_result.CrystalDesign));
 
-            // 2. Crystal preview snapshot.
-            Running("2.", "Crystal preview snapshot");
-            CrystalPreviewStep(xml);
+            // 2. Crystal preview snapshot. It costs one or two CrystalPreview.exe starts, so the
+            // cheaper evidence tiers skip it and say so: the design comparison still decides.
+            if (_settings.FullEvidence)
+            {
+                Running("2.", "Crystal preview snapshot");
+                CrystalPreviewStep(xml);
+            }
+            else
+            {
+                _result.CrystalMode = "skipped";
+                Record("2.", "Crystal preview snapshot", State.Skip,
+                       "not produced (evidence = " + _settings.Evidence + "); prove this report to capture it");
+            }
 
             // 3. Extraction summary.
             ExtractionStep(output, xml);
@@ -227,9 +311,22 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             RdlStep();
 
             // 7. Bold designer and preview snapshots, and the RDL design drawn like the Crystal one.
-            DesignerStep(mainRdl);
-            Running("   ", "Bold preview snapshot");
-            BoldPreviewStep(mainRdl);
+            // The first two are where most of a report's wall-clock time goes — a designer host, a
+            // headless browser and cold BoldRender starts — so they are what the cheaper tiers drop.
+            // The RDL design below is read in-process and costs nothing, so it is always drawn.
+            if (_settings.FullEvidence)
+            {
+                DesignerStep(mainRdl);
+                Running("   ", "Bold preview snapshot");
+                BoldPreviewStep(mainRdl);
+            }
+            else
+            {
+                _result.DesignerNote = "no Bold designer snapshot (evidence = " + _settings.Evidence + ")";
+                Record("7.", "Bold snapshots", State.Skip,
+                       "the designer and preview snapshots were not produced (evidence = " + _settings.Evidence +
+                       "); prove this report to capture them");
+            }
             DesignModel rdl = RdlDesignReader.Read(mainRdl, crystal);
             _result.RdlDesign = Path.Combine(_work, "7-rdl-design.png");
             DesignRenderer.Render(rdl, _result.RdlDesign, name + ".rdl  -  RDL design");
@@ -696,7 +793,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             {
                 _result.BoldPages = PdfRaster.Render(_settings, pdf, Path.Combine(_work, "7-bold-preview"), _settings.PreviewPages, out _result.BoldPageCount);
             }
-            string dataText = data == "live" ? "live database data" : data == "csv" ? "the same CSV data (LocalDB " + PreviewData.Database + ")"
+            string dataText = data == "live" ? "live database data" : data == "csv" ? "the same CSV data (LocalDB " + PreviewData.DatabaseFor(Path.Combine(_folder, "2-data")) + ")"
                 : data == "saved" ? "the records saved in the .rpt" + (_result.HasSubreports ? " (subreports: sample data)" : string.Empty)
                 : _result.CrystalMode == "static" ? "report without database" : "sample data";
             if (r.Ok)
@@ -733,7 +830,27 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         static bool DesignerUnavailable(string problem) =>
             Regex.IsMatch(problem ?? string.Empty, @"no Edge or Chrome|did not start|debugging port|is the internet reachable|could not be started|not installed|scripts come from", RegexOptions.IgnoreCase);
 
-        static bool StandInIssue(string error) =>
+        /// <summary>
+        /// An error that blames the environment rather than the RDL, so the phase is skipped instead of failed.
+        /// One case is deliberately not excused: the CSV sandbox is ours and we just loaded it, so an error that
+        /// names it means the data was there and then became unreachable. That is the failure a single shared
+        /// sandbox used to cause by evicting a concurrent report mid-render, and excusing it is what let it go
+        /// unnoticed — it degraded the evidence instead of failing.
+        /// </summary>
+        bool StandInIssue(string error)
+        {
+            if (!string.IsNullOrEmpty(error) && string.Equals(_result.CrystalMode, "csv", StringComparison.OrdinalIgnoreCase))
+            {
+                string sandbox = PreviewData.DatabaseFor(Path.Combine(_folder, "2-data"));
+                if (error.IndexOf(sandbox, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return false;
+                }
+            }
+            return IsEnvironmentIssue(error);
+        }
+
+        static bool IsEnvironmentIssue(string error) =>
             DataError(error) ||
             Regex.IsMatch(error ?? string.Empty, @"took longer than|timed out|Timeout Expired|timeout period|wrote no result|did not start|stopped answering|debugging port|" +
                                                  @"no Edge or Chrome|scripts come from|page did not load|did not render the report within|did not run|LocalDB|SQL Server Express|" +
@@ -783,13 +900,25 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             WriteChecks(Path.Combine(_work, "8-design-checks.csv"), d);
             // The design drawings, compared with their items only: the section bars and the marks of suppressed sections
             // only explain the picture (a box spanning sections covers the bars in Crystal's drawing, not in the RDL's).
-            string crystalItems = Path.Combine(_work, "8-design-crystal-items.png"), rdlItems = Path.Combine(_work, "8-design-rdl-items.png");
-            DesignRenderer.Render(crystal, crystalItems, string.Empty, itemsOnly: true);
-            DesignRenderer.Render(rdl, rdlItems, string.Empty, itemsOnly: true);
-            _result.DesignDiff = Path.Combine(_work, "8-design-diff.png");
-            _result.DesignImageScore = ImageComparer.Compare(crystalItems, rdlItems, _result.DesignDiff).Score;
-            _result.DesignImagePass = _result.DesignImageScore >= _settings.DesignImageMatch;
-            string drawings = (_result.DesignImageScore * 100).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+            string drawings;
+            if (_settings.CompareDesignImages)
+            {
+                string crystalItems = Path.Combine(_work, "8-design-crystal-items.png"), rdlItems = Path.Combine(_work, "8-design-rdl-items.png");
+                DesignRenderer.Render(crystal, crystalItems, string.Empty, itemsOnly: true);
+                DesignRenderer.Render(rdl, rdlItems, string.Empty, itemsOnly: true);
+                _result.DesignDiff = Path.Combine(_work, "8-design-diff.png");
+                _result.DesignImageScore = ImageComparer.Compare(crystalItems, rdlItems, _result.DesignDiff).Score;
+                _result.DesignImagePass = _result.DesignImageScore >= _settings.DesignImageMatch;
+                drawings = (_result.DesignImageScore * 100).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+            }
+            else
+            {
+                // -1 is the "not measured" value DesignRate already understands, so the drawings
+                // drop out of the score rather than counting as a zero.
+                _result.DesignImageScore = -1;
+                _result.DesignImagePass = true;
+                drawings = "not measured (evidence = none)";
+            }
             string designDetail = (d.Score * 100).ToString("0.0", CultureInfo.InvariantCulture) + "% (" + d.Matched + "/" + d.Total + " checks" +
                                   (d.Documented > 0 ? ", " + d.Documented + " documented approximation(s)" : string.Empty) + (d.Unexplained > 0 ? ", " + d.Unexplained + " unexplained" : string.Empty) +
                                   "), drawings " + drawings + " alike";
@@ -806,6 +935,17 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             }
 
             // The previews: only the first page, and only when both show the report's own data.
+            // A cheaper evidence tier produced no previews at all, which is a different thing from
+            // having produced them and found them incomparable. Say which, so "prove this report"
+            // is read as the next step rather than as a problem with the report.
+            if (!_settings.FullEvidence)
+            {
+                _result.PreviewNote = "no previews were produced (evidence = " + _settings.Evidence +
+                                      "): the design comparison decides. Prove this report to capture them.";
+                Record("   ", "Compare preview", State.Skip,
+                       "not produced (evidence = " + _settings.Evidence + "); the design comparison decides");
+                return;
+            }
             if (_settings.ComparePreview == "false")
             {
                 _result.PreviewNote = "the previews are not compared (comparePreview = false): the design comparison decides";
@@ -864,6 +1004,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                         DataFolders = DataFolders(),
                         MarkerStyle = _settings.MarkerStyle,
                         EventSink = _sink,
+                        AllowUnlicensed = true,
                     };
                     converted = engine.ConvertXmlWithResults(_xml, rdl, overrides);
                     _currentLedger = engine.LastLedger;
@@ -882,7 +1023,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         /// <summary>
         /// With an Anthropic API key, while the conversion is not 100%: the AI assistant gets the whole report (the
         /// Crystal report as extracted, the RDL, the snapshots) with everything still wrong, proposes fixes, and phases
-        /// 4-8 run again with them - again and again (aiAttempts = 0: no limit) until the report is 100%, the assistant
+        /// 4-8 run again with them - up to aiAttempts times, and within aiBudgetSeconds, until the report is 100%, the assistant
         /// has nothing new to propose, or aiStall attempts in a row bring no better measured result. Each attempt starts
         /// from the best result so far; an attempt that measures worse has its new fixes rejected, with the reason, so
         /// the next one starts without them. The best attempt is kept - fewest checks failed outright, then the highest
@@ -902,6 +1043,10 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                 return;
             }
             var session = new AiSession(_settings, _result.Name, _folder, _xml);
+            // The budget is wall clock across the whole loop, checked between attempts. An attempt
+            // takes minutes, so stopping mid-attempt would throw away a measured result; stopping
+            // before starting one always leaves the best so far in hand.
+            var aiClock = Stopwatch.StartNew();
             var attempts = new List<JobResult> { _result };
             var attemptLedgers = new List<Model.Ledger> { _currentLedger };
             var attemptWorks = new List<string> { _work };
@@ -911,9 +1056,17 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             string stopped = null;
             try
             {
-                for (int attempt = 1; _settings.AiAttempts == 0 || attempt <= _settings.AiAttempts; attempt++)
+                for (int attempt = 1; attempt <= _settings.AiAttempts; attempt++)
                 {
-                    string title = "Attempt " + attempt + (_settings.AiAttempts == 0 ? string.Empty : " of " + _settings.AiAttempts) + ": AI fixes";
+                    if (aiClock.Elapsed.TotalSeconds >= _settings.AiBudgetSeconds)
+                    {
+                        stopped = "the AI time budget (aiBudgetSeconds = " + _settings.AiBudgetSeconds + ") was spent after " +
+                                  (attempt - 1) + " attempt(s)";
+                        Record("AI", "Attempt " + attempt + ": not started", State.Warn, stopped + "; the best attempt so far is kept");
+                        break;
+                    }
+
+                    string title = "Attempt " + attempt + " of " + _settings.AiAttempts + ": AI fixes";
                     string work = Path.Combine(_folder, "ai-" + attempt);
                     Running("AI", title);
                     string overrides = session.Propose(basis, _crystal, attempt, work, out string asked);
@@ -1092,7 +1245,18 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         void Record(string number, string title, State state, string detail)
         {
             string safeDetail = CrystalSecretRedactor.RedactSecrets(detail);
-            _result.Phases.Add(new PhaseRecord { Number = number.Trim(), Title = title, State = state, Detail = safeDetail });
+            long elapsedMs = _clock.ElapsedMilliseconds;
+            long durationMs = elapsedMs - _lastPhaseMs;
+            _lastPhaseMs = elapsedMs;
+            _result.Phases.Add(new PhaseRecord
+            {
+                Number = number.Trim(),
+                Title = title,
+                State = state,
+                Detail = safeDetail,
+                ElapsedMs = elapsedMs,
+                DurationMs = durationMs,
+            });
             Phase(number, title, state, safeDetail);
             if (_sink != null)
             {
@@ -1181,6 +1345,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             EmitArtifactFile("DesignChecksCsv", Path.Combine(workFolder, "8-design-checks.csv"));
             EmitArtifactFile("MappingCsv", Path.Combine(workFolder, "4-rdl", name + ".mapping.csv"));
             EmitArtifactFile("MappingSummaryTxt", Path.Combine(workFolder, "4-rdl", name + ".mapping-summary.txt"));
+            EmitArtifactFile("TimingsCsv", Path.Combine(_folder, "9-timings.csv"));
             EmitArtifactFile("ReportHtml", Path.Combine(_folder, "report.html"));
             EmitArtifactFile("AiAssessmentJson", Path.Combine(_folder, "ai-assessment.response.json"));
             EmitArtifactFile("AiAssessmentJson", Path.Combine(workFolder, "ai-assessment.response.json"));

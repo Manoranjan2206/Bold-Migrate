@@ -28,7 +28,10 @@ public sealed record CrystalConvertOverrides(
     bool? AiEnabled = null,
     IReadOnlyList<string>? DataFolders = null,
     string? MarkerStyle = null,
-    bool? RepairExpressions = null);
+    bool? RepairExpressions = null,
+    /// <summary>"full", "essential" or "none". Pass "full" for the proving pass over a report
+    /// that was converted cheaply.</summary>
+    string? Evidence = null);
 
 public sealed record CrystalDiscoveryResult(
     Guid RunId,
@@ -395,6 +398,8 @@ public class CrystalConversionService : ICrystalConversionService
     {
         List<CatalogItem> candidates;
         string? detectedBitness = null;
+        var evidence = MigrationSettings.NormalizeEvidence(overrides?.Evidence ?? _settings.ConversionEvidence);
+        var parallelism = ResolveParallelism(_settings, evidence);
 
         using (var initScope = _scopeFactory.CreateScope())
         {
@@ -432,12 +437,17 @@ public class CrystalConversionService : ICrystalConversionService
             logger.Log(LogLevel.Information, EventCodes.ConvStart, runId,
                 $"Starting Crystal .rpt conversion for {candidates.Count} report(s).", step: 1);
 
+            // Said out loud: the old hard ceiling of 4 held a 64 GB box to a laptop's throughput
+            // and nothing in the log explained why it would go no faster.
+            logger.Log(LogLevel.Information, EventCodes.ConvStart, runId,
+                $"Converting up to {parallelism.Value} report(s) at once ({parallelism.Reason}).", step: 1);
+
             var preflight = await _preflight.RunPreflightAsync(run.SourceKind, null, _settings.AllowedLocalFolderRoots, ct);
             detectedBitness = preflight.CrystalRuntimeBitness;
         }
 
         var mergedDataFolders = MergeDataFolders(_settings.ConversionDataFolders, overrides?.DataFolders);
-        var maxParallel = Math.Clamp(_settings.ConversionMaxParallel, 1, 4);
+        var maxParallel = parallelism.Value;
         var completed = 0;
 
         await Parallel.ForEachAsync(
@@ -546,6 +556,7 @@ public class CrystalConversionService : ICrystalConversionService
             {
                 KeepEvidence = overrides?.KeepEvidence ?? _settings.ConversionKeepEvidence,
                 DesignerMode = MigrationSettings.NormalizeDesignerMode(overrides?.DesignerMode ?? _settings.ConversionDesignerMode),
+                Evidence = MigrationSettings.NormalizeEvidence(overrides?.Evidence ?? _settings.ConversionEvidence),
                 DesignerSeconds = _settings.ConversionDesignerSeconds,
                 ComparePreview = _settings.ConversionComparePreview,
                 PreviewPages = _settings.ConversionPreviewPages,
@@ -555,6 +566,7 @@ public class CrystalConversionService : ICrystalConversionService
                 AcceptRate = _settings.ConversionAcceptRate,
                 DesignTarget = _settings.ConversionDesignTarget,
                 ExpressionLoops = _settings.ConversionExpressionLoops,
+                ExpressionBisectBudget = _settings.ConversionExpressionBisectBudget,
                 MarkerStyle = MigrationSettings.NormalizeMarkerStyle(overrides?.MarkerStyle ?? _settings.ConversionMarkerStyle),
                 RepairExpressions = overrides?.RepairExpressions ?? _settings.ConversionRepairExpressions,
                 DataFolders = dataFolders,
@@ -562,6 +574,7 @@ public class CrystalConversionService : ICrystalConversionService
                 AiModel = _settings.ConversionAiModel,
                 AiAttempts = _settings.ConversionAiAttempts,
                 AiStall = _settings.ConversionAiStall,
+                AiBudgetSeconds = _settings.ConversionAiBudgetSeconds,
                 AiImages = _settings.ConversionAiImages
             }
         };
@@ -661,6 +674,7 @@ public class CrystalConversionService : ICrystalConversionService
         record.DesignRate = exec.Result.DesignRate;
         record.PreviewRate = exec.Result.PreviewRate;
         record.ConversionSummary = Redactor.RedactSecrets(exec.Result.Summary);
+        record.ConversionDurationMs = exec.Result.DurationMs > 0 ? exec.Result.DurationMs : null;
         record.BlockReasonCode = exec.Result.BlockReasonCode;
 
         // Collect valid generated .rdl outputs under outputRoot
@@ -954,6 +968,57 @@ public class CrystalConversionService : ICrystalConversionService
         return "__sources/" + trimmed;
     }
 
+    /// <summary>How many reports to convert at once, and the reason, so the log can say it.</summary>
+    public readonly record struct ParallelismDecision(int Value, string Reason);
+
+    /// <summary>
+    /// The ceiling on concurrent conversions is memory, not CPU. A full-evidence conversion holds a
+    /// net48 worker, a headless browser and up to two renderers at once; a leaner evidence tier holds
+    /// no browser at all and can run roughly twice as wide. The old hard <c>Clamp(…, 1, 4)</c> meant a
+    /// 64 GB machine converted no faster than a laptop and never said so.
+    ///
+    /// An explicit <c>Conversion.MaxParallel</c> is the operator's decision and is used as given.
+    /// </summary>
+    public static ParallelismDecision ResolveParallelism(MigrationSettings settings, string evidence)
+    {
+        const int HardCeiling = 16;
+
+        if (settings.ConversionMaxParallel > 0)
+        {
+            var chosen = Math.Clamp(settings.ConversionMaxParallel, 1, HardCeiling);
+            return new ParallelismDecision(chosen, $"Conversion.MaxParallel is set to {chosen}");
+        }
+
+        var cpuCap = Math.Max(2, Environment.ProcessorCount / 2);
+        var evidenceCap = string.Equals(evidence, "full", StringComparison.OrdinalIgnoreCase) ? 8 : 16;
+
+        // TotalAvailableMemoryBytes is the memory this process may use — the machine's physical
+        // memory, or the container's limit when there is one. It is not free memory, so the budget
+        // per report is deliberately generous.
+        long availableMb;
+        try
+        {
+            availableMb = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024);
+        }
+        catch (Exception)
+        {
+            availableMb = 0;
+        }
+
+        var budget = Math.Max(256, settings.ConversionPerReportBudgetMb);
+        var memoryCap = availableMb > 0 ? (int)Math.Max(1, availableMb / budget) : cpuCap;
+
+        var value = Math.Clamp(Math.Min(Math.Min(cpuCap, memoryCap), evidenceCap), 1, HardCeiling);
+
+        var reason = value == memoryCap && memoryCap <= cpuCap && memoryCap <= evidenceCap
+            ? $"capped by memory: {availableMb} MB available at {budget} MB per report"
+            : value == cpuCap && cpuCap <= evidenceCap
+                ? $"capped by CPU: {Environment.ProcessorCount} processor(s)"
+                : $"capped by the {evidence} evidence tier";
+
+        return new ParallelismDecision(value, reason);
+    }
+
     private List<string> MergeDataFolders(string? configuredCsv, IReadOnlyList<string>? requestFolders)
     {
         var combined = new List<string>();
@@ -999,7 +1064,10 @@ public class CrystalConversionService : ICrystalConversionService
             var prefix = Path.GetFullPath(outputRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             var normalizedParent = string.IsNullOrWhiteSpace(parentDir) ? "/" : parentDir;
 
-            foreach (var sub in doc.Descendants().Where(e => e.Name.LocalName == "Subreport"))
+            // Drillthrough targets carry the same local worker path as Subreport/ReportName and must be
+            // rewritten into catalog paths too; left alone they keep an absolute Windows path that no
+            // destination server can resolve.
+            foreach (var sub in doc.Descendants().Where(e => e.Name.LocalName is "Subreport" or "Drillthrough"))
             {
                 var reportNameElem = sub.Elements().FirstOrDefault(e => e.Name.LocalName == "ReportName");
                 if (reportNameElem == null || string.IsNullOrWhiteSpace(reportNameElem.Value)) continue;

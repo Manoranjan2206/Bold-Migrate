@@ -1,4 +1,4 @@
-// Bold Migrate — Standalone Tools, Settings & Landing Scanner
+// Bold Reports Migrate — Standalone Tools, Settings & Landing Scanner
 
 function toggleLfAuth() {
   const mode = document.getElementById("lf-auth-mode").value;
@@ -24,7 +24,7 @@ function closeSettingsModal() {
 }
 
 function setSettingsTab(tab = "tuning", btnEl = null) {
-  const validTabs = ["tuning", "crystal", "remap", "rules", "cleanup"];
+  const validTabs = ["tuning", "crystal", "ai", "remap", "rules", "cleanup"];
   const activeTab = validTabs.includes(tab) ? tab : "tuning";
 
   validTabs.forEach(t => {
@@ -41,6 +41,8 @@ function setSettingsTab(tab = "tuning", btnEl = null) {
 
   if (activeTab === "tuning" || activeTab === "crystal" || activeTab === "rules") {
     if (typeof loadSettingsView === "function") loadSettingsView();
+  } else if (activeTab === "ai") {
+    if (typeof loadAiSettings === "function") loadAiSettings();
   } else if (activeTab === "cleanup") {
     if (typeof syncBulkDeleteFromActiveRun === "function") syncBulkDeleteFromActiveRun();
   }
@@ -225,6 +227,10 @@ async function loadSettingsView() {
     set("setting-conv-design-target", s["Conversion.DesignTarget"]);
     set("setting-conv-design-image-match", s["Conversion.DesignImageMatch"]);
     set("setting-conv-preview-match", s["Conversion.PreviewMatch"]);
+    set("setting-conv-evidence", s["Conversion.Evidence"] || "full");
+    set("setting-conv-budget-mb", s["Conversion.PerReportBudgetMb"]);
+    set("setting-conv-ai-attempts", s["Conversion.AiAttempts"]);
+    set("setting-conv-ai-budget", s["Conversion.AiBudgetSeconds"]);
 
     const convKeep = document.getElementById("setting-conv-keep-evidence");
     if (convKeep && s["Conversion.KeepEvidence"] !== undefined) convKeep.checked = !!s["Conversion.KeepEvidence"];
@@ -273,7 +279,8 @@ async function saveSettings() {
         "Preview.AllowUntrustedSqlCert": document.getElementById("setting-allow-untrusted-sql")?.checked ?? false,
         "UrlShim.Enabled": document.getElementById("setting-shim-enabled")?.checked ?? false,
         "UrlShim.ListenPath": (document.getElementById("setting-shim-path")?.value || "/ReportServer").trim() || "/ReportServer",
-        "Conversion.MaxParallel": Math.round(num("setting-conv-parallel", 2)),
+        "Conversion.MaxParallel": Math.round(num("setting-conv-parallel", 0)),
+        "Conversion.PerReportBudgetMb": Math.round(num("setting-conv-budget-mb", 1600)),
         "Conversion.TimeoutSeconds": Math.round(num("setting-conv-timeout", 600)),
         "Conversion.DesignerMode": document.getElementById("setting-conv-designer-mode")?.value || "auto",
         "Conversion.KeepEvidence": document.getElementById("setting-conv-keep-evidence")?.checked ?? true,
@@ -282,7 +289,10 @@ async function saveSettings() {
         "Conversion.DesignTarget": Math.round(num("setting-conv-design-target", 98)),
         "Conversion.DesignImageMatch": num("setting-conv-design-image-match", 0.96),
         "Conversion.PreviewMatch": num("setting-conv-preview-match", 0.75),
-        "Conversion.AiEnabled": document.getElementById("setting-conv-ai-enabled")?.checked ?? false
+        "Conversion.AiEnabled": document.getElementById("setting-conv-ai-enabled")?.checked ?? false,
+        "Conversion.Evidence": document.getElementById("setting-conv-evidence")?.value || "full",
+        "Conversion.AiAttempts": Math.round(num("setting-conv-ai-attempts", 3)),
+        "Conversion.AiBudgetSeconds": Math.round(num("setting-conv-ai-budget", 900))
       };
 
       await Api.updateSettings(payload);

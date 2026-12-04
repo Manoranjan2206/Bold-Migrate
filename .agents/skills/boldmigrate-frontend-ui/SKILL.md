@@ -1,13 +1,13 @@
 ---
 name: boldmigrate-frontend-ui
 description: >-
-  Use this skill when building or modifying the Bold Migrate browser UI in
+  Use this skill when building or modifying the Bold Reports Migrate browser UI in
   src/BoldMigrate.Api/wwwroot/: the migration type chooser + 3-step migration console, standalone tools,
   Api client, CSS design tokens, modals, visual comparison slider/pixel-diff, or
   embedded Bold Reports Web Viewer and Designer.
 ---
 
-# Bold Migrate Frontend UI Development
+# Bold Reports Migrate Frontend UI Development
 
 The frontend is a zero-build vanilla HTML + CSS + JavaScript single-page application served from `src/BoldMigrate.Api/wwwroot/`.
 

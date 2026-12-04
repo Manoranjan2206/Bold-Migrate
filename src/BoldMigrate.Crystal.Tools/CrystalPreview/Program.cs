@@ -69,11 +69,14 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.CrystalPreview
                 Console.Error.WriteLine(Usage);
                 return 1;
             }
-            // CrystalPreview runs only when the converter console starts it: the console hands it the Bold Reports license key
-            // from its .env file after validating it. Run on its own, from a shared program folder, it stops.
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOLD_LICENSE_KEY")))
+            // CrystalPreview runs only when its host starts it: the host hands it the Bold Reports license key after
+            // probing it. A license is recommended but not required, so the host also sets BOLDMIGRATE_ALLOW_UNLICENSED
+            // when it has chosen to run on without one. Run on its own, from a shared program folder, with neither set,
+            // it stops and says what is missing.
+            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOLD_LICENSE_KEY"))
+                && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOLDMIGRATE_ALLOW_UNLICENSED")))
             {
-                Console.Error.WriteLine("CrystalPreview is run by CrystalReportToSSRSConverter.exe, which needs a Bold Reports license key (BOLD_LICENSE_KEY in its .env file).");
+                Console.Error.WriteLine("CrystalPreview is run by its host, which needs a Bold Reports license key (BOLD_LICENSE_KEY) or BOLDMIGRATE_ALLOW_UNLICENSED=1 to render unlicensed.");
                 return 3;
             }
             string rpt = Path.GetFullPath(args[0]), pdf = Path.GetFullPath(args[1]);
