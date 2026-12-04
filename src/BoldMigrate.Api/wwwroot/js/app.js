@@ -24,6 +24,18 @@ let valRenderVersion = Date.now();
 let currentSourceEntryMode = "live";
 let sourceModeSelected = false;
 let latestPollCache = null;
+// The run id the Step 1 form was last filled from. A field the new run has no value for is
+// cleared on a change of run rather than left showing the previous run's answer.
+let hydratedRunId = null;
+
+// A Crystal upload run has no source server, so the backend stores this marker in its place.
+// It is an internal token: it must never be shown to the operator, and never typed into a URL box.
+const CRYSTAL_UPLOAD_SOURCE_MARKER = "uploaded-crystal-reports";
+
+function displaySourceServerUrl(run) {
+  const url = (run?.sourceServerUrl || "").trim();
+  return url === CRYSTAL_UPLOAD_SOURCE_MARKER ? "" : url;
+}
 
 function getRunEntryMode(run) {
   if (!run) return "live";
@@ -55,7 +67,7 @@ function getRunDisplayName(run) {
 function formatRunSourceSummary(run) {
   if (!run) return "";
   if (run.sourceFolderPath) return run.sourceFolderPath;
-  if (run.sourceServerUrl === "uploaded-crystal-reports") return "Uploaded .rpt files";
+  if (run.sourceServerUrl === CRYSTAL_UPLOAD_SOURCE_MARKER) return "Uploaded .rpt files";
   return run.sourceServerUrl || "";
 }
 
@@ -88,12 +100,19 @@ async function selectMigrationType(mode, focusTab = true) {
       currentRun = await Api.createOrGetRun(meta.name, "", true, meta.kind);
       resetLocalRunState();
       destinationSessionCache = { destinationUrl: "", bearerToken: "" };
+      // The mode moves before the form is filled in, so Step 1 is hydrated as the workflow the
+      // operator just picked rather than as the one they left.
+      currentSourceEntryMode = mode;
       await refreshConnectionsState();
       await refreshLibraryState();
       await refreshDashboardState();
     } else if (!hasProgress && (isCrystalRun() !== (mode === "crystal") || /ssrs|migration run/i.test(currentRun.name || ""))) {
       currentRun = await Api.createOrGetRun(meta.name, "", true, meta.kind);
       resetLocalRunState();
+      currentSourceEntryMode = mode;
+      // Without this the new run's (empty) source fields are only written on the next poll, so
+      // the previous run's URL stays on screen in the meantime.
+      await refreshConnectionsState();
     }
   }
 

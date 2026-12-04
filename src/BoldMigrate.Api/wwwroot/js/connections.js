@@ -66,9 +66,17 @@ async function refreshConnectionsState() {
 function hydrateConnectionFields() {
   if (!currentRun) return;
 
+  // Switching workflow starts a new run. Anything the form still holds belongs to the previous
+  // one, so a field the new run cannot fill is cleared rather than left behind — otherwise a
+  // Crystal run's source marker ends up sitting in the SSRS Report Server URL box.
+  const runChanged = hydratedRunId !== currentRun.id;
+  hydratedRunId = currentRun.id;
+
   const urlEl = document.getElementById("conn-ssrs-url");
-  if (urlEl && currentRun.sourceServerUrl) {
-    urlEl.value = currentRun.sourceServerUrl;
+  if (urlEl) {
+    const sourceUrl = displaySourceServerUrl(currentRun);
+    if (sourceUrl) urlEl.value = sourceUrl;
+    else if (runChanged) urlEl.value = "";
   }
 
   const destEl = document.getElementById("conn-dest-url");
@@ -99,13 +107,17 @@ function hydrateConnectionFields() {
   const effectiveMode = currentSourceEntryMode || "live";
   if (effectiveMode === "crystal") {
     setCrystalInputMethod(currentRun.sourceKind === "CrystalFolder" ? "folder" : "upload");
-    if (currentRun.sourceFolderPath) {
-      const folderEl = document.getElementById("crystal-folder-path");
-      if (folderEl) folderEl.value = currentRun.sourceFolderPath;
+    const folderEl = document.getElementById("crystal-folder-path");
+    if (folderEl) {
+      if (currentRun.sourceFolderPath) folderEl.value = currentRun.sourceFolderPath;
+      else if (runChanged) folderEl.value = "";
     }
   } else if (effectiveMode === "folder") {
     const lfFolder = document.getElementById("lf-report-folder");
-    if (lfFolder && currentRun.sourceFolderPath) lfFolder.value = currentRun.sourceFolderPath;
+    if (lfFolder) {
+      if (currentRun.sourceFolderPath) lfFolder.value = currentRun.sourceFolderPath;
+      else if (runChanged) lfFolder.value = "";
+    }
   }
   setSourceEntryMode(effectiveMode, document.getElementById(`choice-${effectiveMode}`));
 
@@ -204,6 +216,14 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
   }
 }
 
+// Hides a card that belongs to one source mode. Showing is left to whatever actually has
+// something to report — this only ever takes a stale card away.
+function setModeScopedCardVisible(id, visible) {
+  if (visible) return;
+  const card = document.getElementById(id);
+  if (card) card.style.display = "none";
+}
+
 function setSourceEntryMode(mode, cardEl) {
   currentSourceEntryMode = mode;
   const isScan = mode === "scan";
@@ -237,6 +257,12 @@ function setSourceEntryMode(mode, cardEl) {
     const pane = document.getElementById(`src-mode-${m}`);
     if (pane) pane.style.display = m === mode ? "block" : "none";
   });
+
+  // These two result cards sit below the workspace grid rather than inside a mode pane, so
+  // hiding the pane does not hide them. A Crystal conversion card left on screen under the SSRS
+  // workflow reports a conversion that has nothing to do with the run now in front of the operator.
+  setModeScopedCardVisible("crystal-convert-progress-card", mode === "crystal");
+  setModeScopedCardVisible("lf-results-card", mode === "folder");
 
   ["live", "folder", "crystal", "scan"].forEach(m => {
     const card = document.getElementById(`choice-${m}`);
@@ -957,6 +983,16 @@ function resetLocalRunState() {
   libraryLoaded = false;
   libraryLoadError = null;
   validationSummaryCache = null;
+  // Step 1's own state is per-run too: a queued .rpt batch, a preflight already run, and the two
+  // result cards all describe the run that just ended, not the one being started.
+  crystalPreflightLoaded = false;
+  if (typeof clearCrystalQueue === "function") clearCrystalQueue();
+  const convCard = document.getElementById("crystal-convert-progress-card");
+  if (convCard) convCard.style.display = "none";
+  const convLog = document.getElementById("crystal-live-log-box");
+  if (convLog) convLog.textContent = "Waiting for conversion logs...";
+  const lfCard = document.getElementById("lf-results-card");
+  if (lfCard) lfCard.style.display = "none";
   if (typeof resetFidelityState === "function") resetFidelityState();
   if (typeof resetCrystalCompareCaches === "function") resetCrystalCompareCaches();
   isPaused = false;
@@ -1689,6 +1725,13 @@ async function refreshCrystalConversionProgress(knownPoll = null) {
   const logEl = document.getElementById("crystal-live-log-box");
   if (!card) return;
 
+  // The poller reaches here on any Step 1 tab, so the card has to refuse to appear outside the
+  // Crystal workflow rather than rely on its caller.
+  if (!isCrystalRun() && currentSourceEntryMode !== "crystal") {
+    card.style.display = "none";
+    return;
+  }
+
   const poll = knownPoll || await Api.pollState(currentRun.id).catch(() => null);
   if (!poll) return;
 
@@ -1795,6 +1838,7 @@ async function startCrystalDiscoveryAndConversion() {
     currentRun = await Api.createOrGetRun("Crystal Reports Migration", folderPath || "", true, targetKind);
     resetLocalRunState();
     crystalQueuedFiles = queuedSnapshot;
+    renderCrystalQueue();
   }
 
   const btn = document.getElementById("btn-crystal-convert");
