@@ -74,13 +74,12 @@ code, pre, .mono {
   height: 34px;
   border-radius: 10px;
   letter-spacing: 0.02em;
-  background: linear-gradient(135deg, #FF5E1A 0%, #FF4800 58%, #D93800 100%);
+  background: var(--br-accent);
   color: #FFFFFF;
   font-weight: 800;
-  font-size: 14px;
+  font-size: 13px;
   display: grid;
   place-items: center;
-  box-shadow: 0 6px 14px -4px rgba(255, 72, 0, 0.45);
   flex-shrink: 0;
 }
 
@@ -171,30 +170,49 @@ code, pre, .mono {
   padding: 22px 24px 90px;
 }
 
+/* A segmented stepper: one hairline-bordered bar, the current step marked by an
+   accent underline and number, completed steps by a check. The active step used
+   to be a solid orange block, which outshouted every action on the page. */
 .milestone-rail {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 0;
   background: var(--br-surface);
-  padding: 9px;
+  padding: 0;
   border-radius: var(--br-radius-card);
   border: 1px solid var(--br-border);
-  box-shadow: var(--br-shadow-sm);
-  margin-bottom: 18px;
+  box-shadow: var(--br-shadow-xs);
+  margin-bottom: 16px;
+  overflow: hidden;
 }
 
 .m-step {
+  position: relative;
   border: 0;
   background: transparent;
-  border-radius: 11px;
-  padding: 10px 13px;
+  border-radius: 0;
+  padding: 12px 16px;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   cursor: pointer;
   text-align: left;
   color: var(--br-text-muted);
-  transition: all 0.24s var(--br-ease-spring);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.m-step + .m-step {
+  box-shadow: inset 1px 0 0 var(--br-border);
+}
+
+.m-step::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: transparent;
 }
 
 .m-step:hover {
@@ -204,53 +222,62 @@ code, pre, .mono {
 
 .m-step:focus-visible {
   outline: 2px solid var(--br-border-focus);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
 
 .m-step.active {
+  background: var(--br-accent-tint);
+  color: var(--br-text);
+}
+
+.m-step.active::after {
   background: var(--br-accent);
-  color: #FFFFFF;
-  box-shadow: 0 8px 20px -6px rgba(255, 72, 0, 0.55);
-  transform: translateY(-1px);
 }
 
 .m-step.done {
-  background: var(--br-success-bg);
-  color: var(--br-success-text);
+  color: var(--br-text-secondary);
 }
 
 .m-num {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 12px;
-  background: rgba(15, 23, 42, 0.08);
+  background: var(--br-surface);
+  border: 1px solid var(--br-border-strong);
+  color: var(--br-text-muted);
   flex-shrink: 0;
 }
 
 .m-step.active .m-num {
-  background: rgba(255, 255, 255, 0.25);
+  background: var(--br-accent);
+  border-color: var(--br-accent);
   color: #FFFFFF;
 }
 
 .m-step.done .m-num {
-  background: var(--br-success);
-  color: #FFFFFF;
+  background: var(--br-success-bg);
+  border-color: var(--br-success-border);
+  color: var(--br-success-text);
 }
 
 .m-title {
   display: block;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
+}
+
+.m-step.active .m-title {
+  color: var(--br-text);
 }
 
 .m-sub {
   display: block;
   font-size: 11.5px;
-  opacity: 0.85;
+  color: var(--br-text-muted);
 }
 
 .tab-pane {
@@ -284,7 +311,9 @@ code, pre, .mono {
   min-width: 0;
 }
 
-.main-header > div:last-child {
+/* The action group only. A header with a single block (title and subtitle, no
+   actions) matched :last-child too, which right-aligned the landing page title. */
+.main-header > div:last-child:not(:first-child) {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -294,10 +323,10 @@ code, pre, .mono {
 
 h1 {
   margin: 0;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   color: var(--br-text);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
 }
 
 .sub {
@@ -343,16 +372,17 @@ h1 {
 /* ==========================================================================
    Compact Live Pipeline Strip (Step 1) & Unified Source-Target Shell
    ========================================================================== */
+/* Source → engine → target as one quiet summary line: where the reports come
+   from, what happens to them, and where they go, each with its own status. */
 .pipeline-bar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr) 28px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr) 18px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
+  gap: 6px;
+  padding: 6px 8px;
   border-radius: var(--br-radius-inner);
   border: 1px solid var(--br-border);
   background: var(--br-surface);
-  box-shadow: var(--br-shadow-xs);
   margin-bottom: 14px;
 }
 
@@ -362,15 +392,14 @@ h1 {
   justify-content: space-between;
   gap: 10px;
   min-width: 0;
-  padding: 7px 11px;
-  border-radius: 10px;
-  border: 1px solid var(--br-border);
-  background: var(--br-surface-alt);
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
 }
 
 .pipeline-node.core {
-  background: var(--br-accent-tint);
-  border-color: var(--br-accent-border);
+  background: var(--br-surface-alt);
 }
 
 .pipeline-node-meta {
@@ -490,7 +519,7 @@ h1 {
 
 .choice-card {
   border: 1px solid var(--br-border);
-  border-radius: 12px;
+  border-radius: var(--br-radius-inner);
   padding: 12px 14px;
   background: var(--br-surface);
   text-align: left;
@@ -498,13 +527,12 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  transition: all 0.2s var(--br-ease-spring);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
 .choice-card:hover {
-  transform: translateY(-1px);
   border-color: var(--br-border-strong);
-  box-shadow: var(--br-shadow-xs);
+  box-shadow: var(--br-shadow-md);
 }
 
 .choice-card.selected {

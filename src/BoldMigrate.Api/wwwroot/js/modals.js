@@ -994,10 +994,9 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
     el.style.display = convertedRun ? "inline-flex" : "none";
   });
   // Office runs keep a fidelity ledger but produce none of the Crystal design/preview/evidence
-  // artifacts, so only the Fidelity chip (and its divider) is revealed for them.
+  // artifacts, so only the Fidelity chip is revealed for them (the Conversion group heading is
+  // converted-only, so it is already showing).
   if (officeRun) {
-    document.querySelectorAll("#modal-visual-compare .cmp-divider-v.cmp-crystal-only")
-      .forEach(el => { el.style.display = "inline-block"; });
     const fidelityChip = document.getElementById("cmp-mode-fidelity");
     if (fidelityChip) fidelityChip.style.display = "inline-flex";
   }
@@ -1099,7 +1098,7 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
     if (sideBefore) sideBefore.removeAttribute("src");
     if (noticeEl) {
       noticeEl.style.display = "block";
-      noticeEl.innerHTML = "No side-by-side preview images captured for this report yet. Inspect <strong>Design vs RDL</strong>, <strong>Preview Pages</strong>, <strong>Fidelity Ledger</strong>, and <strong>Evidence</strong> tabs above.";
+      noticeEl.innerHTML = "No side-by-side preview images captured for this report yet. See the <strong>Design</strong>, <strong>Preview pages</strong>, <strong>Fidelity ledger</strong> and <strong>Evidence</strong> tabs under Conversion.";
     }
     if (pillEl) {
       if (libRec?.conversionVerdict) {
@@ -1213,6 +1212,12 @@ async function loadAiVisualVerdict(force = false) {
   host.innerHTML = buildAiVerdictHtml(data);
 }
 
+// The settings dialog sits under the compare dialog, so the compare view closes first.
+function aiSettingsButton() {
+  return '<div style="margin-top:10px;"><button type="button" class="btn2 btn-sm" '
+    + 'onclick="closeVisualCompareModal(); openSettingsModal(&quot;ai&quot;)">Add an AI provider key</button></div>';
+}
+
 function buildAiNotice(title, detail, warn) {
   return '<div class="' + (warn ? "note note-warn" : "note") + '" style="margin:0;">'
     + "<strong>" + escapeHtml(title) + "</strong>"
@@ -1255,8 +1260,8 @@ function buildAiVerdictHtml(d) {
     if (d && d.configured === false) {
       return buildAiNotice(
         "No AI provider is configured.",
-        (d.reason || "") + " Open Settings, AI Review, to add a key. Validation is unaffected either way.",
-        false);
+        d.reason || "AI review needs a provider key. Everything else about validation works without it.",
+        false) + aiSettingsButton();
     }
     return buildAiNotice("Not reviewed yet.", d?.reason || "", false) + aiReviewButton("Review this report");
   }
@@ -1573,8 +1578,8 @@ function buildAiRestructureHtml(d) {
     if (d && d.configured === false) {
       return buildAiNotice(
         "No AI provider is configured.",
-        (d.reason || "") + " Open Settings, AI Review, to add a key. The converted RDL is unaffected either way.",
-        false) + buildAiRestructureInstructionHtml(d);
+        "AI restructure needs a provider key. The converted RDL is unaffected until you add one and accept a result.",
+        false) + aiSettingsButton() + buildAiRestructureInstructionHtml(d);
     }
     return buildAiNotice(
         "Not restructured yet.",
@@ -2300,7 +2305,7 @@ function renderReportFidelityLedger() {
         ${filterBtn("all", `All (${findings.length})`)}
         ${filterBtn("mapped", `Mapped (${counts.Mapped})`)}
         ${filterBtn("approximated", `Approximated (${counts.Approximated})`)}
-        ${filterBtn("noequivalent", `NoEquivalent (${counts.NoEquivalent})`)}
+        ${filterBtn("noequivalent", `No equivalent (${counts.NoEquivalent})`)}
         ${filterBtn("unmapped", `Unmapped (${counts.Unmapped})`)}
       </div>
       <input type="text" id="cmp-fidelity-search" value="${escapeHtml(__cmpFidelitySearch)}" placeholder="Filter path, construct or excerpt..." style="height:32px;width:230px;padding:0 10px;border:1px solid var(--br-border-strong);border-radius:8px;font-size:12.5px;">
@@ -2308,15 +2313,21 @@ function renderReportFidelityLedger() {
     ${filtered.length === 0
       ? `<div style="padding:20px;text-align:center;color:var(--br-text-muted);font-size:13px;">No fidelity findings match the active filter.</div>`
       : `<div class="table-scroll" style="max-height:420px;border:1px solid var(--br-border);border-radius:10px;">
-          <table>
+          <table class="ledger-table">
+            <colgroup>
+              <col style="width:28%;">
+              <col style="width:120px;">
+              <col>
+              <col style="width:26%;">
+              <col style="width:72px;">
+            </colgroup>
             <thead>
               <tr>
-                <th>Path</th>
-                <th>Construct</th>
+                <th>Construct &amp; path</th>
                 <th>Status</th>
                 <th>Detail</th>
-                <th>Source Excerpt</th>
-                <th>Article</th>
+                <th>Source excerpt</th>
+                <th>Guide</th>
               </tr>
             </thead>
             <tbody>
@@ -2327,12 +2338,14 @@ function renderReportFidelityLedger() {
                 const safeUrl = sanitizeExternalUrl(f.articleUrl);
                 return `
                   <tr>
-                    <td class="mono" style="font-size:11.5px;max-width:200px;word-break:break-word;">${escapeHtml(f.path || "")}</td>
-                    <td><strong>${escapeHtml(f.construct || "")}</strong></td>
+                    <td>
+                      <strong class="ledger-construct">${escapeHtml(f.construct || "")}</strong>
+                      ${f.path ? `<span class="ledger-path">${escapeHtml(f.path)}</span>` : ""}
+                    </td>
                     <td><span class="${meta.cls}" style="font-size:11px;">${escapeHtml(meta.label)}</span></td>
-                    <td style="font-size:12px;">${escapeHtml(f.detail || "")}</td>
-                    <td class="mono" style="font-size:11px;max-width:220px;white-space:pre-wrap;word-break:break-word;">${f.sourceExcerpt ? `<code>${escapeHtml(f.sourceExcerpt)}</code>` : `<span style="color:var(--br-text-subtle);">—</span>`}</td>
-                    <td>${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--br-accent);font-weight:600;font-size:12px;white-space:nowrap;">Docs ↗</a>` : `<span style="color:var(--br-text-subtle);">—</span>`}</td>
+                    <td class="ledger-detail">${escapeHtml(f.detail || "")}</td>
+                    <td>${f.sourceExcerpt ? `<code class="ledger-excerpt">${escapeHtml(f.sourceExcerpt)}</code>` : `<span style="color:var(--br-text-subtle);">—</span>`}</td>
+                    <td>${safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--br-accent-text);font-weight:600;font-size:12px;white-space:nowrap;">Docs ↗</a>` : `<span style="color:var(--br-text-subtle);">—</span>`}</td>
                   </tr>`;
               }).join("")}
             </tbody>

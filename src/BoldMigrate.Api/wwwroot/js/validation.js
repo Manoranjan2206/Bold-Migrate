@@ -49,11 +49,11 @@ function applyValidationSummary(summary) {
   if (statusSelect && statusSelect.options.length >= 5) {
     const reports = summary.reports || [];
     const offlineCount = summary.dataSourceOffline || reports.filter(r => r.status === "DataSourceOffline").length || 0;
-    statusSelect.options[0].text = `Check: All (${summary.total || 0})`;
-    statusSelect.options[1].text = `Check: Passed (${summary.passed || 0})`;
-    statusSelect.options[2].text = `Check: DB Offline (${offlineCount})`;
-    statusSelect.options[3].text = `Check: Needs Params (${summary.needsManualCheck || 0})`;
-    statusSelect.options[4].text = `Check: Errors (${summary.failed || 0})`;
+    statusSelect.options[0].text = `Visual check: all (${summary.total || 0})`;
+    statusSelect.options[1].text = `Visual check: passed (${summary.passed || 0})`;
+    statusSelect.options[2].text = `Visual check: data source offline (${offlineCount})`;
+    statusSelect.options[3].text = `Visual check: needs parameters (${summary.needsManualCheck || 0})`;
+    statusSelect.options[4].text = `Visual check: render errors (${summary.failed || 0})`;
   }
 }
 
@@ -114,19 +114,19 @@ function getValidationStatusBadge(r, convertedRun = false) {
     const dur = r.durationMs ? `${(r.durationMs / 1000).toFixed(1)}s` : "OK";
     return `<span class="pill ok" style="font-size:11px;font-weight:600;">Passed (${dur})</span>`;
   } else if (r.status === "DataSourceOffline") {
-    return `<span class="pill" style="background:var(--br-info-bg);color:var(--br-primary);border:1px solid var(--br-info-border);font-size:11px;font-weight:600;">DB Offline</span>`;
+    return `<span class="pill info" style="font-size:11px;font-weight:600;" title="The RDL is valid; its data source cannot be reached from this machine">Data source offline</span>`;
   } else if (r.status === "NeedsManualCheck") {
-    return `<span class="pill warn" style="font-size:11px;font-weight:600;" title="Requires parameters without defaults">Needs Params</span>`;
+    return `<span class="pill warn" style="font-size:11px;font-weight:600;" title="Has parameters without default values, so it cannot render unattended">Needs parameters</span>`;
   } else if (r.status === "Failed") {
-    return `<span class="pill fail" style="font-size:11px;font-weight:600;cursor:pointer;" data-val-action="logs" data-report-id="${escapeHtml(r.reportId)}" title="Click to view render log">Render Error</span>`;
+    return `<span class="pill fail" style="font-size:11px;font-weight:600;cursor:pointer;" data-val-action="logs" data-report-id="${escapeHtml(r.reportId)}" title="Click to view render log">Render error</span>`;
   }
   if (convertedRun && (r.crystalPreviewThumbUrl || r.crystalDesignThumbUrl)) {
-    return `<span class="pill run" style="font-size:11px;font-weight:600;" title="Crystal conversion proof captured; browser render optional">Crystal Proof</span>`;
+    return `<span class="pill run" style="font-size:11px;font-weight:600;" title="The converter captured the source and Bold Reports renders; open Compare to see them. A browser render check is optional.">Proof captured</span>`;
   }
   if (convertedRun && r.conversionVerdict) {
-    return `<span class="pill run" style="font-size:11px;font-weight:600;" title="Converted by Bold Migrate; browser render optional">Converted</span>`;
+    return `<span class="pill" style="font-size:11px;color:var(--br-text-muted);" title="Optional for converted reports: Validate Selected renders it in the browser">Not run</span>`;
   }
-  return `<span class="pill" style="font-size:11px;color:var(--br-text-muted);">Pending Check</span>`;
+  return `<span class="pill" style="font-size:11px;color:var(--br-text-muted);" title="Validate Selected renders the report and compares it with the source">Not run</span>`;
 }
 
 function buildUnifiedReportActionsHtml(r, convertedRun = false) {
@@ -308,7 +308,7 @@ async function resetValidationResults() {
   if (!currentRun) return;
   const confirmed = await showConfirmDialog({
     title: "Clear Validation Snapshots?",
-    message: "Clear cached Playwright snapshots and validation results? Reports will reset to Pending Check until validated again.",
+    message: "Clear cached Playwright snapshots and validation results? Their visual check will show Not run until they are validated again.",
     confirmText: "Clear Checks",
     danger: true
   });

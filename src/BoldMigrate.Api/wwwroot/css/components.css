@@ -225,25 +225,29 @@
   border-radius: 8px;
 }
 
+/* Status badges: squared-off tags rather than lozenges, so a column of them
+   reads as data. The label always carries the status; the colour backs it up. */
 .pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
-  border-radius: var(--br-radius-pill);
+  padding: 2px 8px;
+  border-radius: 6px;
   border: 1px solid var(--br-border);
   background: var(--br-surface-hover);
   color: var(--br-text-secondary);
   font-size: 11.5px;
   font-weight: 600;
+  line-height: 1.5;
   white-space: nowrap;
 }
 
 .pill.ok { background: var(--br-success-bg); color: var(--br-success-text); border-color: var(--br-success-border); }
 .pill.warn { background: var(--br-warning-bg); color: var(--br-warning-text); border-color: var(--br-warning-border); }
-.pill.run { background: var(--br-info-bg); color: var(--br-info-text); border-color: var(--br-info-border); }
+.pill.run,
+.pill.info { background: var(--br-info-bg); color: var(--br-info-text); border-color: var(--br-info-border); }
 .pill.fail { background: var(--br-danger-bg); color: var(--br-danger-text); border-color: var(--br-danger-border); }
-.pill.orange { background: var(--br-accent-soft); color: var(--br-accent); border-color: var(--br-accent-border); }
+.pill.orange { background: var(--br-accent-soft); color: var(--br-accent-text); border-color: var(--br-accent-border); }
 
 /* ==========================================================================
    Metric Tiles, Alerts, Chips & Tables
@@ -450,27 +454,6 @@ td input {
   flex-shrink: 0;
 }
 
-.flagged-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 240px;
-  overflow-y: auto;
-  margin-top: 8px;
-}
-
-.flagged-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--br-surface);
-  border: 1px solid var(--br-warning-border);
-  font-size: 13px;
-  gap: 10px;
-}
-
 .selection-bar {
   display: flex;
   align-items: center;
@@ -545,10 +528,9 @@ td input {
 
 .cascade-box {
   padding: 14px 16px;
-  border-radius: 14px;
+  border-radius: var(--br-radius-inner);
   border: 1px solid var(--br-border);
   background: var(--br-surface);
-  box-shadow: var(--br-shadow-xs);
   transition: all 0.25s var(--br-ease-spring);
 }
 

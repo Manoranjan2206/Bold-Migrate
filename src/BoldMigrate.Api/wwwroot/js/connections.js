@@ -176,17 +176,17 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
 
   if (srcTitle) {
     srcTitle.textContent = crystalMode
-      ? "Crystal .RPT"
+      ? "Source: Crystal Reports"
       : officeMode
-        ? `Office ${getConvertedSourceExtLabel(officeEntryMode).toUpperCase()}`
-        : folderMode ? "Local .RDL" : scanMode ? "Quick .RDL" : "Source SSRS";
+        ? `Source: ${getModeDisplayLabel(officeEntryMode)}`
+        : folderMode ? "Source: local .rdl folder" : scanMode ? "Source: one .rdl file" : "Source: SSRS server";
   }
   if (engLabel) {
     engLabel.textContent = crystalMode
-      ? "CRPE + RDL 2016 + Proof"
+      ? "Converts to RDL 2016 and scores fidelity"
       : officeMode
-        ? "Office Converter + RDL 2016 + Fidelity"
-        : scanMode ? "Rule Scanner" : "RDL 2016 + Playwright";
+        ? "Converts to RDL 2016 and lists the gaps"
+        : scanMode ? "Checks compatibility rules" : "Checks compatibility and compares renders";
   }
   if (ssrsPill) {
     if (crystalMode) {
@@ -194,10 +194,10 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
         ssrsPill.textContent = "Converting";
         ssrsPill.className = "pill run";
       } else if (isCrystalRun() && ["Discovered", "Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"].includes(currentRun?.status)) {
-        ssrsPill.textContent = currentRun.status;
+        ssrsPill.textContent = "Converted";
         ssrsPill.className = "pill ok";
       } else {
-        ssrsPill.textContent = "Standby";
+        ssrsPill.textContent = "No files yet";
         ssrsPill.className = "pill";
       }
     } else if (officeMode) {
@@ -205,17 +205,17 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
         ssrsPill.textContent = "Converting";
         ssrsPill.className = "pill run";
       } else if (isOfficeRun() && ["Discovered", "Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"].includes(currentRun?.status)) {
-        ssrsPill.textContent = currentRun.status;
+        ssrsPill.textContent = "Converted";
         ssrsPill.className = "pill ok";
       } else {
-        ssrsPill.textContent = "Standby";
+        ssrsPill.textContent = "No files yet";
         ssrsPill.className = "pill";
       }
     } else if (folderMode || scanMode) {
-      ssrsPill.textContent = "Local Disk";
+      ssrsPill.textContent = "Local files";
       ssrsPill.className = "pill";
     } else {
-      ssrsPill.textContent = ssrsConnected ? `Connected · ${currentRun?.sourceVersion || "SSRS"}`.trim() : "Standby";
+      ssrsPill.textContent = ssrsConnected ? `Connected · ${currentRun?.sourceVersion || "SSRS"}`.trim() : "Not connected";
       ssrsPill.className = ssrsConnected ? "pill ok" : "pill";
     }
   }
@@ -232,23 +232,26 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
     } else if (scanMode) {
       ssrsLabel.textContent = "Single .rdl rule check";
     } else {
-      ssrsLabel.textContent = currentRun?.sourceServerUrl || "Read-only REST v2 / SOAP";
+      ssrsLabel.textContent = currentRun?.sourceServerUrl || "Read-only over REST or SOAP";
     }
   }
 
   const destPill = document.getElementById("bridge-dest-pill");
   const destLabel = document.getElementById("bridge-dest-label");
   if (destPill) {
-    destPill.textContent = destConnected ? "Connected" : "Standby";
+    destPill.textContent = destConnected ? "Connected" : "Not connected";
     destPill.className = destConnected ? "pill ok" : "pill";
   }
   if (destLabel) {
-    destLabel.textContent = currentRun?.destinationServerUrl || (document.getElementById("conn-dest-url")?.value || "").trim() || "Target Server 15.1.17";
+    destLabel.textContent = currentRun?.destinationServerUrl || (document.getElementById("conn-dest-url")?.value || "").trim() || "Site not set yet";
   }
 
   const engPill = document.getElementById("bridge-engine-pill");
   if (engPill && currentRun?.status) {
-    engPill.textContent = currentRun.status;
+    engPill.textContent = describeRunStatus(currentRun.status);
+    engPill.className = ["Converting", "Validating", "Uploading"].includes(currentRun.status)
+      ? "pill run"
+      : currentRun.status === "Draft" ? "pill" : "pill ok";
   }
 }
 
@@ -277,12 +280,12 @@ function setSourceEntryMode(mode, cardEl) {
   if (pipeBar && sourceModeSelected) pipeBar.style.display = isScan ? "none" : "grid";
 
   const metaByMode = {
-    live:       { badge: "Live Server",       cls: "pill",        title: "Step 1: Source & Target — SSRS Server" },
-    crystal:    { badge: "Convert + Migrate", cls: "pill orange", title: "Step 1: Source & Target — Crystal Reports (.rpt)" },
-    powerpoint: { badge: "Convert + Migrate", cls: "pill orange", title: "Step 1: Source & Target — PowerPoint (.pptx)" },
-    word:       { badge: "Convert + Migrate", cls: "pill orange", title: "Step 1: Source & Target — Word (.docx)" },
-    folder:     { badge: "Offline Export",    cls: "pill",        title: "Step 1: Source & Target — Local .RDL Folder" },
-    scan:       { badge: "Instant Check",     cls: "pill ok",     title: "Quick .RDL Compatibility Scan" }
+    live:       { badge: "Live server",       cls: "pill", title: "Step 1: Source & Target — SSRS Server" },
+    crystal:    { badge: "Convert + migrate", cls: "pill", title: "Step 1: Source & Target — Crystal Reports (.rpt)" },
+    powerpoint: { badge: "Convert + migrate", cls: "pill", title: "Step 1: Source & Target — PowerPoint (.pptx)" },
+    word:       { badge: "Convert + migrate", cls: "pill", title: "Step 1: Source & Target — Word (.docx)" },
+    folder:     { badge: "Offline export",    cls: "pill", title: "Step 1: Source & Target — Local .RDL Folder" },
+    scan:       { badge: "Instant check",     cls: "pill", title: "Quick .RDL Compatibility Scan" }
   };
   const meta = metaByMode[mode] || metaByMode.live;
   if (modeBadge) {

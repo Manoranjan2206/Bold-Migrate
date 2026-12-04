@@ -6,6 +6,65 @@ let libraryLoaded = false;
 let libraryLoadError = null;
 let runFidelityCache = null;
 
+// Plain-language text for the rule codes a report can be held on. The code stays on screen as a
+// muted tag (it is what the rules file, the exports and a support case use); the sentence is
+// what the operator reads.
+const REVIEW_REASON_TEXT = {
+  "CF-ASSEMBLY": "Uses custom assemblies",
+  "CF-UNSUPPORTED-TYPE": "Uses an item type that needs review",
+  "CR-UNMAPPED": "Some items have no automatic mapping",
+  "CR-NO-EQUIV": "Some constructs have no RDL equivalent",
+  "CR-SUBREPORT-ONDEMAND": "On-demand subreport renders inline in RDL",
+  "OFC-UNMAPPED": "Some items have no automatic mapping",
+  "OFC-NO-EQUIV": "Some constructs have no RDL equivalent"
+};
+
+function describeReviewReason(r) {
+  const code = r?.blockReason || "";
+  const noEq = Number(r?.fidelity?.noEquivalent ?? r?.fidelityNoEquivalent ?? 0);
+  const unmapped = Number(r?.fidelity?.unmapped ?? r?.fidelityUnmapped ?? 0);
+  let text = REVIEW_REASON_TEXT[code] || "";
+  if (!code && r?.featureTags && String(r.featureTags).includes("CustomAssembly")) {
+    text = REVIEW_REASON_TEXT["CF-ASSEMBLY"];
+  }
+  if ((code === "CR-NO-EQUIV" || code === "OFC-NO-EQUIV") && noEq > 0) {
+    text = `${noEq} construct${noEq === 1 ? "" : "s"} with no RDL equivalent`;
+  } else if ((code === "CR-UNMAPPED" || code === "OFC-UNMAPPED") && unmapped > 0) {
+    text = `${unmapped} item${unmapped === 1 ? "" : "s"} with no automatic mapping`;
+  }
+  if (!text) text = code ? "Flagged by a compatibility rule" : "Needs a manual check";
+  return { text, code };
+}
+
+// The converter's verdict as a sentence-case label. SUBREPORT is not a failure: it marks a
+// subreport converted as part of its parent, so it reads as neutral rather than red.
+function describeConversionVerdict(verdict, rateLabel) {
+  const v = String(verdict || "").trim();
+  if (!v) return null;
+  const upper = v.toUpperCase();
+  const inline = v.match(/\d+(?:\.\d+)?%/);
+  const rate = rateLabel || (inline ? inline[0] : "");
+  const withRate = (label) => rate ? `${label} · ${rate}` : label;
+  if (upper.startsWith("CONVERTED")) return { cls: "pill ok", text: withRate("Converted") };
+  if (upper.startsWith("ACCEPTED")) return { cls: "pill ok", text: withRate("Accepted") };
+  if (upper.includes("REVIEW")) return { cls: "pill warn", text: withRate("Needs review") };
+  if (upper === "SUBREPORT") return { cls: "pill", text: "Subreport", title: "Converted as part of its parent report" };
+  if (upper === "FAILED") return { cls: "pill fail", text: "Conversion failed" };
+  return { cls: "pill", text: v };
+}
+
+// A thumbnail whose file is gone (a cleaned staging folder, an expired snapshot) showed the
+// browser's broken-image glyph with its alt text. It now gets the placeholder a report with
+// no snapshot gets. Error events do not bubble, so this listens in the capture phase.
+document.addEventListener("error", (ev) => {
+  const img = ev.target;
+  if (!(img instanceof HTMLImageElement) || !img.hasAttribute("data-thumb")) return;
+  const placeholder = document.createElement("span");
+  placeholder.className = img.dataset.thumb === "card" ? "thumb-empty is-card" : "thumb-empty";
+  placeholder.textContent = "No preview";
+  img.replaceWith(placeholder);
+}, true);
+
 function resetFidelityState() {
   runFidelityCache = null;
   const card = document.getElementById("assess-fidelity-card");
@@ -27,7 +86,7 @@ function bindFidelityCardActions() {
     body.style.display = open ? "block" : "none";
     if (btn) {
       btn.setAttribute("aria-expanded", String(open));
-      btn.innerText = open ? "Hide Constructs ▴" : "Inspect Constructs ▾";
+      btn.innerText = open ? "Hide constructs ▴" : "Show constructs ▾";
     }
   });
 }
@@ -107,6 +166,8 @@ function renderAssessmentTiles() {
   const valFailed = valList.filter(v => v.status === "Failed").length;
 
   const known = libraryLoaded && !libraryLoadError;
+  renderOverviewFigures(known ? (reportsCache || []) : [], known ? valPassed : 0);
+
   const mainEl = document.getElementById("assess-summary-main");
   const subEl = document.getElementById("assess-summary-sub");
   const hostEl = document.getElementById("assess-summary");
@@ -116,7 +177,6 @@ function renderAssessmentTiles() {
     hostEl.className = "assess-summary";
     mainEl.innerText = libraryLoadError ? "Assessment unavailable" : "Loading assessment & verification status…";
     subEl.innerText = libraryLoadError ? "Could not read the report list from this run." : "";
-    renderFlaggedReportsList();
     return;
   }
 
@@ -128,22 +188,73 @@ function renderAssessmentTiles() {
       : isOfficeRun()
         ? `Upload ${getConvertedSourceExtLabel()} files in Step 1.`
         : "Discover or import reports in Step 1.";
-    renderFlaggedReportsList();
     return;
   }
 
   const pct = Math.round((compatible / total) * 100);
   hostEl.className = "assess-summary " + ((blocked > 0 || valFailed > 0) ? "is-fail" : review > 0 ? "is-warn" : "is-ok");
-  mainEl.innerText = `${compatible} of ${total} reports ready (${pct}%)`;
+  mainEl.innerText = `${compatible} of ${total} reports ready to publish (${pct}%).`;
 
+  // The sentence says what to do next, not only what the tiles already count.
   const parts = [];
-  if (valPassed > 0) parts.push(`${valPassed} verified`);
-  if (valFailed > 0) parts.push(`${valFailed} render error${valFailed === 1 ? "" : "s"}`);
-  if (review > 0) parts.push(`${review} need${review === 1 ? "s" : ""} review`);
-  if (blocked > 0) parts.push(`${blocked} blocked`);
-  subEl.innerText = parts.length > 0 ? `· ${parts.join(" · ")}` : "· Ready to verify visuals or publish.";
+  if (review > 0) parts.push(`${review} need${review === 1 ? "s" : ""} review: open Compare or Edit on ${review === 1 ? "it" : "each"} before publishing.`);
+  if (blocked > 0) parts.push(`${blocked} ${blocked === 1 ? "is" : "are"} blocked and will be left out.`);
+  if (valFailed > 0) parts.push(`${valFailed} failed to render in the visual check.`);
+  if (parts.length === 0) {
+    parts.push(valPassed > 0
+      ? "Everything is ready. Continue to publish when you are."
+      : "Everything is ready. Run a visual check, or continue to publish.");
+  }
+  subEl.innerText = parts.join(" ");
+}
 
-  renderFlaggedReportsList();
+// The two figures that are not filters: how many reports passed the visual check, and either
+// the average conversion rate (converted runs) or the folder count (RDL sources). A rate the
+// converter did not measure is shown as absent, never as 0% (ADR-006).
+function renderOverviewFigures(list, verifiedCount) {
+  const total = list.length;
+  const verifiedEl = document.getElementById("kpi-verified");
+  if (verifiedEl) countUp(verifiedEl, verifiedCount);
+  const verifiedNote = document.getElementById("kpi-verified-note");
+  if (verifiedNote) {
+    verifiedNote.textContent = total > 0
+      ? `visual check passed · ${Math.round((verifiedCount / total) * 100)}%`
+      : "visual check passed";
+  }
+
+  const tile = document.getElementById("kpi-sixth-tile");
+  const labelEl = document.getElementById("kpi-sixth-label");
+  const valueEl = document.getElementById("kpi-sixth-value");
+  const noteEl = document.getElementById("kpi-sixth-note");
+  if (!tile || !labelEl || !valueEl || !noteEl) return;
+
+  tile.classList.remove("tone-ok", "tone-warn", "tone-bad");
+  valueEl.classList.remove("is-absent");
+  if (isConvertedRun()) {
+    labelEl.textContent = "Avg. conversion";
+    const rates = list
+      .map(r => r.conversionRate)
+      .filter(x => x !== null && x !== undefined && isFinite(Number(x)))
+      .map(Number);
+    if (rates.length === 0) {
+      delete valueEl.dataset.countValue;
+      valueEl.textContent = "—";
+      valueEl.classList.add("is-absent");
+      noteEl.textContent = "not measured yet";
+      return;
+    }
+    const avg = rates.reduce((s, x) => s + x, 0) / rates.length;
+    const low = Math.min(...rates);
+    const fmt = (x) => `${x.toFixed(1).replace(/\.0$/, "")}%`;
+    delete valueEl.dataset.countValue;
+    valueEl.textContent = fmt(avg);
+    noteEl.textContent = `lowest ${fmt(low)} · ${rates.length} measured`;
+    tile.classList.add(avg >= 99.5 ? "tone-ok" : avg >= 90 ? "tone-warn" : "tone-bad");
+  } else {
+    labelEl.textContent = "Folders";
+    countUp(valueEl, new Set(list.map(r => r.folder || "/")).size);
+    noteEl.textContent = "in the catalog";
+  }
 }
 
 function getFilteredReports() {
@@ -192,7 +303,7 @@ function renderReportLibrary() {
     } else if (!libraryLoaded) {
       // Skeleton rows keep the table's shape while the list is fetched, so the page
       // does not jump when the rows land. The cards view gets the same treatment below.
-      tbody.innerHTML = skeletonRows(6, 6);
+      tbody.innerHTML = skeletonRows(6, 7);
       if (cardsGrid) {
         cardsGrid.innerHTML = Array.from({ length: 3 }, () =>
           '<div class="card" style="padding:18px;">'
@@ -207,7 +318,7 @@ function renderReportLibrary() {
         <button type="button" class="btn2 btn-sm empty-state-cta" data-lib-empty-action="connect">Go to Step 1: Source &amp; Target →</button>`;
     }
 
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--br-text-muted);padding:32px;">${body}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--br-text-muted);padding:32px;">${body}</td></tr>`;
     if (cardsGrid) cardsGrid.innerHTML = `<div class="card" style="grid-column:1 / -1;padding:32px;text-align:center;color:var(--br-text-muted);">${body}</div>`;
     return;
   }
@@ -234,12 +345,15 @@ function renderReportLibrary() {
     const folderCount = new Set(reportsCache.map(r => r.folder || "/")).size;
     const verifiedCount = (validationSummaryCache?.reports || []).filter(v => v.status === "Passed" || v.status === "Approved").length;
     const rLabel = reportsCache.length === 1 ? "report" : "reports";
-    const fLabel = folderCount === 1 ? "folder" : "folders";
-    footerStatus.innerText = `${reportsCache.length} ${rLabel} across ${folderCount} ${fLabel} · ${verifiedCount} verified.`;
+    const folders = folderCount > 1 ? ` in ${folderCount} folders` : "";
+    footerStatus.innerText = `${reportsCache.length} ${rLabel}${folders} · ${verifiedCount} verified`;
   }
 
   const convertedRun = isConvertedRun();
   const crystalRun = isCrystalRun();
+
+  const detailHead = document.getElementById("lib-col-detail");
+  if (detailHead) detailHead.textContent = convertedRun ? "Conversion" : "Compatibility";
 
   const buildRowModel = (r) => {
     const v = valMap.get(r.id) || null;
@@ -262,32 +376,34 @@ function renderReportLibrary() {
     const isReview = r.bucket === "NeedsReview";
     const isConverting = r.status === "Converting";
     const bucketClass = isConverting ? "pill run" : isBlocked ? "pill fail" : isReview ? "pill warn" : "pill ok";
-    const bucketLabel = isConverting ? "Converting" : isBlocked ? "Blocked" : isReview ? "Needs Review" : "Ready";
+    const bucketLabel = isConverting ? "Converting" : isBlocked ? "Blocked" : isReview ? "Needs review" : "Ready";
 
-    let tagsHtml = "";
-    if (r.featureTags) {
-      const tags = (typeof r.featureTags === "string" ? r.featureTags.split(",") : r.featureTags).map(t => t.trim()).filter(Boolean);
-      tagsHtml = tags.map(t => `<span style="font-size:10.5px;font-weight:600;padding:1px 5px;border-radius:4px;background:var(--br-info-bg);color:var(--br-primary);border:1px solid var(--br-info-border);margin-right:3px;">${escapeHtml(t)}</span>`).join("");
+    // Readiness: the bucket, and for a report held back, why, in words, with the rule code
+    // beside it for anyone matching it against the rules file, an export or a support case.
+    let reasonHtml = "";
+    if (isReview || isBlocked) {
+      const reason = describeReviewReason(r);
+      const codeTag = reason.code ? `<span class="reason-code" title="Rule code">${escapeHtml(reason.code)}</span>` : "";
+      reasonHtml = `<span class="reason-text is-warn">${escapeHtml(reason.text)}${codeTag}</span>`;
     }
-    const reviewMsg = (r.blockReason === "CF-ASSEMBLY" || (r.featureTags && String(r.featureTags).includes("CustomAssembly")))
-      ? "Uses custom assemblies — needs review"
-      : (r.blockReason ? escapeHtml(r.blockReason) : "Requires review");
-    const compatText = isReview
-      ? `<span style="color:var(--br-warning-text);font-weight:600;">${reviewMsg}</span>`
-      : (tagsHtml ? `${tagsHtml} <span style="color:var(--br-text-muted);">Native RDL</span>` : "100% Native RDL");
 
-    let proofLine = `<div style="margin-top:3px;">${compatText}</div>`;
-    let crystalRateBadge = "";
+    const tags = r.featureTags
+      ? (typeof r.featureTags === "string" ? r.featureTags.split(",") : r.featureTags).map(t => String(t).trim()).filter(Boolean)
+      : [];
+    const tagsHtml = tags.map(t => `<span class="feature-tag">${escapeHtml(t)}</span>`).join("");
+
+    // Conversion (converted runs) or compatibility (RDL sources).
+    let detailHtml;
     if (convertedRun) {
-      const verdict = valRecord.conversionVerdict || (isConverting ? "Converting..." : "");
       const hasRate = valRecord.conversionRate !== undefined && valRecord.conversionRate !== null;
       const rateLabel = hasRate ? `${Number(valRecord.conversionRate).toFixed(1).replace(/\.0$/, "")}%` : "";
-      if (verdict && !isConverting) {
-        const vUpper = String(verdict).toUpperCase();
-        const vCls = (vUpper.includes("CONVERTED") || vUpper === "ACCEPTED") ? "pill ok" : vUpper.includes("REVIEW") ? "pill warn" : "pill fail";
-        const vText = (rateLabel && !vUpper.includes("%")) ? `${verdict} · ${rateLabel}` : verdict;
-        crystalRateBadge = `<span class="${vCls}" style="font-size:11px;margin-left:4px;">${escapeHtml(vText)}</span>`;
-      }
+      const verdictMeta = isConverting
+        ? { cls: "pill run", text: "Converting…" }
+        : describeConversionVerdict(valRecord.conversionVerdict, rateLabel);
+      const verdictPill = verdictMeta
+        ? `<span class="${verdictMeta.cls}" style="font-size:11px;"${verdictMeta.title ? ` title="${escapeHtml(verdictMeta.title)}"` : ""}>${escapeHtml(verdictMeta.text)}</span>`
+        : "";
+
       const m = r.fidelity?.mapped ?? r.fidelityMapped ?? 0;
       const a = r.fidelity?.approximated ?? r.fidelityApproximated ?? 0;
       const n = r.fidelity?.noEquivalent ?? r.fidelityNoEquivalent ?? 0;
@@ -296,7 +412,7 @@ function renderReportLibrary() {
 
       // The row shows the verdict and the headline rate; everything behind that
       // number — the four component rates, the construct counts and the full
-      // summary sentence — moves into the ⓘ bubble so a library of 400 reports
+      // summary sentence — sits in the ⓘ bubble so a library of 400 reports
       // stays scannable. The backend summary string is unchanged: it is still
       // what the support bundle and the exports carry.
       const pct = (value) => (value === null || value === undefined)
@@ -311,7 +427,7 @@ function renderReportLibrary() {
       };
 
       const tooltipRows = [
-        { label: "Verdict", value: isConverting ? "Converting…" : verdict, tone: "muted" },
+        { label: "Verdict", value: isConverting ? "Converting…" : (verdictMeta?.text || ""), tone: "muted" },
         { label: "Conversion rate", value: pct(valRecord.conversionRate), tone: rateTone(valRecord.conversionRate) },
         { label: "Mapping", value: pct(r.mappingRate), tone: rateTone(r.mappingRate) },
         { label: "Expressions", value: pct(r.expressionRate), tone: rateTone(r.expressionRate) },
@@ -342,22 +458,39 @@ function renderReportLibrary() {
         })
         : "";
 
-      if (fidelityInfo) {
-        crystalRateBadge = `${crystalRateBadge}${fidelityInfo}`;
-        // The detail now lives in the bubble, so the row keeps only the
-        // compatibility note it would have carried without Crystal data.
-        proofLine = isReview ? `<div style="margin-top:3px;">${compatText}</div>` : "";
-      } else {
-        proofLine = `<div style="margin-top:2px;">${compatText}</div>`;
-      }
+      const constructLine = hasFidelityCounts
+        ? `<span class="reason-text">${m} mapped${a > 0 ? ` · ${a} approximated` : ""}${(n + u) > 0 ? ` · ${n + u} not mapped` : ""}</span>`
+        : "";
+      detailHtml = (verdictPill || fidelityInfo)
+        ? `<div class="cell-badges">${verdictPill}${fidelityInfo}</div>${constructLine}`
+        : `<span class="cell-empty">Not converted yet</span>`;
+    } else {
+      detailHtml = tagsHtml
+        ? `<div class="cell-badges">${tagsHtml}</div>`
+        : `<span class="reason-text" style="margin-top:0;">Native RDL, no flagged features</span>`;
     }
 
     const valBadge = typeof getValidationStatusBadge === "function"
       ? getValidationStatusBadge(valRecord, convertedRun)
       : "";
+    let valDetail = "";
+    if (valRecord.status === "DataSourceOffline") {
+      valDetail = `<span class="reason-text">RDL is valid; its data source is not reachable from this machine</span>`;
+    } else if (valRecord.errorMessage) {
+      valDetail = `<span class="reason-text is-warn cell-clip" title="${escapeHtml(valRecord.errorMessage)}">${escapeHtml(valRecord.errorMessage)}</span>`;
+    }
+
     const actionsHtml = typeof buildUnifiedReportActionsHtml === "function"
       ? buildUnifiedReportActionsHtml(valRecord, convertedRun)
       : `<button type="button" class="btn2 btn-sm" data-val-action="viewer" data-report-id="${escapeHtml(r.id)}">Preview</button>`;
+
+    // A folder of "/" says nothing (every uploaded or converted report sits there), so the
+    // line only names a folder when there is one to name.
+    const folderLabel = (!r.folder || r.folder === "/") ? "" : r.folder;
+    const paramCount = r.parameterCount || 0;
+    const sizeFormatted = r.sizeBytes > 1024 ? `${(r.sizeBytes / 1024).toFixed(1)} KB` : `${r.sizeBytes || 0} B`;
+    const metaLine = [folderLabel, sizeFormatted, `${paramCount} parameter${paramCount === 1 ? "" : "s"}`]
+      .filter(Boolean).join(" · ");
 
     const thumbUrl = valRecord.screenshotUrl || valRecord.crystalPreviewThumbUrl || valRecord.crystalDesignThumbUrl;
     return {
@@ -365,19 +498,20 @@ function renderReportLibrary() {
       valRecord,
       isBlocked,
       isSelected: selectedReportIds.has(r.id),
-      sizeFormatted: r.sizeBytes > 1024 ? `${(r.sizeBytes / 1024).toFixed(1)} KB` : `${r.sizeBytes} B`,
+      metaLine,
       bucketClass,
       bucketLabel,
-      crystalRateBadge,
+      reasonHtml,
+      detailHtml,
       valBadge,
-      proofLine,
+      valDetail,
       actionsHtml,
       thumbUrl
     };
   };
 
   if (filtered.length === 0) {
-    const emptyMsg = `<tr><td colspan="6" style="text-align:center;color:var(--br-text-muted);padding:28px;">No reports match the active filter or search.</td></tr>`;
+    const emptyMsg = `<tr><td colspan="7" style="text-align:center;color:var(--br-text-muted);padding:28px;">No reports match the active filter or search.</td></tr>`;
     tbody.innerHTML = emptyMsg;
     if (cardsGrid) cardsGrid.innerHTML = `<div class="card" style="grid-column:1 / -1;padding:28px;text-align:center;color:var(--br-text-muted);">No reports match the active filter or search.</div>`;
     updateSelectedCountUI();
@@ -390,12 +524,8 @@ function renderReportLibrary() {
     const safeId = escapeHtml(m.r.id);
     const evidence = m.valRecord.screenshotIsFailureEvidence === true;
     const thumbCell = m.thumbUrl
-      ? `<img src="${escapeHtml(m.thumbUrl)}?t=${valRenderVersion}" alt="${evidence ? "Error snapshot for " : ""}${escapeHtml(m.r.name)}" data-val-action="zoom" data-report-id="${safeId}" style="width:64px;height:40px;object-fit:cover;object-position:top;border-radius:6px;border:1px solid ${evidence ? "var(--br-danger-border)" : "var(--br-border)"};cursor:pointer;" title="${evidence ? "Viewer output when render failed — click to expand" : "Click to expand preview"}">`
-      : `<span style="font-size:11px;color:var(--br-text-subtle);">—</span>`;
-
-    const subErr = m.valRecord.status === "DataSourceOffline"
-      ? `<div style="font-size:11px;color:var(--br-info-text);margin-top:2px;">RDL valid (DB offline locally)</div>`
-      : (m.valRecord.errorMessage ? `<div style="font-size:11px;color:var(--br-warning-text);margin-top:2px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(m.valRecord.errorMessage)}</div>` : "");
+      ? `<img src="${escapeHtml(m.thumbUrl)}?t=${valRenderVersion}" data-thumb="row" alt="${evidence ? "Error snapshot for " : "Preview of "}${escapeHtml(m.r.name)}" data-val-action="zoom" data-report-id="${safeId}" style="width:64px;height:40px;object-fit:cover;object-position:top;border-radius:6px;border:1px solid ${evidence ? "var(--br-danger-border)" : "var(--br-border)"};cursor:pointer;display:block;" title="${evidence ? "Viewer output when render failed — click to expand" : "Click to expand preview"}">`
+      : `<span class="thumb-empty">No preview</span>`;
 
     return `
       <tr>
@@ -408,13 +538,11 @@ function renderReportLibrary() {
         <td>${thumbCell}</td>
         <td>
           <strong>${escapeHtml(m.r.name)}</strong>
-          <div class="mono" style="font-size:11.5px;color:var(--br-text-muted);">${escapeHtml(m.r.folder)} · ${m.sizeFormatted} · ${m.r.parameterCount || 0} params</div>
+          <div class="report-meta">${escapeHtml(m.metaLine)}</div>
         </td>
-        <td><span class="${m.bucketClass}">${m.bucketLabel}</span></td>
-        <td style="font-size:12px;color:var(--br-text-secondary);">
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">${m.valBadge}${m.crystalRateBadge}</div>
-          ${m.proofLine}${subErr}
-        </td>
+        <td><span class="${m.bucketClass}">${m.bucketLabel}</span>${m.reasonHtml}</td>
+        <td style="font-size:12px;color:var(--br-text-secondary);">${m.detailHtml}</td>
+        <td style="font-size:12px;">${m.valBadge}${m.valDetail}</td>
         <td style="text-align:right;white-space:nowrap;">${m.actionsHtml}</td>
       </tr>
     `;
@@ -434,7 +562,7 @@ function renderReportLibrary() {
       if (m.thumbUrl) {
         thumbHtml = `
           <div style="height:148px;width:100%;background:var(--br-surface-alt);border-bottom:1px solid ${evidence ? "var(--br-danger-border)" : "var(--br-border)"};position:relative;overflow:hidden;cursor:pointer;" data-val-action="zoom" data-report-id="${safeId}">
-            <img src="${escapeHtml(m.thumbUrl)}?t=${valRenderVersion}" alt="${evidence ? "Error output for " : ""}${escapeHtml(m.r.name)}" style="width:100%;height:100%;object-fit:cover;object-position:top;" loading="lazy">
+            <img src="${escapeHtml(m.thumbUrl)}?t=${valRenderVersion}" data-thumb="card" alt="${evidence ? "Error output for " : "Preview of "}${escapeHtml(m.r.name)}" style="width:100%;height:100%;object-fit:cover;object-position:top;" loading="lazy">
             ${evidence ? `<div style="position:absolute;top:6px;left:6px;background:var(--br-danger);color:#fff;font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:4px;">Viewer Error Output</div>` : ""}
             <div style="position:absolute;bottom:6px;right:6px;background:rgba(15,23,42,0.72);color:#fff;font-size:10.5px;padding:2px 6px;border-radius:4px;">Expand</div>
           </div>`;
@@ -456,9 +584,9 @@ function renderReportLibrary() {
               </label>
               <span class="${m.bucketClass}">${m.bucketLabel}</span>
             </div>
-            <div class="mono" style="font-size:11px;color:var(--br-text-muted);margin-bottom:6px;">${escapeHtml(m.r.folder)} · ${m.sizeFormatted}</div>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">${m.valBadge}${m.crystalRateBadge}</div>
-            <div style="font-size:12px;color:var(--br-text-secondary);margin-bottom:10px;">${m.proofLine}</div>
+            <div class="report-meta" style="margin-bottom:6px;">${escapeHtml(m.metaLine)}</div>
+            <div style="font-size:12px;color:var(--br-text-secondary);margin-bottom:6px;">${m.detailHtml}</div>
+            <div style="font-size:12px;margin-bottom:10px;">${m.valBadge}${m.valDetail}${m.reasonHtml}</div>
             <div style="margin-top:auto;display:flex;justify-content:flex-end;align-items:center;padding-top:10px;border-top:1px solid var(--br-border-subtle);">${m.actionsHtml}</div>
           </div>
         </div>
@@ -632,11 +760,14 @@ function filterReportLibrary() {
   renderReportLibrary();
 }
 
-function setLibraryFilter(filter, el) {
+// The overview figures are the readiness filter: the one pressed is the one applied.
+function setLibraryFilter(filter) {
   currentLibFilter = filter;
-  document.querySelectorAll("#library-filter-chips .chip").forEach(c => c.classList.remove("active"));
-  const target = el || document.querySelector(`#library-filter-chips .chip[data-filter="${filter}"]`);
-  if (target) target.classList.add("active");
+  document.querySelectorAll("#library-filter-chips [data-filter]").forEach(c => {
+    const on = c.dataset.filter === filter;
+    c.classList.toggle("active", on);
+    c.setAttribute("aria-pressed", String(on));
+  });
   renderReportLibrary();
 }
 
@@ -683,50 +814,6 @@ async function refreshDashboardState(knownPoll) {
   } catch (err) {
     console.warn("Dashboard refresh error:", err);
   }
-}
-
-function renderFlaggedReportsList() {
-  const container = document.getElementById("dash-flagged-list");
-  if (!container) return;
-  const flaggedCard = document.getElementById("dash-flagged-card");
-
-  const flagged = reportsCache.filter(r => r.bucket === "NeedsReview" || r.bucket === "Blocked");
-  if (flagged.length === 0) {
-    if (flaggedCard) flaggedCard.style.display = "none";
-    container.innerHTML = "";
-    return;
-  }
-  if (flaggedCard) flaggedCard.style.display = "block";
-
-  container.innerHTML = flagged.map(r => {
-    const noEqCount = Number(r.fidelity?.noEquivalent || 0);
-    const unmappedCount = Number(r.fidelity?.unmapped || 0);
-    let desc = r.blockReason || "Tagged for review";
-    if (r.blockReason === "CF-ASSEMBLY" || (r.featureTags && String(r.featureTags).includes("CustomAssembly"))) {
-      desc = "Uses custom assemblies — inspect RDL or edit before publish";
-    } else if (r.blockReason === "CR-NO-EQUIV") {
-      desc = noEqCount > 0
-        ? `CR-NO-EQUIV · ${noEqCount} Crystal construct(s) have no direct RDL equivalent — inspect fidelity gaps or edit layout`
-        : "CR-NO-EQUIV · Contains Crystal constructs without direct RDL equivalent";
-    } else if (r.blockReason === "CR-UNMAPPED" || unmappedCount > 0) {
-      desc = `${r.blockReason || "CR-UNMAPPED"} · ${unmappedCount} unmapped Crystal item(s) require manual review`;
-    }
-
-    return `
-      <div class="flagged-item">
-        <div>
-          <strong>${escapeHtml(r.name)}</strong>
-          <span style="color:var(--br-text-muted);font-size:11.5px;margin-left:6px;">${escapeHtml(r.folder)}</span>
-          <div style="font-size:12px;color:var(--br-text-secondary);margin-top:2px;">${escapeHtml(desc)}</div>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span class="pill ${r.bucket === "Blocked" ? "fail" : "warn"}">${r.bucket === "Blocked" ? "Blocked" : "Needs Review"}</span>
-          <button type="button" class="btn2 btn-sm" data-flagged-action="inspect" data-report-id="${escapeHtml(r.id)}" title="${isConvertedRun() ? "Open Fidelity Ledger to inspect flagged constructs and guidance" : "Inspect flagged issues and RDL XML diff"}">Inspect</button>
-          <button type="button" class="btn2 btn-sm" data-flagged-action="designer" data-report-id="${escapeHtml(r.id)}" title="Edit converted report in Bold Reports Designer">Edit</button>
-        </div>
-      </div>
-    `;
-  }).join("");
 }
 
 function setBarAndPct(idPrefix, pct) {
@@ -941,8 +1028,8 @@ function getFidelityStatusMeta(status) {
   const lower = s.toLowerCase();
   if (lower === "mapped") return { cls: "pill ok", label: "Mapped" };
   if (lower === "approximated") return { cls: "pill warn", label: "Approximated" };
-  if (lower === "noequivalent") return { cls: "pill fail", label: "NoEquivalent" };
-  if (lower === "notapplicable") return { cls: "pill", label: "NotApplicable" };
+  if (lower === "noequivalent") return { cls: "pill fail", label: "No equivalent" };
+  if (lower === "notapplicable") return { cls: "pill", label: "Not applicable" };
   return { cls: "pill fail", label: "Unmapped" };
 }
 
@@ -956,9 +1043,7 @@ async function loadRunFidelity() {
   const titleEl = document.getElementById("assess-fidelity-title");
   if (titleEl) {
     const mode = getRunEntryMode(currentRun);
-    titleEl.textContent = mode === "crystal"
-      ? "Crystal Construct Fidelity"
-      : `${getModeDisplayLabel(mode)} Construct Fidelity`;
+    titleEl.textContent = `Construct fidelity · ${getModeDisplayLabel(mode)}`;
   }
   const csvLink = document.getElementById("btn-export-fidelity-csv");
   const htmlLink = document.getElementById("btn-export-summary-html");
@@ -1008,10 +1093,10 @@ function renderRunFidelitySummary(data) {
   }
 
   const setTxt = (id, text) => { const el = document.getElementById(id); if (el) el.innerText = text; };
-  setTxt("fidelity-chip-mapped", `Mapped: ${mapped || 0}`);
-  setTxt("fidelity-chip-approx", `Approx: ${approx || 0}`);
-  setTxt("fidelity-chip-noeq", `NoEquiv: ${noEq || 0}`);
-  setTxt("fidelity-chip-unmapped", `Unmapped: ${unmapped || 0}`);
+  setTxt("fidelity-chip-mapped", `Mapped ${mapped || 0}`);
+  setTxt("fidelity-chip-approx", `Approximated ${approx || 0}`);
+  setTxt("fidelity-chip-noeq", `No equivalent ${noEq || 0}`);
+  setTxt("fidelity-chip-unmapped", `Unmapped ${unmapped || 0}`);
 
   if (groups.length === 0) {
     tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--br-text-muted);padding:14px;">No construct fidelity findings recorded yet.</td></tr>`;

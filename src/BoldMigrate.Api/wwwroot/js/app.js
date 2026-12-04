@@ -62,6 +62,26 @@ function getModeDisplayLabel(mode) {
   return "SSRS Server";
 }
 
+// The run's state in the words an operator uses. The enum names (Analysed, CutOver, Abandoned)
+// stay in the API, the logs and the exports; only what is shown on screen changes.
+const RUN_STATUS_TEXT = {
+  Draft: "Not started",
+  Connected: "Connected",
+  Discovered: "Reports loaded",
+  Converting: "Converting",
+  Analysed: "Assessed",
+  Uploading: "Publishing",
+  Uploaded: "Published",
+  Validating: "Verifying",
+  Validated: "Verified",
+  CutOver: "Cut over",
+  Abandoned: "Archived"
+};
+
+function describeRunStatus(status) {
+  return RUN_STATUS_TEXT[status] || status || "Not started";
+}
+
 // Modes whose report definitions come out of a Bold Migrate converter rather than a report server.
 function isConvertedMode(mode) {
   return mode === "crystal" || mode === "powerpoint" || mode === "word";
@@ -429,24 +449,6 @@ function bindDynamicActionDelegation() {
         btn.dataset.reference,
         btn.dataset.selectId
       );
-    });
-  }
-
-  const flaggedHost = document.getElementById("dash-flagged-list");
-  if (flaggedHost && !flaggedHost.dataset.delegated) {
-    flaggedHost.dataset.delegated = "1";
-    flaggedHost.addEventListener("click", (ev) => {
-      const btn = ev.target.closest("[data-flagged-action]");
-      if (!btn) return;
-      const id = btn.dataset.reportId;
-      const action = btn.dataset.flaggedAction;
-      if (action === "designer") {
-        const rep = resolveAssessReport(id);
-        if (rep) openInteractiveDesigner(rep.reportId, rep.path, "staged");
-      } else if (action === "inspect") {
-        if (typeof inspectFlaggedReport === "function") inspectFlaggedReport(id);
-        else selectReportForValidation(id);
-      }
     });
   }
 
@@ -954,7 +956,7 @@ function updateJourneyBadges(poll) {
         topbarStatus.textContent = `${runName} · Converting ${reportsConverted}/${reportsTotal}${phase}`;
       } else {
         const countSuffix = reportsTotal > 0 ? ` · ${reportsTotal} reports` : "";
-        topbarStatus.textContent = `${runName} · ${poll.status || "Ready"}${countSuffix}`;
+        topbarStatus.textContent = `${runName} · ${describeRunStatus(poll.status)}${countSuffix}`;
       }
     }
   }

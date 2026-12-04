@@ -20,8 +20,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/css/tokens.css?v=6.0">
-  <link rel="stylesheet" href="/css/app.css?v=6.0">
+  <link rel="stylesheet" href="/css/tokens.css?v=6.5">
+  <link rel="stylesheet" href="/css/app.css?v=6.5">
   <!-- Bold Reports Designer Dependencies Styles -->
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/codemirror.min.css" rel="stylesheet" integrity="sha384-T6md2jYuokZmxpt4u/OxutZZs2NFnA/5oVdjrDkapBl/HHH3NfxhUMbFxEv5NTlh" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/addon/hint/show-hint.min.css" rel="stylesheet" integrity="sha384-v0iorViqQ20Pln37W34iDndUvqACK4iV/c59VYgs+n5WOAHoWSLULs41ILqFDLED" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -113,12 +113,27 @@
     <section id="tab-connections" class="tab-pane is-active">
       <!-- Gate: Shown cleanly first before user picks migration type -->
       <div class="card mode-chooser-card" id="s1-mode-chooser">
-        <div class="main-header" style="margin-bottom:4px;">
+        <div class="main-header" style="margin-bottom:0;">
           <div>
-            <h1>Select Migration Workflow</h1>
-            <p class="sub">Choose your report source to open the 3-step studio workspace tailored to that intake.</p>
+            <h1>Start a migration</h1>
+            <p class="sub">Choose where your reports come from. Every workflow runs the same three steps, and the source is only ever read, never changed.</p>
           </div>
         </div>
+
+        <ol class="journey-steps" aria-label="How a migration runs">
+          <li>
+            <span class="journey-num" aria-hidden="true">1</span>
+            <span class="journey-text"><strong>Source &amp; target</strong><span>Connect or upload the reports, and the Bold Reports site to publish to.</span></span>
+          </li>
+          <li>
+            <span class="journey-num" aria-hidden="true">2</span>
+            <span class="journey-text"><strong>Assess &amp; verify</strong><span>See what is ready, compare renders and fix what needs review.</span></span>
+          </li>
+          <li>
+            <span class="journey-num" aria-hidden="true">3</span>
+            <span class="journey-text"><strong>Publish &amp; cutover</strong><span>Publish in dependency order and export the migration package.</span></span>
+          </li>
+        </ol>
 
         <div id="s1-resume-banner" class="mode-chooser-resume" style="display:none;">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;">
@@ -134,67 +149,85 @@
           </div>
         </div>
 
-        <div class="mode-chooser-grid" role="group" aria-label="Select migration type">
-          <button type="button" class="choice-card" id="choice-live" onclick="selectMigrationType('live')">
-            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-              <span class="pill">Live Server</span>
-              <span class="pill ok">3 Steps</span>
-            </div>
-            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">SSRS Server Migration</strong>
-            <small style="color:var(--br-text-muted);font-size:12.5px;">Read-only REST / SOAP discovery, compatibility check, visual verification &amp; Bold Reports cutover.</small>
-            <span class="mode-chooser-cta">Configure SSRS Source →</span>
+        <h2 class="mode-group-title" id="mode-group-rdl">Migrate RDL reports</h2>
+        <div class="mode-chooser-grid" role="group" aria-labelledby="mode-group-rdl">
+          <button type="button" class="choice-card mode-card" id="choice-live" onclick="selectMigrationType('live')">
+            <span class="mode-card-head">
+              <span class="mode-card-icon" aria-hidden="true">SSRS</span>
+              <span class="mode-card-title">SSRS Report Server</span>
+            </span>
+            <span class="mode-card-desc">Discover reports, data sources and shared datasets from SSRS or Power BI Report Server, check compatibility, compare renders and publish.</span>
+            <span class="mode-card-facts">
+              <span><b>You need</b>The report server URL and a Bold Reports site</span>
+              <span><b>Source</b>Read-only over REST or SOAP; nothing is written back</span>
+            </span>
+            <span class="mode-chooser-cta">Configure SSRS source →</span>
           </button>
 
-          <button type="button" class="choice-card" id="choice-crystal" onclick="selectMigrationType('crystal')">
-            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-              <span class="pill orange">Convert + Migrate</span>
-              <span class="pill ok">3 Steps</span>
-            </div>
-            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">Crystal Reports (.rpt)</strong>
-            <small style="color:var(--br-text-muted);font-size:12.5px;">Upload or scan .rpt files, convert formulas &amp; layouts to RDL 2016, prove fidelity &amp; publish.</small>
-            <span class="mode-chooser-cta">Configure Crystal Intake →</span>
-          </button>
-
-          <button type="button" class="choice-card" id="choice-powerpoint" onclick="selectMigrationType('powerpoint')">
-            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-              <span class="pill orange">Convert + Migrate</span>
-              <span class="pill ok">3 Steps</span>
-            </div>
-            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">PowerPoint (.pptx)</strong>
-            <small style="color:var(--br-text-muted);font-size:12.5px;">Upload decks, turn every slide into an RDL 2016 report section with its shapes, tables &amp; images, then publish.</small>
-            <span class="mode-chooser-cta">Configure PowerPoint Intake →</span>
-          </button>
-
-          <button type="button" class="choice-card" id="choice-word" onclick="selectMigrationType('word')">
-            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-              <span class="pill orange">Convert + Migrate</span>
-              <span class="pill ok">3 Steps</span>
-            </div>
-            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">Word (.docx)</strong>
-            <small style="color:var(--br-text-muted);font-size:12.5px;">Upload documents, convert headers, tables &amp; layout to RDL 2016, review fidelity gaps, then publish.</small>
-            <span class="mode-chooser-cta">Configure Word Intake →</span>
-          </button>
-
-          <button type="button" class="choice-card" id="choice-folder" onclick="selectMigrationType('folder')">
-            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-              <span class="pill">Offline Export</span>
-              <span class="pill ok">Direct Publish</span>
-            </div>
-            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">Local .RDL Folder</strong>
-            <small style="color:var(--br-text-muted);font-size:12.5px;">Recursively scan an offline .rdl / .rsds / .rsd export folder and publish directly to Bold Reports.</small>
-            <span class="mode-chooser-cta">Configure Local Folder →</span>
-          </button>
-
-          <button type="button" class="choice-card" id="choice-scan" onclick="selectMigrationType('scan')">
-            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
-              <span class="pill ok">Instant Check</span>
-              <span class="pill">Zero Login</span>
-            </div>
-            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">Quick .RDL Compatibility Scan</strong>
-            <small style="color:var(--br-text-muted);font-size:12.5px;">Check a single .rdl file immediately for schema version, custom assemblies &amp; compatibility blockers.</small>
-            <span class="mode-chooser-cta">Open Quick Scanner →</span>
+          <button type="button" class="choice-card mode-card" id="choice-folder" onclick="selectMigrationType('folder')">
+            <span class="mode-card-head">
+              <span class="mode-card-icon" aria-hidden="true">RDL</span>
+              <span class="mode-card-title">Local .RDL folder</span>
+            </span>
+            <span class="mode-card-desc">Scan an exported folder of reports, data sources and datasets, including subfolders, and publish it straight to Bold Reports.</span>
+            <span class="mode-card-facts">
+              <span><b>You need</b>A folder of .rdl, .rsds and .rsd files</span>
+              <span><b>Source</b>No server connection; files are read, not moved</span>
+            </span>
+            <span class="mode-chooser-cta">Configure local folder →</span>
           </button>
         </div>
+
+        <h2 class="mode-group-title" id="mode-group-convert">Convert other formats to RDL</h2>
+        <div class="mode-chooser-grid is-3" role="group" aria-labelledby="mode-group-convert">
+          <button type="button" class="choice-card mode-card" id="choice-crystal" onclick="selectMigrationType('crystal')">
+            <span class="mode-card-head">
+              <span class="mode-card-icon" aria-hidden="true">RPT</span>
+              <span class="mode-card-title">Crystal Reports</span>
+            </span>
+            <span class="mode-card-desc">Convert formulas, groups, sections and charts to RDL 2016, with a fidelity score and a list of anything that did not map.</span>
+            <span class="mode-card-facts">
+              <span><b>You need</b>.rpt files, uploaded or from a folder</span>
+            </span>
+            <span class="mode-chooser-cta">Configure Crystal intake →</span>
+          </button>
+
+          <button type="button" class="choice-card mode-card" id="choice-word" onclick="selectMigrationType('word')">
+            <span class="mode-card-head">
+              <span class="mode-card-icon" aria-hidden="true">DOCX</span>
+              <span class="mode-card-title">Word documents</span>
+            </span>
+            <span class="mode-card-desc">Convert headers, footers, tables, images and layout to RDL 2016, and see the fidelity gaps per document.</span>
+            <span class="mode-card-facts">
+              <span><b>You need</b>.docx files</span>
+            </span>
+            <span class="mode-chooser-cta">Configure Word intake →</span>
+          </button>
+
+          <button type="button" class="choice-card mode-card" id="choice-powerpoint" onclick="selectMigrationType('powerpoint')">
+            <span class="mode-card-head">
+              <span class="mode-card-icon" aria-hidden="true">PPTX</span>
+              <span class="mode-card-title">PowerPoint decks</span>
+            </span>
+            <span class="mode-card-desc">Turn each slide into an RDL 2016 report section with its shapes, tables and images.</span>
+            <span class="mode-card-facts">
+              <span><b>You need</b>.pptx files</span>
+            </span>
+            <span class="mode-chooser-cta">Configure PowerPoint intake →</span>
+          </button>
+        </div>
+
+        <h2 class="mode-group-title" id="mode-group-tools">Tools</h2>
+        <button type="button" class="choice-card mode-card is-row" id="choice-scan" onclick="selectMigrationType('scan')">
+          <span class="mode-card-head">
+            <span class="mode-card-icon" aria-hidden="true">SCAN</span>
+            <span class="mode-card-text">
+              <span class="mode-card-title">Quick .RDL compatibility scan</span>
+              <span class="mode-card-desc">Check one .rdl file for schema version, custom assemblies and blockers. No sign-in or connection needed.</span>
+            </span>
+          </span>
+          <span class="mode-chooser-cta">Open scanner →</span>
+        </button>
       </div>
 
       <!-- Active Workspace (Shown only after a migration type is selected or resumed) -->
@@ -203,26 +236,26 @@
         <div class="pipeline-bar" id="s1-pipeline-bar" aria-label="Migration path overview">
           <div class="pipeline-node">
             <div class="pipeline-node-meta">
-              <strong class="pipeline-node-title" id="bridge-source-title">Source SSRS</strong>
-              <span class="pipeline-node-sub mono" id="bridge-ssrs-label">Read-only REST v2 / SOAP</span>
+              <strong class="pipeline-node-title" id="bridge-source-title">Source: SSRS server</strong>
+              <span class="pipeline-node-sub" id="bridge-ssrs-label">Read-only over REST or SOAP</span>
             </div>
-            <span class="pill" id="bridge-ssrs-pill">Standby</span>
+            <span class="pill" id="bridge-ssrs-pill">Not connected</span>
           </div>
           <div class="pipeline-arrow" aria-hidden="true">→</div>
           <div class="pipeline-node core">
             <div class="pipeline-node-meta">
               <strong class="pipeline-node-title">Bold Reports Migrate</strong>
-              <span class="pipeline-node-sub mono" id="bridge-engine-label">RDL 2016 + Playwright</span>
+              <span class="pipeline-node-sub" id="bridge-engine-label">Checks compatibility and compares renders</span>
             </div>
-            <span class="pill orange" id="bridge-engine-pill">Ready</span>
+            <span class="pill" id="bridge-engine-pill">Not started</span>
           </div>
           <div class="pipeline-arrow" aria-hidden="true">→</div>
           <div class="pipeline-node">
             <div class="pipeline-node-meta">
-              <strong class="pipeline-node-title">Bold Reports</strong>
-              <span class="pipeline-node-sub mono" id="bridge-dest-label">Target Server 15.1.17</span>
+              <strong class="pipeline-node-title">Target: Bold Reports</strong>
+              <span class="pipeline-node-sub" id="bridge-dest-label">Site not set yet</span>
             </div>
-            <span class="pill" id="bridge-dest-pill">Standby</span>
+            <span class="pill" id="bridge-dest-pill">Not connected</span>
           </div>
         </div>
 
@@ -241,10 +274,10 @@
         <div class="card">
           <div class="s1-selected-bar">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <span class="pill orange" id="s1-active-mode-badge">Live Server</span>
-              <strong style="font-size:14.5px;color:var(--br-text);" id="s1-active-mode-title">Step 1: Source &amp; Target — SSRS Server</strong>
+              <strong class="s1-mode-title" id="s1-active-mode-title">Step 1: Source &amp; Target — SSRS Server</strong>
+              <span class="pill" id="s1-active-mode-badge">Live Server</span>
             </div>
-            <button type="button" class="btn-ghost btn-sm" id="btn-change-source-type" onclick="showMigrationModeChooser()">← Change Migration Type</button>
+            <button type="button" class="btn-ghost btn-sm" id="btn-change-source-type" onclick="showMigrationModeChooser()">← Change workflow</button>
           </div>
 
         <!-- UNIFIED 2-COLUMN SOURCE | TARGET WORKSPACE (Shared across SSRS, Crystal, Local Folder) -->
@@ -609,70 +642,105 @@
           </div>
         </div>
 
-        <div class="assess-summary" id="assess-summary" role="status" aria-live="polite">
-          <span class="assess-summary-main" id="assess-summary-main">Loading assessment &amp; verification status…</span>
-          <span class="assess-summary-sub" id="assess-summary-sub"></span>
+        <!-- Overview: the figures are also the readiness filter for the table below -->
+        <div class="assess-overview">
+          <div class="kpi-grid" id="library-filter-chips" role="group" aria-label="Report readiness. Choose a figure to filter the table.">
+            <button type="button" class="kpi active" data-filter="all" aria-pressed="true" onclick="setLibraryFilter('all')">
+              <span class="kpi-label">All reports</span>
+              <span class="kpi-value" id="lib-count-all">0</span>
+              <span class="kpi-note" id="kpi-note-all">in this run</span>
+            </button>
+            <button type="button" class="kpi tone-ok" data-filter="clean" aria-pressed="false" onclick="setLibraryFilter('clean')">
+              <span class="kpi-label">Ready</span>
+              <span class="kpi-value" id="lib-count-clean">0</span>
+              <span class="kpi-note">can be published as is</span>
+            </button>
+            <button type="button" class="kpi tone-warn" data-filter="review" aria-pressed="false" onclick="setLibraryFilter('review')">
+              <span class="kpi-label">Needs review</span>
+              <span class="kpi-value" id="lib-count-review">0</span>
+              <span class="kpi-note">check before publishing</span>
+            </button>
+            <button type="button" class="kpi tone-bad" data-filter="blocked" aria-pressed="false" onclick="setLibraryFilter('blocked')">
+              <span class="kpi-label">Blocked</span>
+              <span class="kpi-value" id="lib-count-blocked">0</span>
+              <span class="kpi-note">cannot be migrated</span>
+            </button>
+            <div class="kpi tone-info">
+              <span class="kpi-label">Verified</span>
+              <span class="kpi-value" id="kpi-verified">0</span>
+              <span class="kpi-note" id="kpi-verified-note">visual check passed</span>
+            </div>
+            <div class="kpi" id="kpi-sixth-tile">
+              <span class="kpi-label" id="kpi-sixth-label">Folders</span>
+              <span class="kpi-value" id="kpi-sixth-value">0</span>
+              <span class="kpi-note" id="kpi-sixth-note">in the catalog</span>
+            </div>
+          </div>
+          <div class="assess-summary" id="assess-summary" role="status" aria-live="polite">
+            <span class="assess-summary-main" id="assess-summary-main">Loading assessment &amp; verification status…</span>
+            <span class="assess-summary-sub" id="assess-summary-sub"></span>
+          </div>
         </div>
 
-        <!-- Compact conversion fidelity summary bar, shared by Crystal / Word / PowerPoint runs (construct table collapsed by default) -->
-        <div class="crystal-fidelity-card" id="assess-fidelity-card" style="display:none;">
-          <div class="crystal-fidelity-head">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <strong style="font-size:13px;color:var(--br-text);" id="assess-fidelity-title">Construct Fidelity</strong>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;" id="assess-fidelity-chips">
-                <span class="pill ok" id="fidelity-chip-mapped">Mapped: 0</span>
-                <span class="pill warn" id="fidelity-chip-approx">Approx: 0</span>
-                <span class="pill fail" id="fidelity-chip-noeq">NoEquiv: 0</span>
-                <span class="pill fail" id="fidelity-chip-unmapped">Unmapped: 0</span>
+        <!-- Conversion details, shared by Crystal / Word / PowerPoint runs: construct fidelity and AI restructure -->
+        <div class="assess-details">
+          <div class="crystal-fidelity-card" id="assess-fidelity-card" style="display:none;">
+            <div class="crystal-fidelity-head">
+              <div style="display:flex;flex-direction:column;gap:6px;min-width:0;">
+                <span style="min-width:0;">
+                  <strong class="detail-row-title" id="assess-fidelity-title">Construct fidelity</strong>
+                  <span class="detail-row-sub">How each source construct carried over to RDL, across every report in this run.</span>
+                </span>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;" id="assess-fidelity-chips">
+                  <span class="pill ok" id="fidelity-chip-mapped">Mapped 0</span>
+                  <span class="pill warn" id="fidelity-chip-approx">Approximated 0</span>
+                  <span class="pill fail" id="fidelity-chip-noeq">No equivalent 0</span>
+                  <span class="pill fail" id="fidelity-chip-unmapped">Unmapped 0</span>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <a class="btn-ghost btn-sm" id="btn-export-fidelity-csv" href="#" target="_blank" rel="noopener noreferrer" title="Download every finding as fidelity.csv">Export CSV</a>
+                <a class="btn-ghost btn-sm" id="btn-export-summary-html" href="#" target="_blank" rel="noopener noreferrer" title="Open the run summary (summary.html)">Summary report</a>
+                <button type="button" class="btn2 btn-sm" id="btn-toggle-fidelity-body" aria-expanded="false">Show constructs ▾</button>
               </div>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-              <a class="btn-ghost btn-sm" id="btn-export-fidelity-csv" href="#" target="_blank" rel="noopener noreferrer">fidelity.csv</a>
-              <a class="btn-ghost btn-sm" id="btn-export-summary-html" href="#" target="_blank" rel="noopener noreferrer">summary.html</a>
-              <button type="button" class="btn2 btn-sm" id="btn-toggle-fidelity-body" aria-expanded="false">Inspect Constructs ▾</button>
+            <div id="assess-fidelity-body" style="display:none;margin-top:10px;">
+              <div class="table-scroll" style="max-height:240px;border:1px solid var(--br-border);border-radius:10px;background:var(--br-surface);">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Construct</th>
+                      <th>Status</th>
+                      <th>Findings</th>
+                      <th>Reports</th>
+                      <th>Guidance</th>
+                    </tr>
+                  </thead>
+                  <tbody id="assess-fidelity-tbody">
+                    <tr><td colspan="5" style="text-align:center;color:var(--br-text-muted);padding:14px;">Loading construct fidelity summary...</td></tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
-          <div id="assess-fidelity-body" style="display:none;margin-top:10px;">
-            <div class="table-scroll" style="max-height:240px;border:1px solid var(--br-border);border-radius:10px;background:var(--br-surface);">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Construct</th>
-                    <th>Status</th>
-                    <th>Findings</th>
-                    <th>Reports</th>
-                    <th>Guidance</th>
-                  </tr>
-                </thead>
-                <tbody id="assess-fidelity-tbody">
-                  <tr><td colspan="5" style="text-align:center;color:var(--br-text-muted);padding:14px;">Loading construct fidelity summary...</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
 
-        <!-- AI restructure of converted RDL below 100%: on demand, every result is a candidate until accepted -->
-        <div class="crystal-fidelity-card" id="assess-ai-restructure-card" style="display:none;">
-          <div class="crystal-fidelity-head">
-            <div style="display:flex;flex-direction:column;gap:2px;min-width:0;">
-              <strong style="font-size:13px;color:var(--br-text);">AI Restructure</strong>
-              <span style="font-size:12px;color:var(--br-text-secondary);" id="assess-ai-restructure-status">Checking which reports converted below 100%…</span>
+          <!-- AI restructure of converted RDL below 100%: on demand, every result is a candidate until accepted -->
+          <div class="crystal-fidelity-card" id="assess-ai-restructure-card" style="display:none;">
+            <div class="crystal-fidelity-head">
+              <span style="min-width:0;">
+                <strong class="detail-row-title">AI restructure</strong>
+                <span class="detail-row-sub" id="assess-ai-restructure-status">Checking which reports converted below 100%…</span>
+              </span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn2 btn-sm" id="btn-toggle-ai-restructure-body" aria-expanded="false" onclick="toggleAiRestructureBody()">Results ▾</button>
+                <button type="button" class="btn btn-sm" id="btn-ai-restructure-bulk" onclick="runAiRestructureBelowFull()" disabled>AI-restructure reports below 100%</button>
+              </div>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-              <button type="button" class="btn2 btn-sm" id="btn-toggle-ai-restructure-body" aria-expanded="false" onclick="toggleAiRestructureBody()">Results ▾</button>
-              <button type="button" class="btn btn-sm" id="btn-ai-restructure-bulk" onclick="runAiRestructureBelowFull()" disabled>AI-restructure reports below 100%</button>
-            </div>
+            <div id="assess-ai-restructure-body" style="display:none;margin-top:10px;"></div>
           </div>
-          <div id="assess-ai-restructure-body" style="display:none;margin-top:10px;"></div>
         </div>
 
         <div id="dep-verify-results" class="note" style="display:none;margin-bottom:14px;font-size:12.5px;"></div>
-
-        <div class="note note-warn" id="dash-flagged-card" style="display:none;margin-bottom:14px;">
-          <strong style="display:block;margin-bottom:4px;">Action Recommended: Reports Needing Review</strong>
-          <div class="flagged-list" id="dash-flagged-list"></div>
-        </div>
 
         <div id="val-progress-banner" class="bm-stage-banner" style="display:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -686,32 +754,26 @@
           <div class="bar"><i id="val-progress-bar" style="width:0%;"></i></div>
         </div>
 
-        <!-- Unified Step 2 Toolbar: Readiness Chips + Visual Check Filter + Search + View Switcher -->
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <div class="chips" id="library-filter-chips" role="group" aria-label="Filter reports by readiness">
-              <button type="button" class="chip active" data-filter="all" onclick="setLibraryFilter('all', this)">All (<span id="lib-count-all">0</span>)</button>
-              <button type="button" class="chip" data-filter="clean" onclick="setLibraryFilter('clean', this)">Ready (<span id="lib-count-clean">0</span>)</button>
-              <button type="button" class="chip" data-filter="review" onclick="setLibraryFilter('review', this)">Needs Review (<span id="lib-count-review">0</span>)</button>
-              <button type="button" class="chip" data-filter="blocked" onclick="setLibraryFilter('blocked', this)">Blocked (<span id="lib-count-blocked">0</span>)</button>
-            </div>
-            <button type="button" class="btn-ghost btn-sm" onclick="selectAllReady()"><span id="btn-select-clean-text">Select Ready (0)</span></button>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <select id="val-status-filter" aria-label="Filter by visual check status" onchange="filterValidationCards(this.value)" style="height:34px;border:1px solid var(--br-border-strong);border-radius:8px;padding:0 10px;font-size:12.5px;background:var(--br-surface);">
-              <option value="all">Check: All</option>
-              <option value="passed">Check: Passed</option>
-              <option value="offline">Check: DB Offline</option>
-              <option value="manual">Check: Needs Params</option>
-              <option value="failed">Check: Render Errors</option>
+        <!-- Table toolbar: search and visual-check filter on the left, bulk actions and view on the right -->
+        <div class="assess-toolbar">
+          <div class="assess-toolbar-group">
+            <input type="search" aria-label="Search reports" id="library-search" placeholder="Search reports or folders" oninput="filterReportLibrary()">
+            <select id="val-status-filter" aria-label="Filter by visual check status" onchange="filterValidationCards(this.value)">
+              <option value="all">Visual check: all</option>
+              <option value="passed">Visual check: passed</option>
+              <option value="offline">Visual check: data source offline</option>
+              <option value="manual">Visual check: needs parameters</option>
+              <option value="failed">Visual check: render errors</option>
             </select>
-            <input aria-label="Search reports" id="library-search" placeholder="Search reports or folders..." style="height:34px;width:210px;border:1px solid var(--br-border-strong);border-radius:9px;padding:0 12px;font-size:13px;" oninput="filterReportLibrary()">
-            <button type="button" class="btn2 btn-sm" onclick="bulkApproveQueue()" title="Auto-approve reports passing visual threshold">Bulk Approve</button>
-            <div class="segmented" style="padding:2px;">
+          </div>
+          <div class="assess-toolbar-group">
+            <button type="button" class="btn-ghost btn-sm" onclick="selectAllReady()"><span id="btn-select-clean-text">Select Ready (0)</span></button>
+            <button type="button" class="btn-ghost btn-sm" onclick="bulkApproveQueue()" title="Approve every report whose visual check passed the threshold">Bulk Approve</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="resetValidationResults()" title="Clear cached validation snapshots">Clear Checks</button>
+            <div class="segmented" style="padding:2px;" role="group" aria-label="Show reports as">
               <button type="button" class="seg-btn active" id="val-view-details-btn" onclick="setValidationViewMode('details')">Table</button>
               <button type="button" class="seg-btn" id="val-view-cards-btn" onclick="setValidationViewMode('cards')">Cards</button>
             </div>
-            <button type="button" class="btn-ghost btn-sm" onclick="resetValidationResults()" title="Clear cached validation snapshots">Clear Checks</button>
           </div>
         </div>
 
@@ -722,14 +784,15 @@
               <tr>
                 <th class="check-cell"><input type="checkbox" id="lib-select-all" onchange="toggleSelectAllReports(this.checked)" checked title="Select / Deselect All"></th>
                 <th>Preview</th>
-                <th>Report &amp; Folder</th>
+                <th>Report</th>
                 <th>Readiness</th>
-                <th>Visual &amp; Proof Status</th>
+                <th id="lib-col-detail">Compatibility</th>
+                <th>Visual check</th>
                 <th style="text-align:right;">Actions</th>
               </tr>
             </thead>
             <tbody id="library-table-body">
-              <tr><td colspan="6" style="text-align:center;color:var(--br-text-muted);padding:24px;">Loading discovered reports...</td></tr>
+              <tr><td colspan="7" style="text-align:center;color:var(--br-text-muted);padding:24px;">Loading discovered reports...</td></tr>
             </tbody>
           </table>
         </div>
@@ -780,29 +843,29 @@
           <div class="cascade-box" id="stage-box-folders">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><small style="font-weight:700;color:var(--br-text-muted);">STAGE 1</small><span class="pill" id="stage-folders-pill">Ready</span></div>
             <strong>Folders</strong>
-            <div class="mono" style="font-size:13px;color:var(--br-text-muted);margin-top:4px;"><span id="stage-folders-count">0</span> <span id="stage-folders-label">Categories</span></div>
+            <div class="stage-count"><span id="stage-folders-count">0</span> <span id="stage-folders-label">Categories</span></div>
           </div>
           <div class="cascade-box" id="stage-box-ds">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><small style="font-weight:700;color:var(--br-text-muted);">STAGE 2</small><span class="pill" id="stage-ds-pill">Ready</span></div>
             <strong>Data Sources</strong>
-            <div class="mono" style="font-size:13px;color:var(--br-text-muted);margin-top:4px;"><span id="stage-ds-count">0</span> <span id="stage-ds-label">Data Sources</span></div>
+            <div class="stage-count"><span id="stage-ds-count">0</span> <span id="stage-ds-label">Data Sources</span></div>
           </div>
           <div class="cascade-box" id="stage-box-dset">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><small style="font-weight:700;color:var(--br-text-muted);">STAGE 3</small><span class="pill" id="stage-dset-pill">Ready</span></div>
             <strong>Shared Datasets</strong>
-            <div class="mono" style="font-size:13px;color:var(--br-text-muted);margin-top:4px;"><span id="stage-dset-count">0</span> <span id="stage-dset-label">Shared Datasets</span></div>
+            <div class="stage-count"><span id="stage-dset-count">0</span> <span id="stage-dset-label">Shared Datasets</span></div>
           </div>
           <div class="cascade-box" id="stage-box-rep">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><small style="font-weight:700;color:var(--br-text-muted);">STAGE 4</small><span class="pill" id="stage-rep-pill">Ready</span></div>
             <strong>Reports</strong>
-            <div class="mono" style="font-size:13px;color:var(--br-text-muted);margin-top:4px;"><span id="stage-rep-count">0 / 0</span></div>
+            <div class="stage-count"><span id="stage-rep-count">0 / 0</span></div>
           </div>
         </div>
 
         <div style="margin-bottom:16px;">
           <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:600;">
             <span id="migration-progress-label">Upload Progress</span>
-            <span id="migration-progress-pct" class="mono">0%</span>
+            <span id="migration-progress-pct" style="font-variant-numeric:tabular-nums;">0%</span>
           </div>
           <div class="bar"><i id="migration-progress-bar" style="width:0%;"></i></div>
         </div>
@@ -1630,19 +1693,26 @@
         </div>
       </div>
 
-      <!-- Dedicated Uncluttered Sub-Tab Strip -->
+      <!-- View tabs, grouped by what they compare: the renders, the AI's reading of them,
+           the data (SSRS), and the conversion (Crystal, Word, PowerPoint) -->
       <div class="cmp-tabstrip">
-        <div class="chips" id="cmp-mode-chips" role="group" aria-label="Comparison view mode">
+        <div class="cmp-tabs" id="cmp-mode-chips" role="group" aria-label="Comparison view">
+          <span class="cmp-tab-group">Visual</span>
           <button type="button" class="chip active" id="cmp-mode-swipe" onclick="setCompareMode('swipe')">Swipe</button>
-          <button type="button" class="chip" id="cmp-mode-side" onclick="setCompareMode('side')">Side-by-Side</button>
-          <button type="button" class="chip" id="cmp-mode-diff" onclick="setCompareMode('diff')">Pixel Diff (raw)</button>
-          <button type="button" class="chip" id="cmp-mode-ai" onclick="setCompareMode('ai')">AI Review</button>
-          <button type="button" class="chip cmp-converted-only" id="cmp-mode-restructure" onclick="setCompareMode('restructure')" style="display:none;" title="Ask AI for targeted RDL edits that close this report's conversion gaps. Nothing changes until you accept.">AI Restructure</button>
-          <button type="button" class="chip cmp-ssrs-only" id="cmp-mode-data" onclick="setCompareMode('data')">Data Diff</button>
-          <span class="cmp-divider-v cmp-crystal-only" style="display:none;" aria-hidden="true"></span>
-          <button type="button" class="chip cmp-crystal-only" id="cmp-mode-crystal-design" data-cmp-mode="crystal-design" style="display:none;">Crystal vs Bold Design</button>
-          <button type="button" class="chip cmp-crystal-only" id="cmp-mode-crystal-preview" data-cmp-mode="crystal-preview" style="display:none;">Preview Pages</button>
-          <button type="button" class="chip cmp-crystal-only" id="cmp-mode-fidelity" data-cmp-mode="fidelity" style="display:none;">Fidelity Ledger</button>
+          <button type="button" class="chip" id="cmp-mode-side" onclick="setCompareMode('side')">Side by side</button>
+          <button type="button" class="chip" id="cmp-mode-diff" onclick="setCompareMode('diff')" title="An unaligned pixel difference: useful for spotting where something moved, not a verdict">Pixel diff (raw)</button>
+          <span class="cmp-divider-v" aria-hidden="true"></span>
+          <span class="cmp-tab-group">AI</span>
+          <button type="button" class="chip" id="cmp-mode-ai" onclick="setCompareMode('ai')" title="On demand: how similar the two renders are, and any data missing from the Bold Reports render">Review</button>
+          <button type="button" class="chip cmp-converted-only" id="cmp-mode-restructure" onclick="setCompareMode('restructure')" style="display:none;" title="Ask AI for targeted RDL edits that close this report's conversion gaps. Nothing changes until you accept.">Restructure</button>
+          <span class="cmp-divider-v cmp-ssrs-only" aria-hidden="true"></span>
+          <span class="cmp-tab-group cmp-ssrs-only">Data</span>
+          <button type="button" class="chip cmp-ssrs-only" id="cmp-mode-data" onclick="setCompareMode('data')">Data diff</button>
+          <span class="cmp-divider-v cmp-converted-only" style="display:none;" aria-hidden="true"></span>
+          <span class="cmp-tab-group cmp-converted-only" style="display:none;">Conversion</span>
+          <button type="button" class="chip cmp-crystal-only" id="cmp-mode-crystal-design" data-cmp-mode="crystal-design" style="display:none;">Design</button>
+          <button type="button" class="chip cmp-crystal-only" id="cmp-mode-crystal-preview" data-cmp-mode="crystal-preview" style="display:none;">Preview pages</button>
+          <button type="button" class="chip cmp-crystal-only" id="cmp-mode-fidelity" data-cmp-mode="fidelity" style="display:none;">Fidelity ledger</button>
           <button type="button" class="chip cmp-crystal-only" id="cmp-mode-evidence" data-cmp-mode="evidence" style="display:none;">Evidence</button>
         </div>
       </div>
@@ -1795,12 +1865,12 @@
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-designer.min.js"></script>
 
   <script src="/js/api.js?v=6.4"></script>
-  <script src="/js/app.js?v=6.3"></script>
-  <script src="/js/modals.js?v=6.4"></script>
-  <script src="/js/connections.js?v=6.3"></script>
+  <script src="/js/app.js?v=6.5"></script>
+  <script src="/js/modals.js?v=6.5"></script>
+  <script src="/js/connections.js?v=6.5"></script>
   <script src="/js/office.js?v=6.3"></script>
-  <script src="/js/library.js?v=6.4"></script>
-  <script src="/js/validation.js?v=6.3"></script>
+  <script src="/js/library.js?v=6.5"></script>
+  <script src="/js/validation.js?v=6.5"></script>
   <script src="/js/migration.js?v=6.3"></script>
   <script src="/js/tools.js?v=6.0"></script>
   <script src="/js/ai.js?v=6.2"></script>
