@@ -5,15 +5,18 @@ This file defines the workspace architecture, build/test commands, invariants, a
 ## 1. Repository & Solution Structure
 
 - `BoldMigrate.slnx` — multi-targeting solution (`.NET 10`, `.NET Standard 2.0`, `.NET Framework 4.8`, and `.NET 8+` Crystal helper tools):
-  - `src/BoldMigrate.Core/` (`net10.0`) — Pure domain layer (models including `FidelityFinding` and `ConversionArtifact`, enums `SourceKind`/`SourceCapabilities`/`SourceItemFormat`/`MapStatus`, DTOs, interfaces, `ReportStateMachine`, `MigrationSettings`, `EventCodes`, `ErrorCatalogue`, `HostResolver`, `SqlConnectionHelper`, `LocalFolderGuard`, `UploadPathValidator`, `OutboundUrlGuard`). **Zero external dependencies.**
-  - `src/BoldMigrate.Workers.Protocol/` (`netstandard2.0`) — Shared IPC contract (`CrystalWorkerRequest`, `CrystalWorkerEvent`, `CrystalPreflightReport`, `CrystalWorkerOptions`, `CrystalWorkerResultDto`, `CrystalWorkerFindingDto`, `CrystalWorkerArtifactDto`). **Zero external dependencies.**
+  - `src/BoldMigrate.Core/` (`net10.0`) — Pure domain layer (models including `FidelityFinding` and `ConversionArtifact`, enums `SourceKind`/`SourceCapabilities`/`SourceItemFormat`/`MapStatus` plus `SourceKindExtensions`, DTOs, interfaces, `ReportStateMachine`, `MigrationSettings`, `EventCodes`, `ErrorCatalogue`, `HostResolver`, `SqlConnectionHelper`, `LocalFolderGuard`, `UploadPathValidator`, `OutboundUrlGuard`, `OfficeDocumentValidator`). **Zero external dependencies.**
+  - `src/BoldMigrate.Workers.Protocol/` (`netstandard2.0`) — Shared IPC contract for both worker families: Crystal (`CrystalWorkerRequest`, `CrystalWorkerEvent`, `CrystalPreflightReport`, `CrystalWorkerOptions`, `CrystalWorkerResultDto`, `CrystalWorkerFindingDto`, `CrystalWorkerArtifactDto`) and Office (`OfficeWorkerRequest`, `OfficeWorkerEvent`, `OfficeWorkerResultDto`, `OfficeWorkerFindingDto`). **Zero external dependencies.**
   - `src/BoldMigrate.Infrastructure/` (`net10.0`) — SQLite EF Core persistence (`MigrationDbContext`, `MigrationStoreRepository`), SSRS read-only adapters (`RestV2SourceAdapter`, `SoapSourceAdapter`, `SourceAdapterFactory`), Crystal local ingestion (`CrystalFolderSourceAdapter`, `CrystalOleValidator`), staging (`FileSystemStagingStore`), credential vault (`InMemoryCredentialStore`). Depends on `Core`.
-  - `src/BoldMigrate.Engine/` (`net10.0`) — Business logic (`MigrationOrchestrator`, `CrystalConversionService`, `CrystalPreflightService`, `CrystalWorkerClient`, `CrystalWorkerLocator`, `CrystalWorkerEnvHelper`, `CrystalExportService`, `TransformEngine`, `CompatibilityRulesLoader`, `DependencyVerifier`, `StagedCatalog`, `UploadLayer`, `DestinationClient`, `RenderValidationEngine`, `ValidationEngine`, `DataDiffEngine`, `DeltaSyncEngine`, `LocalFolderMigrationService`, `ExpressionTesterEngine`, `MigrationLogger`, `Redactor`, `MigrationMetrics`). Depends on `Core`, `Infrastructure`, and `Workers.Protocol`.
+  - `src/BoldMigrate.Engine/` (`net10.0`) — Business logic (`MigrationOrchestrator`, `CrystalConversionService`, `CrystalPreflightService`, `CrystalWorkerClient`, `CrystalWorkerLocator`, `CrystalWorkerEnvHelper`, `CrystalExportService`, `TransformEngine`, `CompatibilityRulesLoader`, `DependencyVerifier`, `StagedCatalog`, `UploadLayer`, `DestinationClient`, `RenderValidationEngine`, `ValidationEngine`, `DataDiffEngine`, `DeltaSyncEngine`, `LocalFolderMigrationService`, `ExpressionTesterEngine`, `MigrationLogger`, `Redactor`, `MigrationMetrics`, plus Office intake/conversion: `OfficeConversionService`, `OfficeWorkerClient`, `OfficeWorkerLocator`). Depends on `Core`, `Infrastructure`, and `Workers.Protocol`.
   - `src/BoldMigrate.Api/` (`net10.0`, `AssemblyName=BoldMigrate`) — ASP.NET Core host (`Program.cs`), REST controllers (`SourcesController`, `MigrationController`, `BoldDeleteToolController`, `DiagnosticsController`, `ScannerController`, `SettingsController`, `LocalReportViewerController`, `LocalReportDesignerController`), `SecurityMiddleware`, `UrlShimMiddleware`, local Bold Reports preview (`StagedReportServer`, `StagedReportSession`, `StagedReportRenderer`), `MigrationHealthChecks`, `FileLoggerProvider`, and vanilla HTML/CSS/JS SPA in `wwwroot/`.
   - `src/BoldMigrate.Crystal.Engine/` (`net48`, `Microsoft.NETFramework.ReferenceAssemblies.net48`) — Out-of-process SAP Crystal Reports extraction (`CrystalRuntime` CRPE/RAS STA), semantic formula compiler, `Pipeline`, `Model/Ledger`, 8-phase `ReportJob`, `DesignComparer`, `ImageComparer`, `RDLConverter`, `KeyStore`, `LicenseValidator`, optional `AiSession`, and `CrystalSecretRedactor`.
   - `src/BoldMigrate.Workers.Crystal/` (`net48`, `x64`/`x86`) — Out-of-process dual-bitness worker host (`BoldMigrate.Workers.Crystal.exe` / `BoldMigrate.Workers.Crystal.x86.exe`, `--worker`, `CrystalWorkerHost`), packaging dependencies under `Dependencies/` and tools under `Dependencies/tools/`.
   - `src/BoldMigrate.Crystal.Tools/` — External tools built under worker `Dependencies/tools/`: `CrystalPreview` (`net48` `x64`/`x86`), `BoldRender` (`net48` `x64`/`x86` WPF), `BoldDesignerHost` (`net8.0`), and opt-in `AiAssistant` / `RptToRdlAi` (`net8.0`).
-  - `src/BoldMigrate.Crystal.Assemblies/` — Prebuilt `net48` Crystal (`CrystalDecisions.*`) and Bold Reports (`Bold.Licensing.dll`, `BoldReports.WPF.dll`, `Newtonsoft.Json.dll`) assemblies referenced by `Crystal.Engine` and `BoldRender`.
+  - `src/BoldMigrate.Crystal.Assemblies/` — Prebuilt `net48` Crystal (`CrystalDecisions.*`) and Bold Reports (`Bold.Licensing.dll`, `BoldReports.WPF.dll`, `Newtonsoft.Json.dll`) assemblies referenced by `Crystal.Engine`, `BoldRender`, and `Workers.Ppt`.
+  - `src/BoldMigrate.Workers.Office.Shared/` — Source-only folder (no `.csproj`) linked into both Office workers: `OfficeWorkerShell` (argument/path validation, rate & verdict computation, failure frames), `OfficeWorkerContext`, `OfficeMapStatus`/`OfficeErrorCodes`, `OfficeSecretRedactor`.
+  - `src/BoldMigrate.Workers.Word/` (`net10.0`) — Out-of-process Word worker host (`BoldMigrate.Workers.Word.exe`, `--worker`), linking `converters/word-to-rdl/web/*.cs` in place and referencing the prebuilt DLLs in `converters/word-to-rdl/Assemblies/`. Adds `LoggerManager` (log4net shim) and `WordFidelityInspector`.
+  - `src/BoldMigrate.Workers.Ppt/` (`net10.0`) — Out-of-process PowerPoint worker host (`BoldMigrate.Workers.Ppt.exe`, `--worker`), linking `converters/ppt-to-rdl/PPTRDLConverter/*.cs` in place and referencing Syncfusion `28.2.3` .NET Core packages. Adds `PptFidelityInspector`.
   - `tests/` — Five xUnit test suites: `BoldMigrate.Core.Tests`, `BoldMigrate.Engine.Tests`, `BoldMigrate.Api.Tests` (`net10.0`), plus `BoldMigrate.Crystal.Engine.Tests` and `BoldMigrate.Crystal.Worker.Tests` (`net48`).
 - `data/compatibility-rules.json` — Runtime compatibility rules (`CF-*` and Crystal `CR-*`) loaded by `CompatibilityRulesLoader`.
 - `docs/` — Authoritative documentation (`application-spec.md`, `api-reference.md`, `deployment-and-operations.md`, `developer-guide.md`, `decisions/`).
@@ -21,8 +24,13 @@ This file defines the workspace architecture, build/test commands, invariants, a
 ## 2. Build, Run & Test Commands
 
 ```powershell
-# Build full solution (.NET 10, netstandard2.0, net8.0 tools, and x64 net48 Crystal worker/tools)
+# Build full solution (.NET 10, netstandard2.0, net8.0 tools, x64 net48 Crystal worker/tools,
+# and the net10.0 Word/PowerPoint converter workers)
 dotnet build BoldMigrate.slnx
+
+# Build the Office converter workers on their own (they link converters/ sources in place)
+dotnet build src/BoldMigrate.Workers.Word/BoldMigrate.Workers.Word.csproj --configuration Release
+dotnet build src/BoldMigrate.Workers.Ppt/BoldMigrate.Workers.Ppt.csproj --configuration Release
 
 # Build x86 Crystal worker & tools on Windows (for 32-bit SAP CRRuntime parity)
 dotnet build src/BoldMigrate.Workers.Crystal/BoldMigrate.Workers.Crystal.csproj --configuration Release -p:Platform=x86
@@ -33,7 +41,7 @@ dotnet test
 dotnet run --project src/BoldMigrate.Api/BoldMigrate.Api.csproj --urls http://localhost:5000
 ```
 
-Before concluding any code change, run `dotnet test` and confirm zero failures across all five test projects (or across the three `net10.0` test projects when running on Linux/Docker).
+Before concluding any code change, run `dotnet test` and confirm zero failures across all five test projects (or across the three `net10.0` test projects when running on Linux/Docker). `BoldMigrate.Crystal.Worker.Tests` also probes the `x86` Crystal worker, so build it with `-p:Platform=x86` first or that one test fails for want of the binary.
 
 ## 3. Non-Negotiable Engineering Invariants
 
@@ -49,7 +57,9 @@ Before concluding any code change, run `dotnet test` and confirm zero failures a
    - Escape all server/user strings with `escapeHtml(...)` before DOM `innerHTML` insertion.
    - Preserve path-traversal guards in `FileSystemStagingStore`, `LocalFolderMigrationService`, `LocalFolderGuard`, `UploadPathValidator`, `CrystalConversionService`, `MigrationController.DownloadReportCrystalArtifact`, `LocalReportDesignerController`, and `UrlShimMiddleware.IsSafeRedirectDestination`.
 7. **SQLite Schema Evolution:** `Program.cs` uses `EnsureCreated()` plus idempotent `CREATE TABLE IF NOT EXISTS` and `pragma_table_info` / `ALTER TABLE` guards (`EnsureColumnsAsync`). Any new table or column on an existing entity requires a matching startup guard in `Program.cs`.
-8. **Compatibility Rules & Public Contracts:** Every rule in `data/compatibility-rules.json` MUST include a non-empty `"article"` URL. Never repurpose existing `EventCodes` or `ErrorCatalogue` codes.
+8. **Compatibility Rules & Public Contracts:** Every rule in `data/compatibility-rules.json` MUST include a non-empty `"article"` URL. Never repurpose existing `EventCodes` or `ErrorCatalogue` codes (`CR-*`/`CRY-*` for Crystal, `OFC-*` for Office).
+9. **Converter Sources Are Linked, Not Copied:** `src/BoldMigrate.Workers.Word` and `src/BoldMigrate.Workers.Ppt` compile `converters/word-to-rdl/` and `converters/ppt-to-rdl/` sources via `<Compile Include .. Link=..>`. Never copy those sources into `src/`, and keep any edit to a converter file guarded (e.g. `#if NETFRAMEWORK`) so each converter's own build stays unchanged. Never touch either converter's `Assemblies/`, `Properties/`, or `PPTRDLConverter/Uploads/`.
+10. **Converted Sources Share One Path:** Branch on `SourceKind.IsConverted()` (server) / `isConvertedRun()` (SPA) for behaviour common to Crystal, Word and PowerPoint runs — fidelity ledger, reclassify, export package, no URL shim or delta sync. Reserve `IsCrystal()` / `isCrystalRun()` for Crystal-only artifacts (design/preview proof pairs, Crystal evidence).
 
 ## 4. Workspace Skills & Specialist Agents
 

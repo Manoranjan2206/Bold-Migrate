@@ -1,4 +1,4 @@
-using BoldMigrate.Api.Health;
+﻿using BoldMigrate.Api.Health;
 using BoldMigrate.Api.Middleware;
 using BoldMigrate.Core.Configuration;
 using BoldMigrate.Core.Interfaces;
@@ -102,6 +102,9 @@ builder.Services.AddSingleton<ICrystalPreflightService, CrystalPreflightService>
 builder.Services.AddSingleton<ICrystalWorkerClient, CrystalWorkerClient>();
 builder.Services.AddScoped<ICrystalConversionService, CrystalConversionService>();
 builder.Services.AddSingleton<CrystalExportService>();
+builder.Services.AddSingleton<OfficeWorkerLocator>();
+builder.Services.AddSingleton<IOfficeWorkerClient, OfficeWorkerClient>();
+builder.Services.AddScoped<IOfficeConversionService, OfficeConversionService>();
 
 // Orchestrator (Single instance hosted background service)
 builder.Services.AddSingleton<MigrationOrchestrator>();

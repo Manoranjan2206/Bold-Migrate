@@ -14,7 +14,8 @@
 ## 2. Build, Run, and Test
 
 ```powershell
-# Restore & build the full solution (builds net10.0, netstandard2.0, net8.0 tools, and x64 Crystal worker/tools)
+# Restore & build the full solution (builds net10.0, netstandard2.0, net8.0 tools, x64 Crystal
+# worker/tools, and the net10.0 Word/PowerPoint converter workers)
 dotnet build BoldMigrate.slnx
 
 # Build the x86 Crystal worker & x86 tools (Windows — needed to support 32-bit CRRuntime hosts)
@@ -22,7 +23,12 @@ dotnet build src/BoldMigrate.Workers.Crystal/BoldMigrate.Workers.Crystal.csproj 
 dotnet build src/BoldMigrate.Crystal.Tools/BoldRender/BoldRender.csproj --configuration Release -p:Platform=x86
 dotnet build src/BoldMigrate.Crystal.Tools/CrystalPreview/CrystalPreview.csproj --configuration Release -p:Platform=x86
 
-# Run all 5 test projects (587 tests total on Windows: 155 Core + 104 Engine + 12 Api + 229 Crystal.Engine + 87 Crystal.Worker)
+# Build the Office converter workers on their own (they link converters/ sources in place)
+dotnet build src/BoldMigrate.Workers.Word/BoldMigrate.Workers.Word.csproj --configuration Release
+dotnet build src/BoldMigrate.Workers.Ppt/BoldMigrate.Workers.Ppt.csproj --configuration Release
+
+# Run all 5 test projects (720 tests total on Windows: 168 Core + 114 Engine + 21 Api + 230 Crystal.Engine + 87 Crystal.Worker)
+# Crystal.Worker.Tests probes the x86 worker, so build it with -p:Platform=x86 first.
 dotnet test BoldMigrate.slnx
 
 # Run individual test suites
@@ -47,12 +53,13 @@ dotnet run --project src/BoldMigrate.Api/BoldMigrate.Api.csproj --urls http://lo
 | Layer / Project | Target | Direct Dependencies | Notes |
 |---|---|---|---|
 | `BoldMigrate.Core` | `net10.0` | **Zero** dependencies | Pure domain models, enums, DTOs, interfaces, `ReportStateMachine`, `MigrationSettings`, `EventCodes`, `ErrorCatalogue`, `HostResolver`, `SqlConnectionHelper`, `LocalFolderGuard`, `UploadPathValidator`, `OutboundUrlGuard`. |
-| `BoldMigrate.Workers.Protocol` | `netstandard2.0` | **Zero** dependencies | Shared IPC DTO contract (`CrystalWorkerRequest`, `CrystalWorkerEvent`, `CrystalPreflightReport`, etc.) shared across `net10.0` and `net48`. |
+| `BoldMigrate.Workers.Protocol` | `netstandard2.0` | **Zero** dependencies | Shared IPC DTO contract for both worker families — Crystal (`CrystalWorkerRequest`, `CrystalWorkerEvent`, `CrystalPreflightReport`, …) and Office (`OfficeWorkerRequest`, `OfficeWorkerEvent`, `OfficeWorkerResultDto`, `OfficeWorkerFindingDto`) — shared across `net10.0` and `net48`. |
 | `BoldMigrate.Infrastructure` | `net10.0` | `Core` | SQLite EF Core (`MigrationDbContext`, `MigrationStoreRepository`), read-only SSRS adapters, `CrystalFolderSourceAdapter`, `CrystalOleValidator`, `FileSystemStagingStore`, `InMemoryCredentialStore`. |
-| `BoldMigrate.Engine` | `net10.0` | `Core`, `Infrastructure`, `Workers.Protocol` | `MigrationOrchestrator`, `CrystalConversionService`, `CrystalPreflightService`, `CrystalWorkerClient`, `CrystalExportService`, `TransformEngine`, `UploadLayer`, `RenderValidationEngine`, `DeltaSyncEngine`, `LocalFolderMigrationService`, `ExpressionTesterEngine`. |
+| `BoldMigrate.Engine` | `net10.0` | `Core`, `Infrastructure`, `Workers.Protocol` | `MigrationOrchestrator`, `CrystalConversionService`, `CrystalPreflightService`, `CrystalWorkerClient`, `CrystalExportService`, `OfficeConversionService`, `OfficeWorkerClient`, `OfficeWorkerLocator`, `TransformEngine`, `UploadLayer`, `RenderValidationEngine`, `DeltaSyncEngine`, `LocalFolderMigrationService`, `ExpressionTesterEngine`. |
 | `BoldMigrate.Api` | `net10.0` | `Core`, `Infrastructure`, `Engine`, `Workers.Protocol` | ASP.NET Core host (`AssemblyName=BoldMigrate`), controllers, `SecurityMiddleware`, `UrlShimMiddleware`, `StagedReportServer`, `MigrationHealthChecks`, `FileLoggerProvider`, SPA in `wwwroot/`. |
 | `BoldMigrate.Crystal.Engine` | `net48` | `Workers.Protocol` + `src/BoldMigrate.Crystal.Assemblies/` | CRPE/RAS STA extraction, Crystal AST formula compiler, `Pipeline`, `Ledger`, `ReportJob`, `DesignComparer`, `ImageComparer`, `AiSession`, `OpenMcdf`, `OpenTelemetry`. |
 | `BoldMigrate.Workers.Crystal` | `net48` (`x64`/`x86`) | `Crystal.Engine`, `Workers.Protocol` | Dual-bitness `--worker` host (`BoldMigrate.Workers.Crystal.exe` / `BoldMigrate.Workers.Crystal.x86.exe`); packages dependencies into `Dependencies/` and child tools into `Dependencies/tools/`. |
+| `BoldMigrate.Workers.Word` / `BoldMigrate.Workers.Ppt` | `net10.0` | `Workers.Protocol` + linked `converters/` sources | One `--worker` host per converter, because `word-to-rdl` (Syncfusion `16.1200.x` + `BoldReports.Wpf` `5.3460`) and `ppt-to-rdl` (Syncfusion `28.2.3` + `BoldReports.Web` `8.1462`) ship mutually unloadable assembly sets. Both link `src/BoldMigrate.Workers.Office.Shared/*.cs`. See ADR-005. |
 | `BoldMigrate.Crystal.Tools/*` | `net48` / `net8.0` | `CrystalPreview` (`net48` `x64`/`x86` GAC CR), `BoldRender` (`net48` `x64`/`x86` WPF + `BoldReports.WPF.dll`), `BoldDesignerHost` (`net8.0`), `AiAssistant` (`net8.0` Anthropic SDK) | Out-of-process tools deployed under `Workers.Crystal/.../Dependencies/tools/`. |
 
 ### Key Implementation Rules
@@ -69,7 +76,9 @@ dotnet run --project src/BoldMigrate.Api/BoldMigrate.Api.csproj --urls http://lo
    - Never re-enable `DesignerMode = "online"` (`demos.boldreports.com`). Keep Phase 7 Designer snapshots strictly local (`host`, `desktop`, or `none`).
    - Pass any exception message, connection string, or external worker output through `Redactor.RedactSecrets(...)` (`CrystalSecretRedactor.RedactSecrets(...)` in `.net48`) before logging or persisting findings/artifacts.
    - Inject Crystal secrets (`BOLD_LICENSE_KEY`, `BOLD_LICENSE_OFFLINE`, `RPTTORDL_DB_LOGONS`, `ANTHROPIC_API_KEY`) solely via `CrystalWorkerEnvHelper.ApplyCredentials(ProcessStartInfo, ICredentialStore)`.
-7. **Frontend Security & UX:**
+7. **Linked Converter Sources:** `Workers.Word` and `Workers.Ppt` compile `converters/word-to-rdl/` and `converters/ppt-to-rdl/` sources via `<Compile Include .. Link=..>` so `converters/` stays the single source of truth (and so the worker shell can reach their `internal` types). Never copy those sources into `src/`; guard any edit to a converter file (e.g. `#if NETFRAMEWORK`) so each converter's own build is unchanged, and never touch their `Assemblies/`, `Properties/`, or `PPTRDLConverter/Uploads/`.
+8. **Converted vs Crystal-Only Behaviour:** Branch on `SourceKind.IsConverted()` (server) / `isConvertedRun()` (SPA) for anything shared by Crystal, Word and PowerPoint runs — fidelity ledger, reclassify, the export package, the absence of a URL shim or delta sync. Reserve `IsCrystal()` / `isCrystalRun()` for Crystal-only artifacts (design/preview proof pairs, Crystal evidence, preflight).
+9. **Frontend Security & UX:**
    - Route all API calls through `Api.request()` in `wwwroot/js/api.js` so `X-BoldMigrate-Csrf` is attached automatically on mutating requests.
    - Escape all untrusted/server-returned strings with `escapeHtml(...)` before inserting into `innerHTML`. Keep data tables (such as dependency links and fidelity ledgers) free of interpolated `onclick` attributes (`data-*` delegation only, enforced in CI).
    - Use `withButtonProgress(...)` / `beginActivity(...)` for async actions.
@@ -82,6 +91,12 @@ dotnet run --project src/BoldMigrate.Api/BoldMigrate.Api.csproj --urls http://lo
 1. Add the rule entry to `data/compatibility-rules.json` (and mirror in `CompatibilityRulesLoader.GetFallbackRules()`).
 2. Ensure `"article"` is a valid non-empty KB URL (`CompatibilityRulesLoader` throws on rules missing `"article"`). Set `"appliesTo": [ "Rpt" ]` for Crystal-only rules.
 3. Update `TransformEngine.TransformAndClassify` if a new `FeatureTags` mapping is needed, and add unit coverage in `tests/BoldMigrate.Engine.Tests/Transform/TransformEngineTests.cs`.
+
+### Adding a Converter Source Kind
+1. Add the `SourceKind` and `SourceItemFormat` values (never renumber existing ones) and extend `SourceKindExtensions`.
+2. Add a descriptor in `SourcesController`, a conversion service in `Engine/Conversion/`, and controller actions in `MigrationController`.
+3. Add new `ErrorCatalogue` codes in their own family — never repurpose an existing code.
+4. In the SPA, add the choice card and source pane in `index.html`, the mode entry in `connections.js`, the mode map in `app.js`, and keep source-agnostic behaviour on `isConvertedRun()`.
 
 ### Adding an API Endpoint
 1. Add the action to the appropriate controller in `src/BoldMigrate.Api/Controllers/` (`SourcesController`, `MigrationController`, `DiagnosticsController`, `SettingsController`, etc.).

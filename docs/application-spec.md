@@ -101,13 +101,16 @@ flowchart LR
 | `src/BoldMigrate.Infrastructure/` | `net10.0` | EF Core SQLite WAL persistence (`MigrationDbContext`, `MigrationStoreRepository`), read-only SSRS/PBIRS adapters (`RestV2SourceAdapter`, `SoapSourceAdapter`, `SourceAdapterFactory`), local `.rpt` ingestion (`CrystalFolderSourceAdapter`, `CrystalOleValidator`), staging (`FileSystemStagingStore`), credential vault (`InMemoryCredentialStore`). |
 | `src/BoldMigrate.Engine/` | `net10.0` | `MigrationOrchestrator`, `CrystalConversionService`, `CrystalPreflightService`, `CrystalWorkerClient`, `CrystalWorkerLocator`, `CrystalWorkerEnvHelper`, `CrystalExportService`, `TransformEngine`, `CompatibilityRulesLoader`, `DependencyVerifier`, `StagedCatalog`, `UploadLayer`, `DestinationClient`, `RenderValidationEngine`, `ValidationEngine`, `DataDiffEngine`, `DeltaSyncEngine`, `LocalFolderMigrationService`, `ExpressionTesterEngine`, `MigrationLogger`, `Redactor`, `MigrationMetrics`. |
 | `src/BoldMigrate.Api/` | `net10.0` | ASP.NET Core host (`AssemblyName=BoldMigrate`, `Program.cs`), REST controllers (`SourcesController`, `MigrationController`, `BoldDeleteToolController`, `DiagnosticsController`, `ScannerController`, `SettingsController`, `LocalReportViewerController`, `LocalReportDesignerController`), `SecurityMiddleware`, `UrlShimMiddleware`, local Bold Reports `15.1.17` preview server, `MigrationHealthChecks`, `FileLoggerProvider`, and SPA assets in `wwwroot/`. Auto-copies built worker artifacts into `crystal-worker/`. |
-| `src/BoldMigrate.Workers.Protocol/` | `netstandard2.0` | Shared IPC DTOs (`CrystalWorkerRequest` `Protocol=1`, `CrystalWorkerEvent`, `CrystalWorkerOptions`, `CrystalPreflightReport`, `CrystalPreflightProbe`, `CrystalWorkerResultDto`, `CrystalWorkerFindingDto`, `CrystalWorkerArtifactDto`). Zero dependencies. |
+| `src/BoldMigrate.Workers.Protocol/` | `netstandard2.0` | Shared IPC DTOs for both worker families — Crystal (`CrystalWorkerRequest` `Protocol=1`, `CrystalWorkerEvent`, `CrystalWorkerOptions`, `CrystalPreflightReport`, `CrystalPreflightProbe`, `CrystalWorkerResultDto`, `CrystalWorkerFindingDto`, `CrystalWorkerArtifactDto`) and Office (`OfficeWorkerRequest` `Protocol=1`, `OfficeWorkerEvent`, `OfficeWorkerResultDto`, `OfficeWorkerFindingDto`). Zero dependencies. |
 | `src/BoldMigrate.Crystal.Engine/` | `net48` | Core `.rpt` extraction & conversion engine (`CrystalReportToSSRSConverterEngine`, `CrystalRuntime` CRPE/RAS STA, Crystal formula lexer/parser/VB emitter, `Pipeline`, `Model/Ledger`, `Modules/ReportJob` 8-phase driver, `Modules/Compare/DesignComparer`, `Modules/Compare/ImageComparer`, `Modules/RDLConverter`, `Modules/KeyStore`, `Modules/LicenseValidator`, `Modules/Ai/AiSession`, `CrystalSecretRedactor`). References `OpenMcdf` `3.3.0`, `OpenTelemetry` `1.15.3`, and prebuilt DLLs in `src/BoldMigrate.Crystal.Assemblies/`. |
 | `src/BoldMigrate.Workers.Crystal/` | `net48` (`x64`/`x86`) | Out-of-process worker (`--worker`, `CrystalWorkerHost.cs`), outputting `BoldMigrate.Workers.Crystal.exe` (`x64`) and `BoldMigrate.Workers.Crystal.x86.exe` (`x86`) with `App.config`/`App.x86.config` (`useLegacyV2RuntimeActivationPolicy="true"`, `legacyCorruptedStateExceptionsPolicy`) and `Dependencies/studio.settings.ini`. |
 | `src/BoldMigrate.Crystal.Tools/CrystalPreview/` | `net48` (`x64`/`x86`) | Uses GAC SAP Crystal assemblies to export `.rpt` preview PDFs/PNGs (`CrystalPreview.exe`). |
 | `src/BoldMigrate.Crystal.Tools/BoldRender/` | `net48` (`x64`/`x86`) | WPF + Syncfusion `20.2.0.36` + `BoldReports.WPF.dll` tool that validates RDL expressions and renders Bold preview PDFs/PNGs (`BoldRender.exe`). |
 | `src/BoldMigrate.Crystal.Tools/BoldDesignerHost/` | `net8.0` | Headless Edge/Chrome local Bold Reports `15.1.12` Designer & Viewer snapshot host (`BoldDesignerHost.exe`). |
 | `src/BoldMigrate.Crystal.Tools/AiAssistant/` | `net8.0` | Optional Anthropic SDK `13.3.0` repair CLI (`RptToRdlAi.exe`), active only when `Conversion.AiEnabled = true`. |
+| `src/BoldMigrate.Workers.Office.Shared/` | source-only | Shared Office worker shell linked into both Office workers (`OfficeWorkerShell`, `OfficeWorkerContext`, `OfficeMapStatus`/`OfficeErrorCodes`, `OfficeSecretRedactor`). No `.csproj`. |
+| `src/BoldMigrate.Workers.Word/` | `net10.0` | Out-of-process Word worker (`BoldMigrate.Workers.Word.exe`, `--worker`). Links `converters/word-to-rdl/web/RDLHelper.cs` and `WordToRdlConverter.cs` in place; references the prebuilt `Syncfusion.*` `16.1200.x` / `BoldReports.Wpf` `5.3460` DLLs in `converters/word-to-rdl/Assemblies/` plus `SkiaSharp` `2.88.8`. Adds `LoggerManager` (log4net shim) and `WordFidelityInspector`. |
+| `src/BoldMigrate.Workers.Ppt/` | `net10.0` | Out-of-process PowerPoint worker (`BoldMigrate.Workers.Ppt.exe`, `--worker`). Links `converters/ppt-to-rdl/PPTRDLConverter/{PresentationToRdlConverter,RDLHelper,RectangleF}.cs` in place; references `Syncfusion.Presentation.Net.Core` / `PresentationRenderer.Net.Core` / `XlsIO.Net.Core` `28.2.3`, `BitMiracle.LibTiff.NET` `2.4.649`, and `BoldReports.WPF.dll`. Adds `PptFidelityInspector`. |
 | `tests/` (5 suites) | `net10.0` & `net48` | `BoldMigrate.Core.Tests`, `BoldMigrate.Engine.Tests`, `BoldMigrate.Api.Tests` (`net10.0`), plus `BoldMigrate.Crystal.Engine.Tests` and `BoldMigrate.Crystal.Worker.Tests` (`net48`). |
 
 ---
@@ -123,6 +126,12 @@ flowchart LR
 | `LocalRdlFolder` (`2`) | `CanListFolders \| CanReportModifiedUtc` (`33`) | `Rdl`, `Rds`, `Rsds`, `Rsd` | Local folder ingestion. |
 | `CrystalFolder` (`3`) | `CanListFolders \| CanReportModifiedUtc` (`33`) | `Rpt` | Local directory scan via `CrystalFolderSourceAdapter` (validates path via `LocalFolderGuard` and `.rpt` header via `CrystalOleValidator`). |
 | `CrystalUpload` (`4`) | `None` (`0`) | `Rpt` | Direct browser `.rpt` upload (`POST .../crystal/upload`), max 50 MB per file / 200 MB per batch. |
+| `PowerPointUpload` (`5`) | `None` (`0`) | `Pptx` (`7`) | Direct browser `.pptx` / `.ppt` / `.pptm` upload (`POST .../office/upload?sourceKind=PowerPointUpload`), max 100 MB per file / 400 MB per batch. Converted out-of-process by `BoldMigrate.Workers.Ppt.exe`. |
+| `WordUpload` (`6`) | `None` (`0`) | `Docx` (`8`) | Direct browser `.docx` / `.doc` / `.docm` / `.rtf` upload (`POST .../office/upload?sourceKind=WordUpload`), same size limits. Converted out-of-process by `BoldMigrate.Workers.Word.exe`. |
+
+`SourceKindExtensions` groups these: `IsCrystal()` covers `CrystalFolder`/`CrystalUpload`, `IsOffice()` covers `WordUpload`/`PowerPointUpload`, and `IsConverted()` is their union — the predicate used wherever behaviour belongs to any converter-produced run (fidelity ledger, reclassify, export package, no URL shim or delta sync).
+
+`OfficeDocumentValidator.LooksLikeOfficeDocument(...)` checks the container before any Office upload is staged: the ZIP signature plus `[Content_Types].xml` and a `word/` or `ppt/` part for OOXML, the CFBF signature for `.doc`/`.ppt`, and the RTF header for `.rtf`. Mismatched or renamed files are rejected with `OFC-001` at intake.
 
 `CrystalOleValidator.IsValidRptStream(...)` validates the 8-byte OLE Compound File Binary (`CFBF`) signature (`D0 CF 11 E0 A1 B1 1A E1`) before accepting any `.rpt`; invalid files are flagged with `SRC-010` and skipped before worker invocation.
 
@@ -159,21 +168,59 @@ Upon completion, `CrystalConversionService` stages `.rdl` outputs into staging (
 
 ---
 
+## 4a. Word & PowerPoint Conversion (`OfficeConversionService` & the Office Workers)
+
+Office documents reach Step 2 through the same catalog, ledger and state machine as every other source, but through a much shorter pipeline than Crystal's eight phases (see ADR-005).
+
+### Intake (`POST .../office/upload?sourceKind=`)
+`OfficeConversionService.StageUploadedFilesAsync(...)` validates each uploaded file in order — `UploadPathValidator.TryResolve` (traversal and extension), the 100 MB per-document ceiling, then `OfficeDocumentValidator` — and stages survivors under the run's `__sources/` subtree. Each accepted document becomes one `CatalogItem` (`SourceFormat` `Docx` or `Pptx`, SHA-256 `SourceContentHash`) plus one `ReportRecord` (`Discovered`, idempotency key from `UploadLayer.ComputeIdempotencyKey`). Rejected files come back in `rejectedFiles` with a reason; nothing partially-valid is staged.
+
+### Conversion (`POST .../office/convert`)
+`ConvertOfficeRunAsync(...)` sets `RunStatus.Converting` and converts up to `Conversion.MaxParallel` (clamped 1–4) documents concurrently. For each document it:
+
+1. Transitions the record to `Converting` via `ReportStateMachine`.
+2. Spawns `BoldMigrate.Workers.Word.exe` or `BoldMigrate.Workers.Ppt.exe` (`OfficeWorkerLocator` → `OfficeWorkerClient`) with an `OfficeWorkerRequest` naming a per-document output root under `office-out/<catalogItemId>`.
+3. Streams `OfficeWorkerEvent` frames (`phase`, `log`, `finding`, `result`, `error`), redacting every message with `Redactor.RedactSecrets(...)`.
+4. Persists the worker's findings as `FidelityFinding` rows and rolls them up onto the record (`FidelityMapped`/`Approximated`/`NoEquivalent`/`Unmapped`/`NotApplicable`, `ConversionVerdict`, `ConversionRate`, `MappingRate`).
+5. Stages the produced RDL (original under `StageOriginalAsync`, rewritten under `StageFileAsync`) after running it through `TransformEngine.TransformAndClassify`.
+6. Assigns the bucket and state: `Blocked` when no RDL was produced or the worker reported `Blocked`/`Failed`; `NeedsReview` on any `NoEquivalent`/`Unmapped` finding or a `NEEDS REVIEW` verdict; `AutoFixed` when only approximations remain; otherwise `Clean`. The run ends at `RunStatus.Analysed`, `CurrentStep = 2`.
+
+### Fidelity Inspection
+Each worker walks its own document model before conversion so Step 2 has something concrete to triage:
+
+| Worker | Walks | `Mapped` | `Approximated` | `NoEquivalent` | `NotApplicable` |
+|---|---|---|---|---|---|
+| `BoldMigrate.Workers.Word.exe` (`WordFidelityInspector`) | `WordDocument.Sections`, `HeadersFooters`, `ICompositeEntity.ChildEntities` | Table, Picture, TextBox, Hyperlink | AutoShape, Shape, GroupShape, Chart, Field | Form fields, `OleObject`, Footnote, `WMath` | Comment, `BookmarkStart` |
+| `BoldMigrate.Workers.Ppt.exe` (`PptFidelityInspector`) | `IPresentation.Slides`, `IShapes` (recursing into `IGroupShape`) | Slide, Picture, Table, TextBox | AutoShape, Chart, SmartArt | Animation / Transition (only when `SlideTransition.TransitionEffect != None`), embedded media | Slide notes |
+
+### Error Codes
+| Code | Raised when |
+|---|---|
+| `OFC-001` | The uploaded bytes are not a readable document of the claimed type (renamed, corrupt, or password-protected), or the staged source has gone missing. |
+| `OFC-002` | The worker finished but produced no RDL definition. |
+| `OFC-003` | The worker process faulted, timed out, or exited unexpectedly. |
+| `OFC-004` | No `BoldMigrate.Workers.Word.exe` / `BoldMigrate.Workers.Ppt.exe` was found (set `BOLDMIGRATE_OFFICE_WORKER_DIR` or deploy them to `<AppBase>/office-workers`). |
+
+Office runs have no renderable source: `RenderValidationEngine` returns early for `IsOffice()` runs, `GET .../screenshots/{reportId}/source.png` early-outs, and the Compare modal opens on the **Fidelity** tab with the Crystal-only design/preview/evidence tabs hidden.
+
+---
+
 ## 5. End-to-End 3-Step Migration Console (`wwwroot/`)
 
 The SPA (`src/BoldMigrate.Api/wwwroot/index.html`) opens with a **Migration Type Chooser** on fresh runs and reveals a 3-step milestone rail (`1: Source & Target`, `2: Assess & Verify`, `3: Publish & Cutover`), global activity indicator, contextual slide-over drawers (`Data Sources`, `Crystal Setup`), and a 5-tab `⚙ Settings & Utilities` modal (`Engine & Security`, `Local .RDL Folder`, `Bulk Host / DB Remap`, `Rules & Diagnostics`, `Bulk Delete / Cleanup`).
 
 ### Step 1 — Source & Target (`connections.js`)
-Operators choose from four migration types up front (`SSRS Server`, `Crystal Reports (.rpt)`, `Local .RDL Folder`, `Quick .RDL Scan`), then work in the standardized `Source | Target` layout:
+Operators choose from six migration types up front (`SSRS Server`, `Crystal Reports (.rpt)`, `PowerPoint (.pptx)`, `Word (.docx)`, `Local .RDL Folder`, `Quick .RDL Scan`), then work in the standardized `Source | Target` layout:
 1. **Live SSRS Server (`SsrsRest` / `SsrsSoap`):** Read-only source test/connect (`Integrated`, `WindowsExplicit`, HTTPS `Basic`), Bold Reports destination auth (`/token` or Bearer JWT), `POST .../fetch`, `POST .../check`, plus contextual **Discovered Data Sources** drawer (`validate-and-save`, TLS `TrustServerCertificate`, `bulk-remap`, `InMemory` vs `DpapiLocal` credential storage).
 2. **Local .RDL Folder:** Streamlined local `.rdl`/`.rsds`/`.rds`/`.rsd` import via `LocalFolderMigrationService` (`POST /api/migration/local-folder`, advanced folder overrides in Settings).
 3. **Crystal Reports (.rpt) (`CrystalUpload` / `CrystalFolder`):**
    - Switch between **Upload .RPT Files / Folder** (`POST .../crystal/upload`) and **Local .RPT Folder Path** (`POST .../crystal/discover-folder`, optional recursive scan & CSV data folders), plus slide-over **Crystal Setup** drawer (`GET .../sources/preflight`, write-only `POST .../crystal/credentials`, structured/JSON DB logons, `BOLD_LICENSE_KEY`, CSV folders, `DesignerMode`, `KeepEvidence`, and opt-in AI repair).
    - **Discover & Convert .RPT →** (`POST .../crystal/convert`) with live progress bar, phase status, and redacted worker logs.
-4. **Quick Scan Only:** Single-file dropzone posting `.rdl`/`.rdlc`/`.xml` (max 25 MB) to `/api/scanner/analyse`, or opening `/scanner.html` for 100% browser-side scanning.
+4. **PowerPoint (`PowerPointUpload`) & Word (`WordUpload`):** Dropzone plus file/folder pickers (`office.js`) queueing `.pptx`/`.ppt`/`.pptm` or `.docx`/`.doc`/`.docm`/`.rtf` (lock files such as `~$Report.docx` are skipped client-side), an inline "what converts, and what does not" pill, then **Convert →** (`POST .../office/upload?sourceKind=`, then `POST .../office/convert`) with the same live progress bar, phase status and redacted worker log as Crystal. No source server, credentials or preflight are involved.
+5. **Quick Scan Only:** Single-file dropzone posting `.rdl`/`.rdlc`/`.xml` (max 25 MB) to `/api/scanner/analyse`, or opening `/scanner.html` for 100% browser-side scanning.
 
 ### Step 2 — Assess & Verify (`library.js`, `validation.js`, `modals.js`)
-- Merges compatibility readiness, Crystal fidelity rollup (`GET .../fidelity`, **↻ Reclassify**, `fidelity.csv` / `summary.html`), **🔗 Verify Links** (`GET .../dependencies/verify`, inline XML rebinding via `POST .../rebind-reference`), and visual verification into one unified Table/Cards workspace with single `POST .../select-reports` scope selection.
+- Merges compatibility readiness, the converted-source fidelity rollup for Crystal, Word and PowerPoint runs alike (`GET .../fidelity`, **↻ Reclassify**, `fidelity.csv` / `summary.html`; the SPA gates this on `isConvertedRun()`), **🔗 Verify Links** (`GET .../dependencies/verify`, inline XML rebinding via `POST .../rebind-reference`), and visual verification into one unified Table/Cards workspace with single `POST .../select-reports` scope selection.
 - Runs headless **Playwright Chromium** validation (`POST .../validate-render?concurrency=5`) against `preview-runner.html` (`StagedReportServer` `15.1.17`), classifying reports as `Passed` (`Approved`), `DataSourceOffline` (`Approved`), `NeedsManualCheck` (`AwaitingReview`), or `Failed` (`ValidationFailed`), or allows `skip-validation` and `bulk-approve`.
 - Opens staged reports in the **Local Staged Viewer & Web Report Designer (`15.1.17`)** (`LocalReportViewerController` / `LocalReportDesignerController`); edits save back to staging and set `LocalEditUtc` / `LocalEditPendingUpload = true`.
 - **RDL Diff Modal (`GET .../rdl`):** Side-by-side source vs. transformed RDL XML with **Approve** / **Flag for Designer**.
@@ -183,7 +230,7 @@ Operators choose from four migration types up front (`SSRS Server`, `Crystal Rep
 - **Pre-Flight Dry-Run & Conflict Policy:** `Skip`, `Overwrite`, or `Rename` (`_migrated`) with `POST .../upload/dry-run`.
 - **4-Stage Dependency Upload (`UploadLayer`):** Sequential Category tree (`/v5.0/categories` or `/v1.0/categories`) -> Parallel Data Sources -> Parallel Shared Datasets -> Parallel Reports (`AutoPassed`, `Approved`, `Queued`, or `Uploaded` with `LocalEditPendingUpload`), plus `GET .../upload/outcome` listing skipped reports with causes/fixes, Pause/Resume, and Retry Failed.
 - **Cutover Gates & Delta Sync:** 5 blocking gates + 1 advisory URL shim gate (`GET .../cutover`), `POST .../delta-sync` (preserving local edits), and **URL Compatibility Shim** (`/ReportServer`, `/Reports/Pages/Report.aspx` via `UrlShimMiddleware`).
-- **Audit & Crystal Export Downloads:** `Migration Report` (`report-pdf`), `Support Bundle (ZIP)` (including `fidelity-findings.json` and `crystal-preflight.json` on Crystal runs), plus Crystal exports (`converted-rdl.zip`, `summary.html`, `fidelity.csv`).
+- **Audit & Converted Output Downloads:** `Migration Report` (`report-pdf`), `Support Bundle (ZIP)` (including `fidelity-findings.json` on every converted run, and `crystal-preflight.json` on Crystal runs only), plus the shared **Converted Output Package** (`converted-rdl.zip`, `summary.html`, `fidelity.csv`) shown for any `isConvertedRun()`. `summary.html` is titled after the run's own source kind (Crystal / PowerPoint / Word Migration Summary). Converted runs show no URL shim or delta sync.
 
 ---
 

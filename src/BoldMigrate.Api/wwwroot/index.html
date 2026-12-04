@@ -138,6 +138,26 @@
             <span class="mode-chooser-cta">Configure Crystal Intake →</span>
           </button>
 
+          <button type="button" class="choice-card" id="choice-powerpoint" onclick="selectMigrationType('powerpoint')">
+            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+              <span class="pill orange">Convert + Migrate</span>
+              <span class="pill ok">3 Steps</span>
+            </div>
+            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">PowerPoint (.pptx)</strong>
+            <small style="color:var(--br-text-muted);font-size:12.5px;">Upload decks, turn every slide into an RDL 2016 report section with its shapes, tables &amp; images, then publish.</small>
+            <span class="mode-chooser-cta">Configure PowerPoint Intake →</span>
+          </button>
+
+          <button type="button" class="choice-card" id="choice-word" onclick="selectMigrationType('word')">
+            <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
+              <span class="pill orange">Convert + Migrate</span>
+              <span class="pill ok">3 Steps</span>
+            </div>
+            <strong style="font-size:15.5px;margin-top:4px;color:var(--br-text);">Word (.docx)</strong>
+            <small style="color:var(--br-text-muted);font-size:12.5px;">Upload documents, convert headers, tables &amp; layout to RDL 2016, review fidelity gaps, then publish.</small>
+            <span class="mode-chooser-cta">Configure Word Intake →</span>
+          </button>
+
           <button type="button" class="choice-card" id="choice-folder" onclick="selectMigrationType('folder')">
             <div style="display:flex;justify-content:space-between;align-items:center;width:100%;">
               <span class="pill">Offline Export</span>
@@ -328,6 +348,78 @@
                 </div>
               </div>
 
+              <!-- MODE B2: POWERPOINT (.PPTX) SOURCE -->
+              <div id="src-mode-powerpoint" class="crystal-pane" style="display:none;">
+                <div class="s1-panel-head">
+                  <div class="s1-panel-title">
+                    <span class="s1-step-tag">1</span>
+                    <span>Source: PowerPoint (.pptx)</span>
+                  </div>
+                  <span class="pill" id="powerpoint-queue-pill">No decks queued</span>
+                </div>
+
+                <div style="margin-bottom:12px;">
+                  <div class="land-drop" id="powerpoint-dropzone" style="padding:18px 16px;background:var(--br-surface);">
+                    <input type="file" id="powerpoint-file-input" style="display:none;" accept=".pptx,.ppt,.pptm" multiple>
+                    <input type="file" id="powerpoint-folder-input" style="display:none;" webkitdirectory directory multiple>
+                    <strong style="font-size:13.5px;display:block;">Drop <code>.pptx</code> decks here or choose files / folder</strong>
+                    <p class="sub" style="margin:4px 0 10px;font-size:12px;">Other file types are skipped automatically; uploads stay scoped to this run.</p>
+                    <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+                      <button type="button" class="btn2 btn-sm" id="btn-powerpoint-pick-files">Choose .PPTX Files</button>
+                      <button type="button" class="btn2 btn-sm" id="btn-powerpoint-pick-folder">Choose Folder</button>
+                    </div>
+                  </div>
+                  <div id="powerpoint-queued-bar" style="display:none;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap;">
+                    <span style="font-size:12px;font-weight:600;color:var(--br-text);" id="powerpoint-queued-summary">0 decks queued</span>
+                    <button type="button" class="btn-ghost btn-sm" id="btn-powerpoint-clear-queue">Clear Queue</button>
+                  </div>
+                  <div id="powerpoint-queued-list" class="crystal-queue-list" style="display:none;"></div>
+                </div>
+
+                <div class="ds-alert-pill" style="margin-top:auto;">
+                  <div style="min-width:0;flex:1;">
+                    <strong style="font-size:12.5px;display:block;color:var(--br-text);">What converts, and what does not</strong>
+                    <span class="crystal-summary-inline" style="display:block;">Shapes, text, tables and pictures map directly. Charts and SmartArt are flattened to images; transitions and animations have no RDL equivalent and are listed in the Step 2 fidelity ledger.</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- MODE B3: WORD (.DOCX) SOURCE -->
+              <div id="src-mode-word" class="crystal-pane" style="display:none;">
+                <div class="s1-panel-head">
+                  <div class="s1-panel-title">
+                    <span class="s1-step-tag">1</span>
+                    <span>Source: Word (.docx)</span>
+                  </div>
+                  <span class="pill" id="word-queue-pill">No documents queued</span>
+                </div>
+
+                <div style="margin-bottom:12px;">
+                  <div class="land-drop" id="word-dropzone" style="padding:18px 16px;background:var(--br-surface);">
+                    <input type="file" id="word-file-input" style="display:none;" accept=".docx,.doc,.docm,.rtf" multiple>
+                    <input type="file" id="word-folder-input" style="display:none;" webkitdirectory directory multiple>
+                    <strong style="font-size:13.5px;display:block;">Drop <code>.docx</code> documents here or choose files / folder</strong>
+                    <p class="sub" style="margin:4px 0 10px;font-size:12px;">Other file types are skipped automatically; uploads stay scoped to this run.</p>
+                    <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
+                      <button type="button" class="btn2 btn-sm" id="btn-word-pick-files">Choose .DOCX Files</button>
+                      <button type="button" class="btn2 btn-sm" id="btn-word-pick-folder">Choose Folder</button>
+                    </div>
+                  </div>
+                  <div id="word-queued-bar" style="display:none;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap;">
+                    <span style="font-size:12px;font-weight:600;color:var(--br-text);" id="word-queued-summary">0 documents queued</span>
+                    <button type="button" class="btn-ghost btn-sm" id="btn-word-clear-queue">Clear Queue</button>
+                  </div>
+                  <div id="word-queued-list" class="crystal-queue-list" style="display:none;"></div>
+                </div>
+
+                <div class="ds-alert-pill" style="margin-top:auto;">
+                  <div style="min-width:0;flex:1;">
+                    <strong style="font-size:12.5px;display:block;color:var(--br-text);">What converts, and what does not</strong>
+                    <span class="crystal-summary-inline" style="display:block;">Sections, headers, footers, tables, text and pictures map directly. Charts and shapes are approximated; footnotes, form fields and embedded objects have no RDL equivalent and are listed in the Step 2 fidelity ledger.</span>
+                  </div>
+                </div>
+              </div>
+
               <!-- MODE C: LOCAL .RDL FOLDER SOURCE -->
               <div id="src-mode-folder" style="display:none;">
                 <div class="s1-panel-head">
@@ -419,6 +511,19 @@
             <div class="log" id="crystal-live-log-box" style="max-height:150px;">Waiting for conversion logs...</div>
           </div>
 
+          <!-- Live Office (Word / PowerPoint) Conversion Progress -->
+          <div id="office-convert-progress-card" class="bm-stage-banner" style="display:none;margin-top:14px;margin-bottom:0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;color:var(--br-accent);">
+                <span class="bm-spin" id="office-progress-spin"></span>
+                <span id="office-progress-phase">Converting documents...</span>
+              </div>
+              <span class="mono" style="font-size:12.5px;font-weight:700;color:var(--br-text);" id="office-progress-counts">0 / 0 converted</span>
+            </div>
+            <div class="bar" style="margin-bottom:10px;"><i id="office-progress-bar" style="width:0%;"></i></div>
+            <div class="log" id="office-live-log-box" style="max-height:150px;">Waiting for conversion logs...</div>
+          </div>
+
           <!-- Local Folder Inline Output (Only visible after run) -->
           <div class="card" id="lf-results-card" style="margin-top:14px;display:none;">
             <h2>Local Folder Publish Status</h2>
@@ -441,6 +546,8 @@
               <button type="button" class="btn2" id="btn-step1-next" style="display:none;" onclick="switchTab('assess')">Continue to Step 2 →</button>
               <button type="button" class="btn" id="btn-discover-primary" onclick="saveAndDiscoverCatalog()">Discover &amp; Assess →</button>
               <button type="button" class="btn" id="btn-crystal-convert" style="display:none;">Convert &amp; Assess .RPT →</button>
+              <button type="button" class="btn" id="btn-powerpoint-convert" style="display:none;">Convert &amp; Assess .PPTX →</button>
+              <button type="button" class="btn" id="btn-word-convert" style="display:none;">Convert &amp; Assess .DOCX →</button>
               <button type="button" class="btn" id="btn-start-lf" style="display:none;" onclick="executeLocalFolderMigration()">Scan &amp; Publish Folder →</button>
             </div>
           </div>
@@ -485,11 +592,11 @@
           <span class="assess-summary-sub" id="assess-summary-sub"></span>
         </div>
 
-        <!-- Compact Crystal Fidelity Summary Bar (Construct table collapsed by default) -->
+        <!-- Compact conversion fidelity summary bar, shared by Crystal / Word / PowerPoint runs (construct table collapsed by default) -->
         <div class="crystal-fidelity-card" id="assess-fidelity-card" style="display:none;">
           <div class="crystal-fidelity-head">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <strong style="font-size:13px;color:var(--br-text);">Crystal Construct Fidelity</strong>
+              <strong style="font-size:13px;color:var(--br-text);" id="assess-fidelity-title">Construct Fidelity</strong>
               <div style="display:flex;gap:6px;flex-wrap:wrap;" id="assess-fidelity-chips">
                 <span class="pill ok" id="fidelity-chip-mapped">Mapped: 0</span>
                 <span class="pill warn" id="fidelity-chip-approx">Approx: 0</span>
@@ -685,7 +792,7 @@
 
           <!-- Crystal Output Packages Strip (Prominent for Crystal runs) -->
           <div id="crystal-publish-exports" style="display:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--br-border);align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-            <span style="font-size:12px;font-weight:600;color:var(--br-text-secondary);">Converted Crystal Output Package</span>
+            <span style="font-size:12px;font-weight:600;color:var(--br-text-secondary);">Converted Output Package</span>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn2 btn-sm" id="btn-export-converted-zip" data-crystal-export="converted-rdl.zip">Download Converted RDLs (.zip)</button>
               <button type="button" class="btn2 btn-sm" id="btn-export-summary-html-s4" data-crystal-export="summary.html">Summary Report (.html)</button>
@@ -1463,15 +1570,16 @@
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-viewer.min.js"></script>
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-designer.min.js"></script>
 
-  <script src="/js/api.js?v=6.0"></script>
-  <script src="/js/app.js?v=6.0"></script>
-  <script src="/js/modals.js?v=6.0"></script>
-  <script src="/js/connections.js?v=6.0"></script>
-  <script src="/js/library.js?v=6.0"></script>
-  <script src="/js/validation.js?v=6.0"></script>
-  <script src="/js/migration.js?v=6.0"></script>
-  <script src="/js/tools.js?v=6.0"></script>
-  <script src="/js/bolddelete.js?v=6.0"></script>
+  <script src="/js/api.js?v=6.1"></script>
+  <script src="/js/app.js?v=6.1"></script>
+  <script src="/js/modals.js?v=6.1"></script>
+  <script src="/js/connections.js?v=6.1"></script>
+  <script src="/js/office.js?v=6.1"></script>
+  <script src="/js/library.js?v=6.1"></script>
+  <script src="/js/validation.js?v=6.1"></script>
+  <script src="/js/migration.js?v=6.1"></script>
+  <script src="/js/tools.js?v=6.1"></script>
+  <script src="/js/bolddelete.js?v=6.1"></script>
 </body>
 
 </html>

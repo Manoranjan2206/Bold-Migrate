@@ -18,7 +18,7 @@ Implemented in `SourcesController.cs`:
 
 | Method | Route | Description |
 |---|---|---|
-| `GET` | `/api/sources` | List supported source kinds (`SsrsRest`, `SsrsSoap`, `LocalRdlFolder`, `CrystalFolder`, `CrystalUpload`), display metadata, and `SourceCapabilities` flags (`capabilities`, `canListFolders`, `canReadParameters`, `canReadPolicies`, `canListSubscriptions`, `canRenderSource`, `canReportModifiedUtc`). |
+| `GET` | `/api/sources` | List supported source kinds (`SsrsRest`, `SsrsSoap`, `LocalRdlFolder`, `CrystalFolder`, `CrystalUpload`, `PowerPointUpload`, `WordUpload`), display metadata, and `SourceCapabilities` flags (`capabilities`, `canListFolders`, `canReadParameters`, `canReadPolicies`, `canListSubscriptions`, `canRenderSource`, `canReportModifiedUtc`). |
 | `GET` | `/api/sources/preflight?sourceKind=CrystalFolder&folderPath=...` | Probe Crystal Reports runtime, worker bitness (`x64`/`x86`), `crpe32.dll` STA loadability, Bold Reports licensing, LocalDB, browser, `BoldDesignerHost.exe`, `RptToRdlAi.exe`, and optional `folderPath` (`AllowedLocalFolderRoots` & existence). Returns `CrystalPreflightReport` (`ready`, `isWindows`, `crystalRuntimeInstalled`, `crystalRuntimeBitness`, `crpe32Loadable`, `boldLicenseConfigured`, `boldLicenseSource`, `boldLicenseValid`, `localDbInstalled`, `browserInstalled`, `browserPath`, `workerAvailable`, `designerHostAvailable`, `aiAssistantAvailable`, `aiKeyConfigured`, `probes[]`). |
 | `POST` | `/api/sources/preflight` | Same preflight check with JSON body `{ sourceKind, folderPath? }`. Unknown `sourceKind` returns `400 Bad Request`. |
 
@@ -44,7 +44,7 @@ Implemented in `MigrationController.cs`:
 
 ---
 
-## Crystal Reports Intake, Conversion, Fidelity & Exports (`/api/migration`)
+## Crystal Reports, Word & PowerPoint Intake, Conversion, Fidelity & Exports (`/api/migration`)
 
 Implemented in `MigrationController.cs`:
 
@@ -55,11 +55,13 @@ Implemented in `MigrationController.cs`:
 | `POST` | `/api/migration/runs/{id}/crystal/discover-folder` | Scan a local folder (via `LocalFolderGuard` + `CrystalOleValidator`) for valid `.rpt` files. Body: `{ folderPath, recursive?, dataFolders? }`. Returns `{ success, runId, discoveredCount, validRptCount, invalidFiles }`. |
 | `POST` | `/api/migration/runs/{id}/crystal/upload` | Multipart form upload (`files`) of `.rpt` files (max 50 MB per file, 200 MB per batch; limit `210_000_000` bytes). Validates filenames (`UploadPathValidator`) and CFBF headers (`CrystalOleValidator`). Returns `{ success, runId, uploadedCount, rejectedFiles }`. |
 | `POST` | `/api/migration/runs/{id}/crystal/convert` | Start out-of-process 8-phase conversion (`202 Accepted`, `{ status: "Converting", runId }`). Optional body: `{ reportIds?, designerMode?, keepEvidence?, aiEnabled?, dataFolders?, markerStyle?, repairExpressions? }`. |
-| `GET` | `/api/migration/runs/{id}/fidelity` | Run-wide construct fidelity rollup: `{ runId, totals: { mapped, approximated, noEquivalent, unmapped, notApplicable }, findingsCount, constructs: [{ construct, status, count, reportCount, sampleDetail, articleUrl }] }`. |
+| `POST` | `/api/migration/runs/{id}/office/upload?sourceKind={WordUpload\|PowerPointUpload}` | Multipart form upload (`files`) of Office documents — `.docx`/`.doc`/`.docm`/`.rtf` for `WordUpload`, `.pptx`/`.ppt`/`.pptm` for `PowerPointUpload` (max 100 MB per file, 400 MB per batch; request limit `420_000_000` bytes). Validates filenames (`UploadPathValidator`) and container signatures (`OfficeDocumentValidator`). Returns `{ success, runId, sourceKind, uploadedCount, rejectedFiles }`; `400` with `{ message, rejectedFiles }` when nothing was accepted, and `400` when `sourceKind` is missing or not an Office kind. |
+| `POST` | `/api/migration/runs/{id}/office/convert` | Start out-of-process Word / PowerPoint conversion (`202 Accepted`, `{ status: "Converting", runId }`). Optional body: `{ reportIds? }`. Returns `400` when the run is not a `WordUpload` / `PowerPointUpload` run. |
+| `GET` | `/api/migration/runs/{id}/fidelity` | Run-wide construct fidelity rollup (populated for Crystal, Word and PowerPoint runs): `{ runId, totals: { mapped, approximated, noEquivalent, unmapped, notApplicable }, findingsCount, constructs: [{ construct, status, count, reportCount, sampleDetail, articleUrl }] }`. |
 | `GET` | `/api/migration/runs/{id}/reports/{reportId}/fidelity` | Report-level ledger details: `{ runId, reportId, name, conversionOutcome, conversionVerdict, conversionRate, counts, findings: [{ id, path, construct, status, detail, articleUrl, sourceExcerpt }] }`. |
 | `GET` | `/api/migration/runs/{id}/reports/{reportId}/crystal-artifacts` | List persisted conversion artifacts (`id`, `kind`, `relativePath`, `sizeBytes`, `createdUtc`, `url`) plus parsed JSON arrays `designChecks` (`DesignChecksCsv`) and `expressions` (`ExpressionsCsv`). |
 | `GET` | `/api/migration/runs/{id}/reports/{reportId}/crystal-artifacts/{kind}` | Download an artifact file (by `Kind` such as `CrystalDesignPng`, `CrystalPreviewPng`, `BoldPreviewPng`, `BoldDesignerPng`, `BoldViewerPng`, `RdlDesignPng`, `DesignDiffPng`, `PreviewDiffPng`, `DesignCrystalItemsPng`, `DesignRdlItemsPng`, `DesignChecksCsv`, `ExpressionsCsv`, `MappingCsv`, `MappingSummaryTxt`, `ReportHtml`, `CrystalPreviewPdf`, `BoldPreviewPdf`, `ExtractionXml`, `AiAssessmentJson`, or by filename). Enforces staging containment and traversal checks. |
-| `GET` | `/api/migration/runs/{id}/exports/{name}` | Generate and download Crystal run exports via `CrystalExportService`. Supported `{name}` values: `fidelity.csv`, `summary.csv`, `summary.html`, `inventory.csv`, `item-results.json`, `converted-rdl.zip`. |
+| `GET` | `/api/migration/runs/{id}/exports/{name}` | Generate and download converted-run exports via `CrystalExportService` (shared by Crystal, Word and PowerPoint runs). Supported `{name}` values: `fidelity.csv`, `summary.csv`, `summary.html`, `inventory.csv`, `item-results.json`, `converted-rdl.zip`. `summary.html` is titled after the run's own `SourceKind`. |
 | `POST` | `/api/migration/runs/{id}/reclassify` | Re-run compatibility classification (`TransformEngine`) across staged reports in the run. Returns `{ success: true, runId, reclassifiedCount }`. |
 
 ---

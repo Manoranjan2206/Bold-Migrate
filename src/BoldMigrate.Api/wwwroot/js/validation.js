@@ -16,7 +16,7 @@ function inspectFlaggedReport(reportId) {
     return;
   }
 
-  if (typeof isCrystalRun === "function" && isCrystalRun()) {
+  if (typeof isConvertedRun === "function" && isConvertedRun()) {
     const filter = Number(r.fidelity?.noEquivalent || 0) > 0
       ? "noequivalent"
       : (Number(r.fidelity?.unmapped || 0) > 0
@@ -109,7 +109,7 @@ function filterValidationCards(filter) {
   if (typeof renderReportLibrary === "function") renderReportLibrary();
 }
 
-function getValidationStatusBadge(r, crystalRun = false) {
+function getValidationStatusBadge(r, convertedRun = false) {
   if (r.status === "Passed" || r.status === "Approved") {
     const dur = r.durationMs ? `${(r.durationMs / 1000).toFixed(1)}s` : "OK";
     return `<span class="pill ok" style="font-size:11px;font-weight:600;">Passed (${dur})</span>`;
@@ -120,17 +120,26 @@ function getValidationStatusBadge(r, crystalRun = false) {
   } else if (r.status === "Failed") {
     return `<span class="pill fail" style="font-size:11px;font-weight:600;cursor:pointer;" data-val-action="logs" data-report-id="${escapeHtml(r.reportId)}" title="Click to view render log">Render Error</span>`;
   }
-  if (crystalRun && (r.crystalPreviewThumbUrl || r.crystalDesignThumbUrl || r.conversionVerdict)) {
+  if (convertedRun && (r.crystalPreviewThumbUrl || r.crystalDesignThumbUrl)) {
     return `<span class="pill run" style="font-size:11px;font-weight:600;" title="Crystal conversion proof captured; browser render optional">Crystal Proof</span>`;
+  }
+  if (convertedRun && r.conversionVerdict) {
+    return `<span class="pill run" style="font-size:11px;font-weight:600;" title="Converted by Bold Migrate; browser render optional">Converted</span>`;
   }
   return `<span class="pill" style="font-size:11px;color:var(--br-text-muted);">Pending Check</span>`;
 }
 
-function buildUnifiedReportActionsHtml(r, crystalRun = false) {
+function buildUnifiedReportActionsHtml(r, convertedRun = false) {
   const safeId = escapeHtml(r.reportId);
-  const hasVisualOrProof = Boolean(r.screenshotUrl || crystalRun || r.crystalDesignThumbUrl || r.boldDesignerThumbUrl);
+  const crystalRun = typeof isCrystalRun === "function" && isCrystalRun();
+  const hasVisualOrProof = Boolean(r.screenshotUrl || convertedRun || r.crystalDesignThumbUrl || r.boldDesignerThumbUrl);
+  const compareTitle = crystalRun
+    ? "Compare Crystal vs Bold Design, Previews, Fidelity &amp; Evidence"
+    : convertedRun
+      ? "Review conversion fidelity and the converted RDL"
+      : "Compare source vs migrated render";
   const compareBtn = hasVisualOrProof
-    ? `<button type="button" class="btn2 btn-sm" data-val-action="compare" data-report-id="${safeId}" title="${crystalRun ? "Compare Crystal vs Bold Design, Previews, Fidelity &amp; Evidence" : "Compare source vs migrated render"}">Compare</button>`
+    ? `<button type="button" class="btn2 btn-sm" data-val-action="compare" data-report-id="${safeId}" title="${compareTitle}">Compare</button>`
     : "";
   const showLogItem = r.status === "Failed" || r.status === "DataSourceOffline";
   return `
@@ -142,7 +151,7 @@ function buildUnifiedReportActionsHtml(r, crystalRun = false) {
         <button type="button" class="btn-ghost btn-sm" style="padding:0 8px;height:32px;border:1px solid var(--br-border);" onclick="toggleValActionMenu(this, event)" aria-label="More report actions">···</button>
         <div class="bm-menu" role="menu">
           <button type="button" class="bm-menu-item" role="menuitem" data-val-action="validate" data-report-id="${safeId}">Run Visual Check</button>
-          <button type="button" class="bm-menu-item" role="menuitem" data-val-action="diff" data-report-id="${safeId}">${crystalRun ? "View Converted RDL" : "View RDL XML Diff"}</button>
+          <button type="button" class="bm-menu-item" role="menuitem" data-val-action="diff" data-report-id="${safeId}">${convertedRun ? "View Converted RDL" : "View RDL XML Diff"}</button>
           ${showLogItem ? `<button type="button" class="bm-menu-item" role="menuitem" data-val-action="logs" data-report-id="${safeId}">View Render Log</button>` : ""}
         </div>
       </div>
@@ -349,7 +358,9 @@ async function loadReportRdlDiff(report) {
       origEl.innerText = data.originalRdl
         || (isCrystalRun()
           ? "Source report is a Crystal Reports (.rpt) binary. Open 'Crystal Evidence' in Compare to inspect Extraction XML & Fidelity Ledger; the converted Bold Reports RDL is shown on the right."
-          : "The source RDL for this report is not available in staging. Re-run Step 1: Source & Target to stage it.");
+          : isOfficeRun()
+            ? `Source file is an Office ${getConvertedSourceExtLabel()} binary, which has no RDL form. Open 'Fidelity' in Compare to review how each construct was mapped; the converted Bold Reports RDL is shown on the right.`
+            : "The source RDL for this report is not available in staging. Re-run Step 1: Source & Target to stage it.");
     }
     if (xfrmEl) {
       xfrmEl.innerText = data.transformedRdl

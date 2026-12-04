@@ -12,5 +12,7 @@ public enum SourceKind
     SsrsSoap = 1,
     LocalRdlFolder = 2,
     CrystalFolder = 3,
-    CrystalUpload = 4
+    CrystalUpload = 4,
+    PowerPointUpload = 5,
+    WordUpload = 6
 }

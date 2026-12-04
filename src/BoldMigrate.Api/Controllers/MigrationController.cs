@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
 using BoldMigrate.Core;
 using BoldMigrate.Core.Common;
@@ -40,6 +40,7 @@ public class MigrationController : ControllerBase
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ICrystalConversionService _crystalConversion;
     private readonly CrystalExportService _crystalExports;
+    private readonly IOfficeConversionService _officeConversion;
 
     public MigrationController(
         IMigrationOrchestrator orchestrator,
@@ -55,7 +56,8 @@ public class MigrationController : ControllerBase
         IStagedReportRenderer stagedRenderer,
         IServiceScopeFactory scopeFactory,
         ICrystalConversionService crystalConversion,
-        CrystalExportService crystalExports)
+        CrystalExportService crystalExports,
+        IOfficeConversionService officeConversion)
     {
         _orchestrator = orchestrator;
         _store = store;
@@ -71,6 +73,7 @@ public class MigrationController : ControllerBase
         _scopeFactory = scopeFactory;
         _crystalConversion = crystalConversion;
         _crystalExports = crystalExports;
+        _officeConversion = officeConversion;
     }
 
     [HttpPost("runs")]
@@ -86,13 +89,17 @@ public class MigrationController : ControllerBase
         }
 
         var kind = req.SourceKind ?? SourceKind.SsrsRest;
-        var defaultName = kind is SourceKind.CrystalFolder or SourceKind.CrystalUpload
-            ? "Crystal Reports Migration"
-            : "SSRS Migration";
+        var defaultName = kind switch
+        {
+            SourceKind.CrystalFolder or SourceKind.CrystalUpload => "Crystal Reports Migration",
+            SourceKind.WordUpload or SourceKind.PowerPointUpload => OfficeConversionService.DisplayNameFor(kind),
+            _ => "SSRS Migration"
+        };
         var defaultUrl = kind switch
         {
             SourceKind.CrystalFolder => string.Empty,
             SourceKind.CrystalUpload => "uploaded-crystal-reports",
+            SourceKind.WordUpload or SourceKind.PowerPointUpload => OfficeConversionService.SourceServerLabelFor(kind),
             _ => "http://localhost/ReportServer"
         };
 
@@ -946,7 +953,7 @@ public class MigrationController : ControllerBase
         // A report counts as validated only when a measured validation result exists for it.
         var validatedCount = uploadedItems.Count(item => validatedReportIds.Contains(item.Id));
 
-        var isCrystalRun = run?.SourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload;
+        var isConvertedRun = run?.SourceKind.IsConverted() == true;
         var allReady = actuallyUploaded > 0
                        && validatedCount == actuallyUploaded
                        && awaitingReview == 0
@@ -998,7 +1005,7 @@ public class MigrationController : ControllerBase
             }
         };
 
-        if (!isCrystalRun)
+        if (!isConvertedRun)
         {
             gates.Add(new
             {
@@ -1017,7 +1024,7 @@ public class MigrationController : ControllerBase
             ready = allReady,
             gates,
             gateCount = gates.Count,
-            advisoryGates = isCrystalRun
+            advisoryGates = isConvertedRun
                 ? Array.Empty<string>()
                 : new[] { "URL compatibility shim configured" }
         });
@@ -2085,6 +2092,15 @@ public class MigrationController : ControllerBase
             return NotFound(new { available = false, reason = "Crystal preview PNG artifact was not captured for this report." });
         }
 
+        if (run.SourceKind.IsOffice())
+        {
+            return NotFound(new
+            {
+                available = false,
+                reason = "Converted Office documents have no source server render. Compare the staged RDL preview against the original document instead."
+            });
+        }
+
         if (string.IsNullOrWhiteSpace(run.SourceServerUrl))
             return NotFound(new { available = false, reason = "Source SSRS server URL is not configured (local-folder run)." });
 
@@ -2131,12 +2147,12 @@ public class MigrationController : ControllerBase
         if (report == null || report.RunId != id || report.ItemType != ItemType.Report)
             return NotFound(new { available = false, reason = "Report not found." });
 
-        if (run.SourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload)
+        if (run.SourceKind.IsConverted())
         {
             return NotFound(new
             {
                 available = false,
-                reason = "Source SSRS CSV comparison does not apply to Crystal Reports runs. Check Evidence and Preview Pages instead."
+                reason = "Source SSRS CSV comparison does not apply to converted Crystal or Office runs. Check Evidence and Preview Pages instead."
             });
         }
 
@@ -2414,6 +2430,130 @@ public class MigrationController : ControllerBase
 
         QueueBackgroundWork(id, EventCodes.ConvFail, "Crystal conversion", (orch, token) =>
             orch.StartConversionAsync(id, overrides, token));
+
+        return Accepted(new { status = "Converting", runId = id });
+    }
+
+    // -----------------------------------------------------------------------
+    // Word (.docx) & PowerPoint (.pptx) Source, Upload & Conversion
+    // -----------------------------------------------------------------------
+
+    [HttpPost("runs/{id:guid}/office/upload")]
+    [RequestSizeLimit(420_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 420_000_000)]
+    public async Task<IActionResult> UploadOfficeDocuments(
+        Guid id,
+        [FromQuery] string sourceKind,
+        [FromForm] List<IFormFile>? files,
+        CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+
+        if (!Enum.TryParse<SourceKind>(sourceKind, ignoreCase: true, out var parsedKind)
+            || !OfficeConversionService.IsOfficeSourceKind(parsedKind))
+        {
+            return BadRequest(new
+            {
+                success = false,
+                message = "sourceKind must be 'WordUpload' or 'PowerPointUpload'."
+            });
+        }
+
+        var allowed = OfficeConversionService.AllowedExtensions(parsedKind);
+        var formFiles = files is { Count: > 0 } ? files : Request.Form.Files.ToList();
+        if (formFiles.Count == 0)
+        {
+            return BadRequest(new
+            {
+                success = false,
+                runId = id,
+                uploadedCount = 0,
+                message = $"No {string.Join(" / ", allowed)} files supplied."
+            });
+        }
+
+        const long maxBatchBytes = 400L * 1024 * 1024;
+        long totalBytes = 0;
+
+        var buffered = new List<(string RawFileName, byte[] Content)>(formFiles.Count);
+        var preRejected = new List<OfficeRejectedUpload>();
+
+        foreach (var file in formFiles)
+        {
+            var rawName = file.FileName ?? string.Empty;
+            if (file.Length <= 0)
+            {
+                preRejected.Add(new OfficeRejectedUpload(rawName, "File is empty."));
+                continue;
+            }
+            if (file.Length > OfficeConversionService.MaxFileBytes)
+            {
+                preRejected.Add(new OfficeRejectedUpload(rawName,
+                    $"File exceeds the {OfficeConversionService.MaxFileBytes / (1024 * 1024)} MB limit."));
+                continue;
+            }
+            totalBytes += file.Length;
+            if (totalBytes > maxBatchBytes)
+            {
+                return BadRequest(new { success = false, runId = id, message = "Total upload exceeds the 400 MB batch limit." });
+            }
+
+            using var ms = new MemoryStream((int)file.Length);
+            await file.CopyToAsync(ms, ct);
+            buffered.Add((rawName, ms.ToArray()));
+        }
+
+        var staged = buffered.Count > 0
+            ? await _officeConversion.StageUploadedFilesAsync(id, parsedKind, buffered, ct)
+            : new OfficeUploadStageResult(id, parsedKind, 0, []);
+
+        var allRejected = preRejected.Concat(staged.RejectedFiles).ToList();
+        if (staged.UploadedCount == 0 && allRejected.Count > 0)
+        {
+            var reasonMsg = allRejected.Count == 1
+                ? allRejected[0].Reason
+                : $"{allRejected.Count} file(s) rejected: {allRejected[0].Reason}";
+            return BadRequest(new
+            {
+                success = false,
+                runId = id,
+                uploadedCount = 0,
+                message = reasonMsg,
+                rejectedFiles = allRejected
+            });
+        }
+
+        return Ok(new
+        {
+            success = true,
+            runId = id,
+            sourceKind = parsedKind.ToString(),
+            uploadedCount = staged.UploadedCount,
+            rejectedFiles = allRejected
+        });
+    }
+
+    [HttpPost("runs/{id:guid}/office/convert")]
+    public async Task<IActionResult> StartOfficeConversion(
+        Guid id,
+        [FromBody] OfficeConvertRequest? req,
+        CancellationToken ct)
+    {
+        var run = await _store.GetRunAsync(id, ct);
+        if (run == null) return NotFound();
+
+        if (!OfficeConversionService.IsOfficeSourceKind(run.SourceKind))
+        {
+            return BadRequest(new
+            {
+                success = false,
+                message = $"Run {id} is a '{run.SourceKind}' run, so there are no Office documents to convert."
+            });
+        }
+
+        var reportIds = req?.ReportIds;
+        QueueBackgroundWork(id, EventCodes.ConvFail, "Office document conversion", (orch, token) =>
+            orch.StartOfficeConversionAsync(id, reportIds, token));
 
         return Accepted(new { status = "Converting", runId = id });
     }
@@ -2706,6 +2846,8 @@ public record CrystalCredentialsRequest(
     string? AnthropicApiKey = null,
     bool ClearAnthropicKey = false,
     bool ClearDatabaseLogons = false);
+public record OfficeConvertRequest(List<Guid>? ReportIds = null);
+
 public record CrystalDiscoverFolderRequest(string FolderPath, bool Recursive = true, List<string>? DataFolders = null);
 public record CrystalConvertRequest(
     List<Guid>? ReportIds = null,

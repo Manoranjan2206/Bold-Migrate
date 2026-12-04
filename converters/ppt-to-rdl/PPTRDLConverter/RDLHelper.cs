@@ -4,12 +4,16 @@ using System.IO;
 using BoldReports.RDL.DOM;
 using System;
 using System.Linq;
+#if NETFRAMEWORK
+// Unused here, and only shipped in the .NET Framework assembly set referenced by the MVC app.
+// The Bold Migrate net10.0 worker compiles these same sources against the portable assemblies.
 using Syncfusion.XPS;
+using BoldReports.Data;
+#endif
 using System.Text;
 using BitMiracle.LibTiff.Classic;
 using System.Collections.Generic;
 using Syncfusion.XlsIO.Implementation.Charts;
-using BoldReports.Data;
 using Field = BoldReports.RDL.DOM.Field;
 using System.Reflection.Emit;
 using Syncfusion.XlsIO;
@@ -592,7 +596,15 @@ namespace PresentationToRDL
                 }
 
                 // Save to file
+#if NETFRAMEWORK
                 workbook.SaveAs(filePath);
+#else
+                // XlsIO for .NET Core/.NET saves through a stream rather than a file path.
+                using (FileStream workbookStream = new FileStream(filePath, FileMode.Create, FileAccess.Write))
+                {
+                    workbook.SaveAs(workbookStream);
+                }
+#endif
             }
         }
 

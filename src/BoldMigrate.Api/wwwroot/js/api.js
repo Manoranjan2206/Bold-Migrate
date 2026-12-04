@@ -518,6 +518,37 @@ const Api = {
     return data;
   },
 
+  // ---------------------------------------------------------------------------
+  // Word (.docx) & PowerPoint (.pptx) Upload and Conversion
+  // ---------------------------------------------------------------------------
+
+  async uploadOfficeDocuments(runId, sourceKind, formData) {
+    const res = await this.request(
+      `${this.baseUrl}/runs/${runId}/office/upload?sourceKind=${encodeURIComponent(sourceKind)}`,
+      { method: "POST", body: formData }
+    );
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const reason = data?.message || data?.rejectedFiles?.[0]?.reason;
+      throw new Error(reason || `Failed to upload documents (HTTP ${res.status}).`);
+    }
+    return data;
+  },
+
+  async convertOfficeDocuments(runId, options = {}) {
+    const body = {
+      reportIds: Array.isArray(options.reportIds) && options.reportIds.length > 0 ? options.reportIds : null
+    };
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/office/convert`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to start document conversion (HTTP ${res.status}).`);
+    return data;
+  },
+
   async getRunFidelity(runId) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/fidelity`);
     const data = await res.json().catch(() => null);

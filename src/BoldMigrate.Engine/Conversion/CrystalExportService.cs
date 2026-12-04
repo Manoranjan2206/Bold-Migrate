@@ -128,6 +128,18 @@ public class CrystalExportService
         return new UTF8Encoding(encoderShouldEmitUTF8Identifier: true).GetBytes(sb.ToString());
     }
 
+    /// <summary>
+    /// The export package is shared by every converted source kind (Crystal, PowerPoint, Word),
+    /// so the document title names the source the run actually came from.
+    /// </summary>
+    private static string SummaryTitleFor(SourceKind sourceKind) => sourceKind switch
+    {
+        SourceKind.PowerPointUpload => "PowerPoint Migration Summary",
+        SourceKind.WordUpload => "Word Migration Summary",
+        SourceKind.CrystalFolder or SourceKind.CrystalUpload => "Crystal Migration Summary",
+        _ => "Migration Summary"
+    };
+
     private static async Task<byte[]> BuildSummaryHtmlAsync(IMigrationStore store, MigrationRun run, CancellationToken ct)
     {
         var items = (await store.GetCatalogItemsAsync(run.Id, ItemType.Report, ct)).ToDictionary(i => i.Id);
@@ -137,7 +149,7 @@ public class CrystalExportService
 
         var sb = new StringBuilder();
         sb.Append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>")
-          .Append(E(run.Name)).Append(" — Crystal Migration Summary</title>")
+          .Append(E(run.Name)).Append(" — ").Append(E(SummaryTitleFor(run.SourceKind))).Append("</title>")
           .Append("<style>body{font:14px/1.45 'Segoe UI',system-ui,sans-serif;margin:24px;color:#1d2430}table{border-collapse:collapse;width:100%;margin-top:14px}th,td{border:1px solid #d9dee6;padding:6px 8px;text-align:left}th{background:#f5f7fa}</style>")
           .Append("</head><body><h1>").Append(E(run.Name)).Append("</h1>")
           .Append("<p>Source: ").Append(E(run.SourceKind.ToString())).Append(" &middot; ").Append(E(run.SourceFolderPath ?? run.SourceServerUrl)).Append("</p>")

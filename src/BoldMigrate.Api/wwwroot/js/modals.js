@@ -433,9 +433,9 @@ function showWidgetUnavailable(host, kind) {
 async function openInteractiveViewer(reportId, reportPath, mode = "staged", useSampleData = null) {
   const valRec = validationSummaryCache?.reports?.find(x => x.reportId === reportId);
   const libRec = (reportsCache || []).find(x => x.id === reportId);
-  const offlineCrystal = typeof isCrystalRun === "function" && isCrystalRun() && valRec?.status !== "Passed";
+  const offlineConverted = typeof isConvertedRun === "function" && isConvertedRun() && valRec?.status !== "Passed";
   const hasLegacyFileDb = typeof libRec?.dataSourceRefs === "string" && /\.mdb|\.accdb|dbf/i.test(libRec.dataSourceRefs);
-  const autoSample = mode === "staged" && useSampleData === null && (valRec?.status === "DataSourceOffline" || offlineCrystal || hasLegacyFileDb);
+  const autoSample = mode === "staged" && useSampleData === null && (valRec?.status === "DataSourceOffline" || offlineConverted || hasLegacyFileDb);
   const effectiveSample = mode === "staged" && Boolean(useSampleData ?? autoSample);
 
   window.__activeInspectReport = { reportId, reportPath, mode, useSampleData: effectiveSample };
@@ -771,18 +771,21 @@ async function openRdlDiffModal(reportId) {
   const origEl = document.getElementById("rdl-code-original");
   const xfrmEl = document.getElementById("rdl-code-transformed");
 
-  const crystalRun = isCrystalRun();
+  const convertedRun = isConvertedRun();
   const rep = validationSummaryCache?.reports?.find(x => x.reportId === reportId)
     || (reportsCache || []).find(x => x.id === reportId);
   if (titleEl) {
-    titleEl.innerText = crystalRun
+    titleEl.innerText = convertedRun
       ? `Converted RDL Preview — ${rep?.name || reportId}`
       : `RDL Source vs Transformed — ${rep?.name || reportId}`;
   }
   const leftPaneTitle = document.getElementById("rdl-pane-left-title");
   const rightPaneTitle = document.getElementById("rdl-pane-right-title");
-  if (leftPaneTitle) leftPaneTitle.innerText = crystalRun ? "Source Crystal (.rpt)" : "Original Source RDL";
-  if (rightPaneTitle) rightPaneTitle.innerText = crystalRun ? "Converted Bold Reports RDL" : "Transformed / Staged RDL";
+  const sourcePaneLabel = isCrystalRun()
+    ? "Source Crystal (.rpt)"
+    : isOfficeRun() ? `Source Office (${getConvertedSourceExtLabel()})` : "Original Source RDL";
+  if (leftPaneTitle) leftPaneTitle.innerText = sourcePaneLabel;
+  if (rightPaneTitle) rightPaneTitle.innerText = convertedRun ? "Converted Bold Reports RDL" : "Transformed / Staged RDL";
   if (origEl) origEl.innerText = "Loading RDL...";
   if (xfrmEl) xfrmEl.innerText = "Loading RDL...";
   if (modal) modal.style.display = "flex";
@@ -898,9 +901,11 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
   const valRec = validationSummaryCache?.reports?.find(x => x.reportId === reportId);
   const libRec = (reportsCache || []).find(x => x.id === reportId);
   const crystalRun = isCrystalRun();
+  const officeRun = typeof isOfficeRun === "function" && isOfficeRun();
+  const convertedRun = crystalRun || officeRun;
   const r = valRec || (libRec ? { reportId: libRec.id, name: libRec.name, path: libRec.path, screenshotUrl: null } : null);
 
-  if (!crystalRun && (!r || !r.screenshotUrl)) {
+  if (!convertedRun && (!r || !r.screenshotUrl)) {
     showToast("Run Step 2 visual verification on this report first to capture its snapshot.");
     return;
   }
@@ -923,10 +928,18 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
     el.style.display = crystalRun ? "inline-flex" : "none";
   });
   document.querySelectorAll("#modal-visual-compare .cmp-ssrs-only").forEach(el => {
-    el.style.display = crystalRun ? "none" : "inline-flex";
+    el.style.display = convertedRun ? "none" : "inline-flex";
   });
+  // Office runs keep a fidelity ledger but produce none of the Crystal design/preview/evidence
+  // artifacts, so only the Fidelity chip (and its divider) is revealed for them.
+  if (officeRun) {
+    document.querySelectorAll("#modal-visual-compare .cmp-divider-v.cmp-crystal-only")
+      .forEach(el => { el.style.display = "inline-block"; });
+    const fidelityChip = document.getElementById("cmp-mode-fidelity");
+    if (fidelityChip) fidelityChip.style.display = "inline-flex";
+  }
   const ssrsSnapBtn = document.getElementById("btn-cmp-ssrs-snap");
-  if (ssrsSnapBtn) ssrsSnapBtn.style.display = crystalRun ? "none" : "inline-flex";
+  if (ssrsSnapBtn) ssrsSnapBtn.style.display = convertedRun ? "none" : "inline-flex";
 
   const modal = document.getElementById("modal-visual-compare");
   const titleEl = document.getElementById("cmp-modal-title");
@@ -987,7 +1000,7 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
         });
       }
     } catch { }
-  } else if (r.screenshotUrl) {
+  } else if (r.screenshotUrl && !officeRun) {
     __cmpVisualPairs.push({
       id: "playwright",
       label: "Browser Render",
@@ -998,7 +1011,10 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
     });
   }
 
-  const defaultMode = initialMode || (__cmpVisualPairs.length > 0 ? (crystalRun && !crystalHasPreviewPair && crystalHasDesignerPair ? "crystal-design" : "swipe") : "crystal-design");
+  const defaultMode = initialMode
+    || (__cmpVisualPairs.length > 0
+      ? (crystalRun && !crystalHasPreviewPair && crystalHasDesignerPair ? "crystal-design" : "swipe")
+      : (officeRun ? "fidelity" : "crystal-design"));
 
   if (__cmpVisualPairs.length > 0) {
     selectCompareVisualPair(__cmpVisualPairs[0].id);

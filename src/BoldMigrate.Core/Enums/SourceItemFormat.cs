@@ -14,5 +14,7 @@ public enum SourceItemFormat
     Rds = 3,
     Rsds = 4,
     Rsd = 5,
-    Resource = 6
+    Resource = 6,
+    Pptx = 7,
+    Docx = 8
 }

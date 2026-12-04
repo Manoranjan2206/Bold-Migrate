@@ -31,6 +31,13 @@ Converting SAP Crystal Reports (`.rpt`) files relies on native Windows print-eng
    - **.NET 8+ Runtime & Edge/Chrome:** Required for `BoldDesignerHost.exe` (`Conversion.DesignerMode = auto/host`) and optional `RptToRdlAi.exe`. If omitted, set `Conversion.DesignerMode = none` (or `auto` falls back gracefully).
    - **SQL Server LocalDB (Optional):** Used by Phase 2 CSV sample-data seeding (`CrystalPreview.exe`) when reports reference CSV folders (`Conversion.DataFolders`).
 
+### Word (.docx) & PowerPoint (.pptx) Converter Workers
+Word and PowerPoint conversion runs out-of-process in two `net10.0` worker executables, `BoldMigrate.Workers.Word.exe` and `BoldMigrate.Workers.Ppt.exe` (see ADR-005). They need no SAP runtime, no GAC registration and no license beyond the Bold Reports key already used for RDL validation, but they must be deployed alongside the host:
+- `OfficeWorkerLocator` searches, in order: an explicit directory, `BOLDMIGRATE_OFFICE_WORKER_DIR`, `<AppBase>/office-workers/`, `<AppBase>/`, then repository `src/BoldMigrate.Workers.{Word,Ppt}/bin/{Release,Debug}` directories.
+- If neither executable is found, the run is blocked with `OFC-004` rather than failing obscurely; SSRS, `.rdl` and Crystal workflows are unaffected.
+- Each worker carries its own converter's assembly set (Syncfusion `16.1200.x` for Word, `28.2.3` for PowerPoint). Deploy each worker's output directory whole — do not merge them into one folder.
+- Upload ceilings are 100 MB per document and 400 MB per batch, enforced in both `MigrationController` and `OfficeConversionService`.
+
 ---
 
 ## 2. Running in Docker (SSRS / RDL Estates)
@@ -155,6 +162,7 @@ Degraded checks return `Degraded` (HTTP 200 in default ASP.NET Core configuratio
 ### Error Catalogue Quick Reference (`ErrorCatalogue.cs`)
 - `SRC-001`..`SRC-010`: Source SSRS unreachable, 401/403, Kerberos double-hop (`SRC-004`), SSRS 2016 `/api/v1.0` fallback (`SRC-005`), unsupported SSRS 2008 (`SRC-006`), Basic auth over plain HTTP blocked (`SRC-007`), custom security extension (`SRC-008`), throttling (`SRC-009`), invalid `.rpt` OLE compound document skipped (`SRC-010`).
 - `CRY-001`..`CRY-004`: Non-Windows host (`CRY-001`), SAP Crystal runtime missing from GAC (`CRY-002`), missing worker binary matching runtime bitness (`CRY-003`), `crpe32.dll` STA load failure (`CRY-004`).
+- `OFC-001`..`OFC-004`: Uploaded Word/PowerPoint document unreadable, corrupt, password-protected or renamed from another format (`OFC-001`); converter produced no RDL definition (`OFC-002`); Office worker process faulted, timed out or exited unexpectedly (`OFC-003`); no Office worker executable found (`OFC-004`, set `BOLDMIGRATE_OFFICE_WORKER_DIR`).
 - `LIC-001`: Bold Reports license key missing, expired, or invalid for Crystal RDL validation.
 - `DST-001`..`DST-004`: Bold Reports 401/403/400/quota failures.
 - `CRED-001`..`CRED-003`: Database connection test failure, unparseable connection string, vault failure.
@@ -165,7 +173,7 @@ Degraded checks return `Degraded` (HTTP 200 in default ASP.NET Core configuratio
 ### Catalogued Event Codes (`EventCodes.cs`)
 - **Run & Connection:** `RUN-START`, `RUN-RESUME`, `RUN-STEP`, `RUN-ABANDON`, `RUN-COMPLETE`, `CONN-PROBE`, `CONN-OK`, `CONN-FAIL`, `CONN-FALLBACK`
 - **Discovery & Transform:** `DISC-START`, `DISC-COMPLETE`, `DISC-ITEM`, `DISC-DOWNLOAD`, `DISC-SKIP`, `DISC-THROTTLE`, `DISC-PARTIAL`, `DISC-ERROR`, `XFRM-START`, `XFRM-COMPLETE`, `XFRM-RULE`, `XFRM-ATTEMPT`, `XFRM-GIVEUP`, `XFRM-BLOCK`, `XFRM-RULES-LOAD`, `XFRM-RULES-STALE`, `XFRM-ERROR`
-- **Crystal Conversion & Fidelity:** `CONV-START`, `CONV-DONE`, `CONV-PASSTHROUGH`, `CONV-GAPS`, `CONV-FAIL`, `CONV-TIMEOUT`, `CONV-PREFLIGHT`, `CONV-AI-ATTEMPT`, `FID-RECORDED`
+- **Conversion & Fidelity (Crystal, Word & PowerPoint):** `CONV-START`, `CONV-DONE`, `CONV-PASSTHROUGH`, `CONV-GAPS`, `CONV-FAIL`, `CONV-TIMEOUT`, `CONV-PREFLIGHT` (Crystal only), `CONV-AI-ATTEMPT` (Crystal only), `FID-RECORDED`
 - **Upload, Validation, Cutover & Security:** `UPLD-STAGE`, `UPLD-ITEM`, `UPLD-RETRY`, `UPLD-FAIL`, `UPLD-DUPLICATE`, `UPLD-PAUSE`, `UPLD-RESUME`, `UPLD-PAUSED`, `UPLD-GATE-SKIP`, `UPLD-ERROR`, `RETRY-ERROR`, `VALD-CALIBRATE`, `VALD-FONT-GAP`, `VALD-RENDER`, `VALD-RESULT`, `VALD-PAGE-COUNT`, `VALD-FAIL`, `VALD-APPROVE`, `VALD-FLAG`, `VALD-START`, `VALD-NO-STAGED-FILE`, `VALD-NO-SOURCE-RENDER`, `VALD-NO-DEST-RENDER`, `VALD-STAGED-RENDER-ERR`, `VALD-ERROR`, `PERM-READ`, `PERM-UNMATCHED`, `PERM-APPLY`, `CUT-DELTA`, `CUT-DELTA-EDIT`, `CUT-GATE-WAIVE`, `CUT-REPORT`, `SHIM-ENABLE`, `SHIM-HIT`, `SHIM-MISS`, `SEC-REDACT`, `SEC-CRED-CLEAR`
 
 ### Support Bundle (`DiagnosticsController`)
@@ -173,6 +181,7 @@ Download `GET /api/diagnostics/runs/{id}/support-bundle` to obtain a secret-reda
 - `run.json`
 - `reports.json`
 - `audit-events.json`
-- *(When `SourceKind` is `CrystalFolder` or `CrystalUpload`)*: `fidelity-findings.json` and `crystal-preflight.json`
+- *(On any converted run — `CrystalFolder`, `CrystalUpload`, `WordUpload`, `PowerPointUpload`)*: `fidelity-findings.json`
+- *(Crystal runs only)*: `crystal-preflight.json`
 
-Staged `.rdl`/`.rpt` files, rendered report output, and credentials are never included in support bundles.
+Staged `.rdl`/`.rpt`/`.docx`/`.pptx` files, rendered report output, and credentials are never included in support bundles.

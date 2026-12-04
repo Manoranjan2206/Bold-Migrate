@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BoldMigrate.Core;
@@ -144,7 +144,7 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             }
 
             var runId = Guid.NewGuid();
-            var isCrystal = sourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload;
+            var isCrystal = sourceKind.IsCrystal();
             var run = new MigrationRun
             {
                 Id = runId,
@@ -153,7 +153,11 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
                 CurrentStep = 1,
                 SourceKind = sourceKind,
                 SourceServerUrl = sourceUrl,
-                SourceVersion = isCrystal ? "SAP Crystal Reports (.rpt)" : "SSRS 2022",
+                SourceVersion = isCrystal
+                    ? "SAP Crystal Reports (.rpt)"
+                    : sourceKind.IsOffice()
+                        ? OfficeConversionService.SourceVersionFor(sourceKind)
+                        : "SSRS 2022",
                 SourceApi = SourceApi.RestV2,
                 CredentialMode = _credStore.ActiveMode,
                 CreatedUtc = DateTime.UtcNow,
@@ -532,6 +536,34 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             using var scope = _scopeFactory.CreateScope();
             var crystalService = scope.ServiceProvider.GetRequiredService<ICrystalConversionService>();
             await crystalService.ConvertCrystalRunAsync(runId, overrides?.ReportIds, overrides, ct);
+        }
+        finally
+        {
+            execLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Converts a Word or PowerPoint upload run to RDL through the out-of-process Office workers.
+    /// Takes the same per-run execution lock as every other long-running phase, so a run never
+    /// converts twice concurrently.
+    /// </summary>
+    public async Task StartOfficeConversionAsync(
+        Guid runId,
+        IReadOnlyCollection<Guid>? reportIds = null,
+        CancellationToken ct = default)
+    {
+        var execLock = GetExecutionLock(runId);
+        if (!await execLock.WaitAsync(0, ct))
+        {
+            return;
+        }
+
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var officeService = scope.ServiceProvider.GetRequiredService<IOfficeConversionService>();
+            await officeService.ConvertOfficeRunAsync(runId, reportIds, ct);
         }
         finally
         {

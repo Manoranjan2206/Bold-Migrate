@@ -1,4 +1,4 @@
-using System.IO.Compression;
+﻿using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using BoldMigrate.Core.Configuration;
@@ -62,8 +62,8 @@ public class DiagnosticsController : ControllerBase
                 await writer.WriteAsync(Redactor.RedactSecrets(JsonSerializer.Serialize(audits, PrettyJson)));
             }
 
-            // 4. Crystal fidelity findings & preflight diagnostics when SourceKind is Crystal
-            if (run.SourceKind is SourceKind.CrystalFolder or SourceKind.CrystalUpload)
+            // 4. Fidelity findings for every converted run, plus Crystal preflight diagnostics.
+            if (run.SourceKind.IsConverted())
             {
                 var findings = await _store.GetFidelityFindingsByRunAsync(id, ct);
                 var findingsEntry = archive.CreateEntry("fidelity-findings.json");
@@ -71,7 +71,10 @@ public class DiagnosticsController : ControllerBase
                 {
                     await writer.WriteAsync(Redactor.RedactSecrets(JsonSerializer.Serialize(findings, PrettyJson)));
                 }
+            }
 
+            if (run.SourceKind.IsCrystal())
+            {
                 var preflight = await _preflight.RunPreflightAsync(
                     run.SourceKind, run.SourceFolderPath, _settings.AllowedLocalFolderRoots, ct);
                 var preflightEntry = archive.CreateEntry("crystal-preflight.json");

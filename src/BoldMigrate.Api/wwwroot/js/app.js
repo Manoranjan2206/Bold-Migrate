@@ -26,15 +26,24 @@ let latestPollCache = null;
 function getRunEntryMode(run) {
   if (!run) return "live";
   if (isCrystalSourceKind(run.sourceKind)) return "crystal";
+  if (run.sourceKind === "PowerPointUpload") return "powerpoint";
+  if (run.sourceKind === "WordUpload") return "word";
   if (run.sourceKind === "LocalRdlFolder") return "folder";
   return "live";
 }
 
 function getModeDisplayLabel(mode) {
   if (mode === "crystal") return "Crystal Reports (.rpt)";
+  if (mode === "powerpoint") return "PowerPoint (.pptx)";
+  if (mode === "word") return "Word (.docx)";
   if (mode === "folder") return "Local .RDL Folder";
   if (mode === "scan") return "Quick .RDL Scan";
   return "SSRS Server";
+}
+
+// Modes whose report definitions come out of a Bold Migrate converter rather than a report server.
+function isConvertedMode(mode) {
+  return mode === "crystal" || mode === "powerpoint" || mode === "word";
 }
 
 function getRunDisplayName(run) {
@@ -43,6 +52,9 @@ function getRunDisplayName(run) {
   const raw = (run.name || "").trim();
   if (mode === "crystal") {
     return (raw && !/ssrs|migration run/i.test(raw)) ? raw : "Crystal Reports (.rpt)";
+  }
+  if (mode === "powerpoint" || mode === "word") {
+    return (raw && !/ssrs|migration run/i.test(raw)) ? raw : getModeDisplayLabel(mode);
   }
   if (mode === "folder") {
     return (raw && !/ssrs|migration run/i.test(raw)) ? raw : "Local .RDL Folder";
@@ -54,11 +66,15 @@ function formatRunSourceSummary(run) {
   if (!run) return "";
   if (run.sourceFolderPath) return run.sourceFolderPath;
   if (run.sourceServerUrl === "uploaded-crystal-reports") return "Uploaded .rpt files";
+  if (run.sourceServerUrl === "uploaded-powerpoint-decks") return "Uploaded .pptx decks";
+  if (run.sourceServerUrl === "uploaded-word-documents") return "Uploaded .docx documents";
   return run.sourceServerUrl || "";
 }
 
 function getDefaultRunMetaForMode(mode) {
   if (mode === "crystal") return { name: "Crystal Reports Migration", kind: "CrystalUpload" };
+  if (mode === "powerpoint") return { name: "PowerPoint Migration", kind: "PowerPointUpload" };
+  if (mode === "word") return { name: "Word Document Migration", kind: "WordUpload" };
   if (mode === "folder") return { name: "Local .RDL Folder", kind: "LocalRdlFolder" };
   return { name: "SSRS Server Migration", kind: "SsrsRest" };
 }
@@ -89,7 +105,7 @@ async function selectMigrationType(mode, focusTab = true) {
       await refreshConnectionsState();
       await refreshLibraryState();
       await refreshDashboardState();
-    } else if (!hasProgress && (isCrystalRun() !== (mode === "crystal") || /ssrs|migration run/i.test(currentRun.name || ""))) {
+    } else if (!hasProgress && (activeMode !== mode || /ssrs|migration run/i.test(currentRun.name || ""))) {
       currentRun = await Api.createOrGetRun(meta.name, "", true, meta.kind);
       resetLocalRunState();
     }
@@ -151,7 +167,7 @@ function showMigrationModeChooser(poll = null) {
       const titleEl = document.getElementById("s1-resume-title");
       const descEl = document.getElementById("s1-resume-desc");
       if (pillEl) {
-        pillEl.className = mode === "crystal" ? "pill orange" : "pill";
+        pillEl.className = isConvertedMode(mode) ? "pill orange" : "pill";
         pillEl.textContent = getModeDisplayLabel(mode);
       }
       if (titleEl) {
@@ -175,7 +191,8 @@ function showMigrationModeChooser(poll = null) {
 }
 
 function syncTrackCopy(explicitMode = null) {
-  const mode = explicitMode || (sourceModeSelected ? currentSourceEntryMode : (isCrystalRun() ? "crystal" : (currentRun?.sourceKind === "LocalRdlFolder" ? "folder" : "live")));
+  const mode = explicitMode || (sourceModeSelected ? currentSourceEntryMode : getRunEntryMode(currentRun));
+  const converted = isConvertedMode(mode);
   const crystal = mode === "crystal";
   const folder = mode === "folder";
 
@@ -183,12 +200,14 @@ function syncTrackCopy(explicitMode = null) {
   if (assessSub) {
     assessSub.textContent = crystal
       ? "Review Crystal fidelity & design proofs, inspect or edit converted RDL, and choose reports to publish."
-      : "Review compatibility readiness, verify visual output, edit RDL if needed, and choose reports to publish.";
+      : (converted
+        ? "Review the fidelity ledger, inspect or edit the converted RDL, and choose reports to publish."
+        : "Review compatibility readiness, verify visual output, edit RDL if needed, and choose reports to publish.");
   }
 
   const pubSub = document.getElementById("publish-subtitle");
   if (pubSub) {
-    pubSub.textContent = crystal
+    pubSub.textContent = converted
       ? "Publish converted reports to Bold Reports Server, export RDL/HTML/CSV packages, or finalize cutover."
       : "Publish in dependency order (Folders → Data Sources → Shared Datasets → Reports), or finalize cutover.";
   }
@@ -197,16 +216,20 @@ function syncTrackCopy(explicitMode = null) {
   if (dsSub) {
     dsSub.textContent = crystal
       ? "Optional database logins or connection overrides for converted Crystal report sources."
-      : (folder
-        ? "Validate & store SQL/DB credentials required by local .rds/.rsds data sources."
-        : "SSRS never exposes saved database passwords. Validate & store credentials for SQL login sources.");
+      : (converted
+        ? "Converted documents embed their own data; database logins are only needed if you add data sources later."
+        : (folder
+          ? "Validate & store SQL/DB credentials required by local .rds/.rsds data sources."
+          : "SSRS never exposes saved database passwords. Validate & store credentials for SQL login sources."));
   }
 
   const dsEmpty = document.getElementById("drawer-ds-empty-row");
   if (dsEmpty) {
     dsEmpty.textContent = crystal
       ? "No external shared data sources required; Crystal connections are embedded inside each converted report."
-      : "No data sources discovered yet. Complete Step 1: Source & Target first.";
+      : (converted
+        ? "No external shared data sources required; converted documents embed their data inside each report."
+        : "No data sources discovered yet. Complete Step 1: Source & Target first.");
   }
 }
 
@@ -216,6 +239,37 @@ function isCrystalSourceKind(sourceKind) {
 
 function isCrystalRun() {
   return isCrystalSourceKind(currentRun?.sourceKind);
+}
+
+function isOfficeSourceKind(sourceKind) {
+  return sourceKind === "PowerPointUpload" || sourceKind === "WordUpload";
+}
+
+function isOfficeRun() {
+  return isOfficeSourceKind(currentRun?.sourceKind);
+}
+
+// True for every run whose RDL came out of a Bold Migrate converter (Crystal, PowerPoint, Word)
+// rather than from a live report server. Use this for conversion-ledger behaviour; keep
+// isCrystalRun() for anything that depends on Crystal-only artifacts (design/preview proofs).
+function isConvertedRun() {
+  return isCrystalRun() || isOfficeRun();
+}
+
+// Human-readable noun for the artefacts a run converts, used in Step 1/2/3 copy.
+function getConvertedSourceNoun(mode, plural) {
+  const resolved = mode || getRunEntryMode(currentRun);
+  if (resolved === "powerpoint") return plural ? "presentations" : "presentation";
+  if (resolved === "word") return plural ? "documents" : "document";
+  return plural ? "reports" : "report";
+}
+
+// Short label for the uploaded file type a converted run consumes.
+function getConvertedSourceExtLabel(mode) {
+  const resolved = mode || getRunEntryMode(currentRun);
+  if (resolved === "powerpoint") return ".pptx";
+  if (resolved === "word") return ".docx";
+  return ".rpt";
 }
 
 function sanitizeExternalUrl(url) {
@@ -770,6 +824,9 @@ function startPoller() {
         if (currentTab === "connections" && typeof refreshCrystalConversionProgress === "function") {
           refreshCrystalConversionProgress(poll);
         }
+        if (currentTab === "connections" && typeof refreshOfficeConversionProgress === "function") {
+          refreshOfficeConversionProgress(poll);
+        }
         if (currentTab === "assess") {
           refreshDashboardState(poll);
         }
@@ -848,7 +905,7 @@ function updateJourneyBadges(poll) {
     ? "Cutover Complete"
     : (reportsUploaded > 0
       ? `${reportsUploaded}/${reportsTotal || 0} Uploaded`
-      : (isCrystalRun() ? "Upload & Export Package" : "Upload & URL Shim"));
+      : (isConvertedRun() ? "Upload & Export Package" : "Upload & URL Shim"));
 
   const topbarStatus = document.getElementById("topbar-run-status");
   const topbarDot = document.getElementById("topbar-pulse-dot");

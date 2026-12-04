@@ -30,6 +30,12 @@ public static class ErrorCatalogue
     public const string Cry004 = "CRY-004";
     public const string Lic001 = "LIC-001";
 
+    // Office Document Conversion Errors (OFC)
+    public const string Ofc001 = "OFC-001";
+    public const string Ofc002 = "OFC-002";
+    public const string Ofc003 = "OFC-003";
+    public const string Ofc004 = "OFC-004";
+
     // Destination Server Errors (DST)
     public const string Dst001 = "DST-001";
     public const string Dst002 = "DST-002";
@@ -140,6 +146,28 @@ public static class ErrorCatalogue
             "Licensing",
             "Bold Reports license key is missing, expired, or invalid",
             "A valid Bold Reports license key was not found for Crystal RDL verification. Bold Reports requires an active license to validate converted RDL output and capture previews. Add your Bold Reports license key in the Crystal credentials setup and run preflight again."),
+
+        // Office Document Conversion
+        [Ofc001] = new(
+            Ofc001,
+            "Office Conversion",
+            "An uploaded Word or PowerPoint document could not be read",
+            "The file '{fileName}' could not be opened as an Office document. It may be corrupt, password protected, or renamed from another format. Re-save it in Word or PowerPoint and upload it again."),
+        [Ofc002] = new(
+            Ofc002,
+            "Office Conversion",
+            "The converter finished without producing an RDL definition",
+            "We read '{fileName}' but the converter produced no report definition. The document may contain only unsupported content, such as a single embedded object. Simplify the document or convert its content by hand."),
+        [Ofc003] = new(
+            Ofc003,
+            "Office Conversion",
+            "The Office converter worker process failed or exited unexpectedly",
+            "The Office converter stopped while converting '{fileName}'. Check the run log for the underlying error, then retry the conversion."),
+        [Ofc004] = new(
+            Ofc004,
+            "Office Conversion",
+            "No Office converter worker executable was found",
+            "The Word and PowerPoint converter workers were not found next to Bold Migrate. Build or deploy BoldMigrate.Workers.Word and BoldMigrate.Workers.Ppt, or set BOLDMIGRATE_OFFICE_WORKER_DIR to the folder holding them, then retry."),
 
         // Destination
         [Dst001] = new(

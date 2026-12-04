@@ -67,14 +67,14 @@ async function refreshLibraryState() {
     renderAssessmentTiles();
     updateSelectedCountUI();
 
-    if (isCrystalRun()) {
+    if (isConvertedRun()) {
       await loadRunFidelity();
     } else {
       resetFidelityState();
     }
     const assessSub = document.getElementById("assess-subtitle");
     if (assessSub) {
-      assessSub.textContent = isCrystalRun()
+      assessSub.textContent = isConvertedRun()
         ? "Review conversion fidelity, verify visuals or design diffs, edit RDL if needed, and choose reports to publish."
         : "Review compatibility readiness, verify visuals, edit RDL if needed, and choose reports to publish.";
     }
@@ -124,7 +124,9 @@ function renderAssessmentTiles() {
     mainEl.innerText = "No reports loaded yet";
     subEl.innerText = isCrystalRun()
       ? "Upload .rpt files or scan a folder in Step 1."
-      : "Discover or import reports in Step 1.";
+      : isOfficeRun()
+        ? `Upload ${getConvertedSourceExtLabel()} files in Step 1.`
+        : "Discover or import reports in Step 1.";
     renderFlaggedReportsList();
     return;
   }
@@ -227,6 +229,7 @@ function renderReportLibrary() {
     footerStatus.innerText = `${reportsCache.length} ${rLabel} across ${folderCount} ${fLabel} · ${verifiedCount} verified.`;
   }
 
+  const convertedRun = isConvertedRun();
   const crystalRun = isCrystalRun();
 
   const buildRowModel = (r) => {
@@ -266,7 +269,7 @@ function renderReportLibrary() {
 
     let proofLine = `<div style="margin-top:3px;">${compatText}</div>`;
     let crystalRateBadge = "";
-    if (crystalRun) {
+    if (convertedRun) {
       const verdict = valRecord.conversionVerdict || (isConverting ? "Converting..." : "");
       const hasRate = valRecord.conversionRate !== undefined && valRecord.conversionRate !== null;
       const rateLabel = hasRate ? `${Number(valRecord.conversionRate).toFixed(1).replace(/\.0$/, "")}%` : "";
@@ -289,10 +292,10 @@ function renderReportLibrary() {
     }
 
     const valBadge = typeof getValidationStatusBadge === "function"
-      ? getValidationStatusBadge(valRecord, crystalRun)
+      ? getValidationStatusBadge(valRecord, convertedRun)
       : "";
     const actionsHtml = typeof buildUnifiedReportActionsHtml === "function"
-      ? buildUnifiedReportActionsHtml(valRecord, crystalRun)
+      ? buildUnifiedReportActionsHtml(valRecord, convertedRun)
       : `<button type="button" class="btn2 btn-sm" data-val-action="viewer" data-report-id="${escapeHtml(r.id)}">Preview</button>`;
 
     const thumbUrl = valRecord.screenshotUrl || valRecord.crystalPreviewThumbUrl || valRecord.crystalDesignThumbUrl;
@@ -377,7 +380,7 @@ function renderReportLibrary() {
       } else {
         thumbHtml = `
           <div style="height:105px;width:100%;background:var(--br-surface-alt);border-bottom:1px solid var(--br-border);display:flex;align-items:center;justify-content:center;color:var(--br-text-subtle);font-size:12px;padding:0 12px;text-align:center;">
-            ${crystalRun ? "Crystal proof ready — click Compare" : "Pending visual verification"}
+            ${crystalRun ? "Crystal proof ready — click Compare" : convertedRun ? "Fidelity ledger ready — click Compare" : "Pending visual verification"}
           </div>`;
       }
 
@@ -610,7 +613,7 @@ function renderFlaggedReportsList() {
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <span class="pill ${r.bucket === "Blocked" ? "fail" : "warn"}">${r.bucket === "Blocked" ? "Blocked" : "Needs Review"}</span>
-          <button type="button" class="btn2 btn-sm" data-flagged-action="inspect" data-report-id="${escapeHtml(r.id)}" title="${isCrystalRun() ? "Open Fidelity Ledger to inspect flagged constructs and guidance" : "Inspect flagged issues and RDL XML diff"}">Inspect</button>
+          <button type="button" class="btn2 btn-sm" data-flagged-action="inspect" data-report-id="${escapeHtml(r.id)}" title="${isConvertedRun() ? "Open Fidelity Ledger to inspect flagged constructs and guidance" : "Inspect flagged issues and RDL XML diff"}">Inspect</button>
           <button type="button" class="btn2 btn-sm" data-flagged-action="designer" data-report-id="${escapeHtml(r.id)}" title="Edit converted report in Bold Reports Designer">Edit</button>
         </div>
       </div>
@@ -632,10 +635,10 @@ async function recheckEstate() {
     "Re-evaluating...",
     "Re-running Compatibility Assessment",
     async () => {
-      if (isCrystalRun()) {
+      if (isConvertedRun()) {
         await Api.reclassifyRun(currentRun.id);
         await refreshLibraryState();
-        showToast("Crystal classification and fidelity summary refreshed.");
+        showToast("Conversion classification and fidelity summary refreshed.");
         return;
       }
       await Api.checkEstate(currentRun.id);
@@ -662,12 +665,19 @@ function getFidelityStatusMeta(status) {
 }
 
 async function loadRunFidelity() {
-  if (!currentRun || !isCrystalRun()) return;
+  if (!currentRun || !isConvertedRun()) return;
   const card = document.getElementById("assess-fidelity-card");
   const tbody = document.getElementById("assess-fidelity-tbody");
   if (!card || !tbody) return;
 
   card.style.display = "block";
+  const titleEl = document.getElementById("assess-fidelity-title");
+  if (titleEl) {
+    const mode = getRunEntryMode(currentRun);
+    titleEl.textContent = mode === "crystal"
+      ? "Crystal Construct Fidelity"
+      : `${getModeDisplayLabel(mode)} Construct Fidelity`;
+  }
   const csvLink = document.getElementById("btn-export-fidelity-csv");
   const htmlLink = document.getElementById("btn-export-summary-html");
   if (csvLink) csvLink.href = Api.getCrystalExportUrl(currentRun.id, "fidelity.csv");
