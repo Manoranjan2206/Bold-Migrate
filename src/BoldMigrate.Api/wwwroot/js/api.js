@@ -188,6 +188,15 @@ const Api = {
     return await res.json();
   },
 
+  // Re-scans this machine for a key a local Claude install already has. A POST because it may
+  // run the operator's own apiKeyHelper command; the key is used server-side, never returned.
+  async detectLocalClaudeKey() {
+    const res = await this.request(`${this.baseUrl}/ai/detect-local-key`, { method: "POST" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `The local key scan could not run (HTTP ${res.status})`);
+    return data;
+  },
+
   async saveAiCredentials(payload) {
     const res = await this.request(`${this.baseUrl}/ai/credentials`, {
       method: "POST",

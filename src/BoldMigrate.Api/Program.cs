@@ -117,6 +117,11 @@ builder.Services.AddHttpClient(BoldMigrate.Engine.Ai.AiProviderFactory.HttpClien
     client.Timeout = Timeout.InfiniteTimeSpan;
     client.DefaultRequestHeaders.UserAgent.ParseAdd("BoldMigrate/1.0");
 });
+// Singleton so the five-minute scan cache — and any apiKeyHelper command behind it — is paid for
+// once per process rather than once per request.
+builder.Services.AddSingleton<BoldMigrate.Engine.Ai.LocalClaudeKeyLocator>(sp =>
+    new BoldMigrate.Engine.Ai.LocalClaudeKeyLocator(
+        sp.GetService<ILogger<BoldMigrate.Engine.Ai.LocalClaudeKeyLocator>>()));
 builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiProviderFactory>();
 builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiVisualValidator>();
 

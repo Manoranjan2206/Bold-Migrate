@@ -14,14 +14,20 @@ public sealed class AiProviderFactory
     private readonly IHttpClientFactory _httpFactory;
     private readonly ICredentialStore _credentials;
     private readonly MigrationSettings _settings;
+    private readonly LocalClaudeKeyLocator? _localClaude;
 
     public const string HttpClientName = "bm-ai";
 
-    public AiProviderFactory(IHttpClientFactory httpFactory, ICredentialStore credentials, MigrationSettings settings)
+    public AiProviderFactory(
+        IHttpClientFactory httpFactory,
+        ICredentialStore credentials,
+        MigrationSettings settings,
+        LocalClaudeKeyLocator? localClaude = null)
     {
         _httpFactory = httpFactory;
         _credentials = credentials;
         _settings = settings;
+        _localClaude = localClaude;
     }
 
     public sealed record Resolution(IAiVisionProvider? Provider, string? ErrorCode, string? ErrorMessage)
@@ -132,7 +138,8 @@ public sealed class AiProviderFactory
 
     /// <summary>
     /// Where a key came from, for the settings tab: "vault", "crystal" (the Anthropic key already
-    /// pasted for Crystal repair), "environment", or "none".
+    /// pasted for Crystal repair), one of the <see cref="LocalClaudeKeyLocator"/> sources
+    /// ("environment", "claude-settings", "claude-apikeyhelper"), or "none".
     /// </summary>
     public string KeySource(string providerId)
     {
@@ -143,19 +150,30 @@ public sealed class AiProviderFactory
         if (id != AiModels.Anthropic) return "none";
 
         if (!string.IsNullOrWhiteSpace(_credentials.GetCrystalCredentials()?.AnthropicApiKey)) return "crystal";
-        return string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY")) ? "none" : "environment";
+        return ScanLocalClaude()?.Key?.Source ?? "none";
     }
 
     /// <summary>
-    /// An operator who already pasted an Anthropic key for the Crystal repair loop gets visual
-    /// review without configuring anything twice. No other provider has a legacy home.
+    /// What a Claude installation on this machine offers, or null when the scan is switched off.
+    /// Never returns a key to a caller that only wants to describe the state.
+    /// </summary>
+    public LocalClaudeKeyLocator.LocalClaudeScan? ScanLocalClaude(bool forceRefresh = false)
+    {
+        if (_localClaude == null || !_settings.AiAllowLocalClaudeKey) return null;
+        return _localClaude.Scan(_settings.AiAllowLocalClaudeHelper, forceRefresh);
+    }
+
+    /// <summary>
+    /// An operator who already pasted an Anthropic key for the Crystal repair loop, or who has one
+    /// configured for a Claude installation on this machine, gets visual review without configuring
+    /// anything twice. No other provider has a key already sitting on the box.
     /// </summary>
     private string? FallbackKey(string providerId)
     {
         if (!string.Equals(providerId, AiModels.Anthropic, StringComparison.OrdinalIgnoreCase)) return null;
 
         return Normalise(_credentials.GetCrystalCredentials()?.AnthropicApiKey)
-               ?? Normalise(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"));
+               ?? Normalise(ScanLocalClaude()?.Key?.ApiKey);
     }
 
     private static string? Normalise(string? value) =>

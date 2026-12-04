@@ -218,6 +218,26 @@ public class MigrationSettings
     public int AiMaxImageEdge { get; set; } = 1568;
 
     /// <summary>
+    /// Ai.AllowLocalClaudeKey: when true, an Anthropic key this machine already holds — the
+    /// ANTHROPIC_API_KEY environment variable, or env.ANTHROPIC_API_KEY in the operator's own
+    /// ~/.claude/settings.json — is used without being pasted again. A key saved in the vault
+    /// always wins. The Claude sign-in token is never read: it is a subscription credential, not
+    /// an API key.
+    /// Default: true
+    /// </summary>
+    [JsonPropertyName("Ai.AllowLocalClaudeKey")]
+    public bool AiAllowLocalClaudeKey { get; set; } = true;
+
+    /// <summary>
+    /// Ai.AllowLocalClaudeHelper: whether the apiKeyHelper command named in ~/.claude/settings.json
+    /// may be executed to obtain that key. Separate from Ai.AllowLocalClaudeKey because this one
+    /// runs a command rather than reading a value. Ignored when Ai.AllowLocalClaudeKey is false.
+    /// Default: true
+    /// </summary>
+    [JsonPropertyName("Ai.AllowLocalClaudeHelper")]
+    public bool AiAllowLocalClaudeHelper { get; set; } = true;
+
+    /// <summary>
     /// Run.ScheduledWindow: Cron expression when heavy stages run, or null.
     /// Default: null (not set)
     /// </summary>

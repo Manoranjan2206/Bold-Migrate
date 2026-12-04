@@ -67,8 +67,53 @@ public class AiController : ControllerBase
             timeoutSeconds = _settings.AiVisualTimeoutSeconds,
             maxImageEdge = _settings.AiMaxImageEdge,
             maxPerRun = _settings.AiVisualMaxPerRun,
+            localClaude = DescribeLocalClaude(),
             providers
         });
+    }
+
+    /// <summary>
+    /// Re-scans this machine for an Anthropic key a Claude installation already has, bypassing the
+    /// locator's cache. A POST because it may run the operator's own apiKeyHelper command.
+    /// The key is used, never returned.
+    /// </summary>
+    [HttpPost("detect-local-key")]
+    public IActionResult DetectLocalKey()
+    {
+        var local = DescribeLocalClaude(forceRefresh: true);
+
+        return Ok(new
+        {
+            success = true,
+            localClaude = local,
+            providerId = AiModels.Anthropic,
+            hasKey = _providers.HasKey(AiModels.Anthropic),
+            keySource = _providers.KeySource(AiModels.Anthropic)
+        });
+    }
+
+    /// <summary>
+    /// What this machine offers, with no secret in it. "detail" is a path or a command name the
+    /// operator can act on; the key itself never leaves the process.
+    /// </summary>
+    private object DescribeLocalClaude(bool forceRefresh = false)
+    {
+        var scan = _providers.ScanLocalClaude(forceRefresh);
+
+        return new
+        {
+            enabled = _settings.AiAllowLocalClaudeKey,
+            helperAllowed = _settings.AiAllowLocalClaudeHelper,
+            detected = scan?.Key != null,
+            source = scan?.Key?.Source,
+            detail = scan?.Key?.Detail,
+            claudeInstalled = scan?.ClaudeInstalled ?? false,
+            subscriptionLoginOnly = scan?.SubscriptionLoginOnly ?? false,
+            note = scan?.Note
+                ?? (_settings.AiAllowLocalClaudeKey
+                    ? null
+                    : "Picking up a key from a local Claude installation is switched off (Ai.AllowLocalClaudeKey).")
+        };
     }
 
     [HttpPost("credentials")]

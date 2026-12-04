@@ -228,4 +228,69 @@ public class AiEndpointTests
         var reloaded = await client.GetFromJsonAsync<Dictionary<string, JsonElement>>("/api/settings");
         Assert.Equal(600, reloaded!["Ai.Visual.TimeoutSeconds"].GetInt32());
     }
+
+    /// <summary>
+    /// The local-key scan is described to the operator without ever naming a key. On a build
+    /// machine with no Claude install the honest answer is "nothing found", and that is a result,
+    /// not a failure.
+    /// </summary>
+    [Fact]
+    public async Task ProvidersDescribesTheLocalClaudeScanWithoutExposingAKey()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+
+        var res = await client.GetAsync("/api/migration/ai/providers");
+        var payload = await res.Content.ReadAsStringAsync();
+
+        using var doc = JsonDocument.Parse(payload);
+        var local = doc.RootElement.GetProperty("localClaude");
+
+        Assert.True(local.GetProperty("enabled").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(local.GetProperty("detected").GetRawText()));
+
+        // The block carries only a description: where a key was found, not what it is. (The
+        // provider rows do mention the "sk-ant-" prefix, but as a hint to the operator, which is
+        // why the check is scoped to this block rather than the whole payload.)
+        foreach (var field in local.EnumerateObject())
+        {
+            Assert.DoesNotContain("sk-", field.Value.ToString(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task DetectLocalKeyRescansAndReportsTheAnthropicStatus()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+
+        var res = await client.SendAsync(Post("/api/migration/ai/detect-local-key", new { }));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+        var payload = await res.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(payload);
+
+        Assert.True(doc.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("anthropic", doc.RootElement.GetProperty("providerId").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("keySource").GetString()));
+        Assert.True(doc.RootElement.TryGetProperty("localClaude", out _));
+    }
+
+    /// <summary>
+    /// It runs a command on the operator's machine, so it is a mutating call and carries the same
+    /// CSRF requirement as saving a key.
+    /// </summary>
+    [Fact]
+    public async Task ACrossSiteDetectWithoutTheCsrfHeaderIsRefused()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/migration/ai/detect-local-key");
+        req.Headers.Add("Origin", "https://evil.example");
+        req.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+        var res = await client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
 }

@@ -106,7 +106,9 @@ public class SettingsController : ControllerBase
             AiVisualDeployment = newSettings.AiVisualDeployment,
             AiVisualTimeoutSeconds = newSettings.AiVisualTimeoutSeconds,
             AiVisualMaxPerRun = newSettings.AiVisualMaxPerRun,
-            AiMaxImageEdge = newSettings.AiMaxImageEdge
+            AiMaxImageEdge = newSettings.AiMaxImageEdge,
+            AiAllowLocalClaudeKey = newSettings.AiAllowLocalClaudeKey,
+            AiAllowLocalClaudeHelper = newSettings.AiAllowLocalClaudeHelper
         };
 
         var (valid, error) = candidate.ValidateAndNormalize();
@@ -237,6 +239,10 @@ public class SettingsController : ControllerBase
                 settings.AiVisualMaxPerRun = persisted.AiVisualMaxPerRun.Value;
             if (persisted.AiMaxImageEdge.HasValue)
                 settings.AiMaxImageEdge = persisted.AiMaxImageEdge.Value;
+            if (persisted.AiAllowLocalClaudeKey.HasValue)
+                settings.AiAllowLocalClaudeKey = persisted.AiAllowLocalClaudeKey.Value;
+            if (persisted.AiAllowLocalClaudeHelper.HasValue)
+                settings.AiAllowLocalClaudeHelper = persisted.AiAllowLocalClaudeHelper.Value;
 
             settings.ValidateAndNormalize();
         }
@@ -299,7 +305,9 @@ public class SettingsController : ControllerBase
                 AiVisualDeployment = settings.AiVisualDeployment,
                 AiVisualTimeoutSeconds = settings.AiVisualTimeoutSeconds,
                 AiVisualMaxPerRun = settings.AiVisualMaxPerRun,
-                AiMaxImageEdge = settings.AiMaxImageEdge
+                AiMaxImageEdge = settings.AiMaxImageEdge,
+                AiAllowLocalClaudeKey = settings.AiAllowLocalClaudeKey,
+                AiAllowLocalClaudeHelper = settings.AiAllowLocalClaudeHelper
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             System.IO.File.WriteAllText(path, json);
@@ -356,6 +364,8 @@ public class SettingsController : ControllerBase
         dst.AiVisualTimeoutSeconds = src.AiVisualTimeoutSeconds;
         dst.AiVisualMaxPerRun = src.AiVisualMaxPerRun;
         dst.AiMaxImageEdge = src.AiMaxImageEdge;
+        dst.AiAllowLocalClaudeKey = src.AiAllowLocalClaudeKey;
+        dst.AiAllowLocalClaudeHelper = src.AiAllowLocalClaudeHelper;
     }
 
     private sealed class PersistedSettingsDto
@@ -451,5 +461,9 @@ public class SettingsController : ControllerBase
         public int? AiVisualMaxPerRun { get; set; }
         [JsonPropertyName("Ai.MaxImageEdge")]
         public int? AiMaxImageEdge { get; set; }
+
+        public bool? AiAllowLocalClaudeKey { get; set; }
+
+        public bool? AiAllowLocalClaudeHelper { get; set; }
     }
 }

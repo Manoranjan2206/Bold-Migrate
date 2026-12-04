@@ -163,6 +163,7 @@ Implemented in `MigrationController.cs`:
 | `POST` | `/api/tools/bold-delete/delete` | Delete selected `items: [{ id, itemType }]` (or legacy `reportIds`) in dependency order (`Report -> Dataset -> Datasource -> Folder`). |
 | `GET` | `/api/migration/ai/providers` | List the bring-your-own-key vision providers (`id`, `name`, `defaultModel`, `hasKey`, `requiresEndpoint`). Never returns a key. |
 | `POST` | `/api/migration/ai/credentials` | Store or clear one provider's key, and for Azure OpenAI its endpoint and deployment. Keys go to `ICredentialStore` only — never SQLite, `settings.json` or a log. The Azure endpoint passes `OutboundUrlGuard.Check` at save time and again before every call. |
+| `POST` | `/api/migration/ai/detect-local-key` | Re-scan this machine for an Anthropic key a Claude installation already holds — `ANTHROPIC_API_KEY`, or `env.ANTHROPIC_API_KEY` / `apiKeyHelper` in the operator's own `~/.claude/settings.json`. Returns where a key was found, never the key. The Claude sign-in token in `~/.claude/.credentials.json` is **not** read: it authenticates a Claude.ai subscription, not the Anthropic API. |
 | `POST` | `/api/migration/ai/test-key` | A short text-only probe that validates the key **and** that the named model accepts images, so a wrong model id fails at configuration time rather than at review time. Returns `{ success, model, message }`, message redacted. |
 | `POST` | `/api/scanner/analyse` | Multipart upload (`.rdl`, `.rdlc`, `.xml`, max 25 MB) for server-side `TransformEngine` compatibility analysis. |
 | `GET` | `/api/settings` | Return current `MigrationSettings` (dotted JSON keys for core engine, validation, staging, URL shim, and `Conversion.*` defaults). |
@@ -214,3 +215,5 @@ Implemented in `MigrationController.cs`:
 | `Ai.Visual.TimeoutSeconds` | `90` | Clamped `10..600` |
 | `Ai.Visual.MaxPerRun` | `25` | Clamped `1..500`. A runaway guard on on-demand calls |
 | `Ai.MaxImageEdge` | `1568` | Clamped `256..4096`. Longest edge a render is downscaled to before it is sent |
+| `Ai.AllowLocalClaudeKey` | `true` | Use an Anthropic key this machine already holds (`ANTHROPIC_API_KEY`, or `env.ANTHROPIC_API_KEY` in `~/.claude/settings.json`) instead of asking for one. A key saved in the vault always wins |
+| `Ai.AllowLocalClaudeHelper` | `true` | Whether the `apiKeyHelper` command named in `~/.claude/settings.json` may be run to obtain that key. Separate because this one executes a command. Ignored when `Ai.AllowLocalClaudeKey` is `false` |

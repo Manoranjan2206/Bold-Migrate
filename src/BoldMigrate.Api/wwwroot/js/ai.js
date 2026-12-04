@@ -5,6 +5,8 @@
 // and an operator who leaves it empty keeps the key already stored.
 
 let AiProvidersCache = [];
+// What this machine already offers: a key Claude Code / the Claude desktop app was given here.
+let AiLocalClaudeCache = null;
 
 function aiProvider(id) {
   return AiProvidersCache.find(p => p.id === id) || null;
@@ -18,6 +20,7 @@ async function loadAiSettings() {
   try {
     const data = await Api.getAiProviders();
     AiProvidersCache = Array.isArray(data?.providers) ? data.providers : [];
+    AiLocalClaudeCache = data?.localClaude || null;
 
     const providerSel = document.getElementById("setting-ai-provider");
     if (providerSel && data?.activeProvider) providerSel.value = data.activeProvider;
@@ -82,6 +85,8 @@ function renderAiStatus(extra = null) {
     vault: "stored in the credential vault",
     crystal: "reused from the Crystal AI repair key",
     environment: "read from the ANTHROPIC_API_KEY environment variable",
+    "claude-settings": "picked up from this machine's Claude settings",
+    "claude-apikeyhelper": "supplied by this machine's Claude apiKeyHelper command",
     none: "not configured"
   };
 
@@ -103,6 +108,8 @@ function renderAiStatus(extra = null) {
       : "No provider has a key yet. AI review stays unavailable until one does; nothing else is affected.")
     + "</p>";
 
+  html += buildLocalClaudeHtml(p);
+
   if (extra) {
     html += '<p class="note" style="margin:8px 0 0;color:'
       + (extra.ok ? "var(--br-success)" : "var(--br-danger)")
@@ -110,6 +117,62 @@ function renderAiStatus(extra = null) {
   }
 
   box.innerHTML = html;
+}
+
+// The Anthropic row is the only one a local Claude install can help with, so the panel only
+// appears there. It says plainly what was found — including the case where Claude is signed in
+// but with a subscription token, which is not an API key and cannot be used as one.
+function buildLocalClaudeHtml(p) {
+  if (p?.id !== "anthropic") return "";
+
+  const local = AiLocalClaudeCache;
+  const detected = !!local?.detected;
+  const pillClass = detected ? "pill ok" : "pill";
+  const pillText = detected ? "Found on this machine" : "Nothing found yet";
+
+  let html = '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--br-border);">'
+    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
+    + '<span class="' + pillClass + '">' + escapeHtml(pillText) + "</span>"
+    + '<strong style="font-size:12.5px;">Key from a local Claude install</strong>'
+    + '<button type="button" class="btn2 btn-sm" id="btn-ai-detect-local" onclick="detectLocalClaudeKey()">Scan this machine</button>'
+    + "</div>";
+
+  if (detected && local?.detail) {
+    html += '<p class="note" style="margin:8px 0 0;">Using the key at <span class="mono">'
+      + escapeHtml(local.detail) + "</span>. A key you save below takes precedence.</p>";
+  } else if (local?.note) {
+    html += '<p class="note" style="margin:8px 0 0;">' + escapeHtml(local.note) + "</p>";
+  }
+
+  if (local && local.enabled === false) {
+    html += '<p class="note" style="margin:6px 0 0;">Switched off by Ai.AllowLocalClaudeKey.</p>';
+  }
+
+  return html + "</div>";
+}
+
+async function detectLocalClaudeKey() {
+  const btn = document.getElementById("btn-ai-detect-local");
+  setButtonLoading(btn, true, "Scanning...");
+  try {
+    const data = await Api.detectLocalClaudeKey();
+    AiLocalClaudeCache = data?.localClaude || null;
+
+    const anthropic = aiProvider("anthropic");
+    if (anthropic) {
+      anthropic.hasKey = !!data?.hasKey;
+      anthropic.keySource = data?.keySource || "none";
+    }
+
+    renderAiStatus({
+      ok: !!AiLocalClaudeCache?.detected,
+      message: AiLocalClaudeCache?.note || "Scan complete."
+    });
+  } catch (err) {
+    renderAiStatus({ ok: false, message: err.message });
+  } finally {
+    setButtonLoading(btn, false);
+  }
 }
 
 function collectAiKeyPayload() {
