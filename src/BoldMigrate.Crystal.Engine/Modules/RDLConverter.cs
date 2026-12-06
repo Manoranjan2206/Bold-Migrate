@@ -196,7 +196,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             if (settings.AiOn)
             {
                 Status(Mark.On, Label, "On", ConsoleColor.Green, "key " + (source.StartsWith("saved", StringComparison.Ordinal) || source == "this run only" ? source : "from " + source));
-                Hint("Sent to Anthropic: report definitions and RDL" + (settings.AiImages ? ", and snapshot images." : "; no images."), ConsoleColor.Yellow);
+                Hint("Sent to AI (" + (settings.AiProvider ?? "anthropic") + "): report definitions and RDL; no designer images.", ConsoleColor.Yellow);
             }
             else if (built)
             {

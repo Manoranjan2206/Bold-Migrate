@@ -59,8 +59,10 @@ function applyValidationSummary(summary) {
 
 async function loadValidationSummary(force = false) {
   if (!currentRun) return;
+  const runId = currentRun.id;
   try {
-    const summary = await Api.getValidationSummary(currentRun.id);
+    const summary = await Api.getValidationSummary(runId);
+    if (!currentRun || currentRun.id !== runId) return;
     applyValidationSummary(summary);
 
     if (typeof updateSelectedCountUI === "function") updateSelectedCountUI();

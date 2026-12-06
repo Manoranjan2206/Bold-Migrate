@@ -60,6 +60,15 @@ public sealed class AiVisualValidator
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(report);
 
+        if (run.SourceKind.IsConverted())
+        {
+            return new Outcome(
+                false,
+                "AI visual comparison is only for SSRS Viewer renders (source SSRS vs migrated Bold Reports Viewer).",
+                null,
+                null);
+        }
+
         var resolution = _providers.Resolve();
         if (!resolution.Ok)
         {
@@ -247,21 +256,22 @@ public sealed class AiVisualValidator
     /// </summary>
     private async Task<ResolvedImages?> ResolveImagesAsync(MigrationRun run, CatalogItem report, CancellationToken ct)
     {
+        if (run.SourceKind.IsConverted()) return null;
+
         var runDir = _staging.GetRunStagingPath(run.Id);
         var screenshots = Path.Combine(runDir, "screenshots");
 
         var migratedPath = Path.Combine(screenshots, $"{report.Id}.png");
         var sourcePath = Path.Combine(screenshots, $"{report.Id}-source.png");
-
-        if (!File.Exists(sourcePath))
-        {
-            sourcePath = await ResolveCrystalSourceAsync(run, report, runDir, ct) ?? sourcePath;
-        }
+        var diffPath = Path.Combine(screenshots, $"{report.Id}-diff.png");
 
         if (!File.Exists(sourcePath) || !File.Exists(migratedPath)) return null;
 
-        var diffPath = Path.Combine(screenshots, $"{report.Id}-diff.png");
-        var score = VisualSimilarityScorer.Score(sourcePath, migratedPath, diffPath, _settings.ValidationPixelTolerance);
+        var score = VisualSimilarityScorer.Score(
+            sourcePath,
+            migratedPath,
+            diffPath,
+            _settings.ValidationPixelTolerance);
 
         var edge = _settings.AiMaxImageEdge;
         var source = AiImagePreparer.Prepare(await File.ReadAllBytesAsync(sourcePath, ct), edge);
@@ -294,29 +304,6 @@ public sealed class AiVisualValidator
 
         static (int Width, int Height)? Size(AiImagePreparer.Prepared prepared) =>
             prepared.Width > 0 ? (prepared.Width, prepared.Height) : null;
-    }
-
-    /// <summary>
-    /// A Crystal run's source render is the preview PNG captured while proving the report, which
-    /// lives among the conversion artifacts rather than in the screenshots directory.
-    /// </summary>
-    private async Task<string?> ResolveCrystalSourceAsync(MigrationRun run, CatalogItem report, string runDir, CancellationToken ct)
-    {
-        if (run.SourceKind is not (SourceKind.CrystalFolder or SourceKind.CrystalUpload)) return null;
-
-        IReadOnlyList<ConversionArtifact> artifacts;
-        try { artifacts = await _store.GetConversionArtifactsByReportAsync(report.Id, ct); }
-        catch (Exception) { return null; }
-
-        var artifact = artifacts.FirstOrDefault(a => string.Equals(a.Kind, "CrystalPreviewPng", StringComparison.OrdinalIgnoreCase))
-                       ?? artifacts.FirstOrDefault(a => string.Equals(a.Kind, "CrystalDesignPng", StringComparison.OrdinalIgnoreCase));
-        if (artifact == null) return null;
-
-        var root = Path.GetFullPath(runDir);
-        var prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var full = Path.GetFullPath(Path.Combine(root, artifact.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
-
-        return full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && File.Exists(full) ? full : null;
     }
 
     /// <summary>Reads a PNG's dimensions without decoding the whole image.</summary>

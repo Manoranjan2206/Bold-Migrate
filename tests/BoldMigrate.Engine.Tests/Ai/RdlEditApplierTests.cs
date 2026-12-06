@@ -264,6 +264,44 @@ public class RdlEditApplierTests
     }
 
     [Fact]
+    public void TheOutboundCopyWithholdsEmbeddedImagePayloads()
+    {
+        var withImage = Rdl.Replace(
+            "<ReportSections>",
+            "<EmbeddedImages><EmbeddedImage Name=\"Logo\"><MIMEType>image/png</MIMEType><ImageData>" + new string('A', 4096) + "</ImageData></EmbeddedImage></EmbeddedImages><ReportSections>",
+            StringComparison.Ordinal);
+        var bytes = Encoding.UTF8.GetBytes(withImage);
+        var doc = RdlEditApplier.Load(bytes, out _)!;
+
+        var outbound = RdlEditApplier.ToOutboundText(doc);
+        Assert.Contains(RdlEditApplier.WithheldImageMarker, outbound, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('A', 256), outbound, StringComparison.Ordinal);
+
+        // Original staged RDL keeps its embedded image intact.
+        Assert.Contains(new string('A', 256), Encoding.UTF8.GetString(RdlEditApplier.Save(doc)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheOutboundCopyAbbreviatesOversizedExpressionsAndBlocksWritingMarkerBack()
+    {
+        var hugeExpr = "=IIf(Fields!CustomerName.Value = \"1\", \"A\", " + new string('X', 5000) + ")";
+        var withHuge = Rdl.Replace(
+            "<Value>Sales</Value>",
+            $"<Value>{System.Security.SecurityElement.Escape(hugeExpr)}</Value>",
+            StringComparison.Ordinal);
+        var bytes = Encoding.UTF8.GetBytes(withHuge);
+        var doc = RdlEditApplier.Load(bytes, out _)!;
+
+        var outbound = RdlEditApplier.ToOutboundText(doc);
+        Assert.Contains(RdlEditApplier.WithheldTruncatedPrefix, outbound, StringComparison.Ordinal);
+        Assert.True(outbound.Length < bytes.Length);
+
+        var applied = RdlEditApplier.Apply(bytes,
+            [Edit(RdlEditApplier.SetValue, "txtTitle", ValuePath, value: $"= {RdlEditApplier.WithheldTruncatedPrefix}100 of 5000 chars]")]);
+        Assert.Null(applied.Rdl);
+    }
+
+    [Fact]
     public void DataSetFieldsListsEveryFieldByDataSet()
     {
         var fields = RdlEditApplier.DataSetFields(RdlEditApplier.Load(Bytes, out _)!);

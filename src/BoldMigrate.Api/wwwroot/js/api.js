@@ -238,68 +238,23 @@ const Api = {
     return data;
   },
 
-  // AI restructure of a converted report's RDL. Every call is on demand; the staged RDL changes
-  // only through acceptAiRestructure.
-  async getAiRestructureStatus(runId) {
-    const res = await this.request(`${this.baseUrl}/runs/${runId}/ai-restructure`);
+  // Crystal AI recovery for failed or missed Crystal conversions (uses active provider in Settings -> AI).
+  async getCrystalAiRecoverStatus(runId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/ai-recover`);
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.message || `Could not load the AI restructure status (HTTP ${res.status})`);
+    if (!res.ok) throw new Error(data?.message || `Could not load Crystal AI recovery status (HTTP ${res.status})`);
     return data;
   },
 
-  async runAiRestructureBulk(runId, reportIds = null) {
-    const res = await this.request(`${this.baseUrl}/runs/${runId}/ai-restructure`, {
+  async recoverCrystalWithAi(runId, reportIds = null) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/ai-recover`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reportIds })
     });
     const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.message || `The AI restructure could not start (HTTP ${res.status})`);
+    if (!res.ok) throw new Error(data?.message || `Could not start Crystal AI recovery (HTTP ${res.status})`);
     return data;
-  },
-
-  async getAiRestructure(runId, reportId) {
-    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-restructure`);
-    const data = await res.json().catch(() => null);
-    if (!res.ok && !data) throw new Error(`Could not load the AI restructure (HTTP ${res.status})`);
-    return data;
-  },
-
-  async runAiRestructure(runId, reportId) {
-    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-restructure`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}"
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.message || data?.reason || `The AI restructure could not run (HTTP ${res.status})`);
-    return data;
-  },
-
-  async acceptAiRestructure(runId, reportId) {
-    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-restructure/accept`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}"
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.message || `Could not accept the restructure (HTTP ${res.status})`);
-    return data;
-  },
-
-  async revertAiRestructure(runId, reportId) {
-    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-restructure/revert`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}"
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(data?.message || `Could not revert the restructure (HTTP ${res.status})`);
-    return data;
-  },
-
-  aiRestructureCandidateUrl(runId, reportId) {
-    return `${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-restructure/candidate.rdl`;
   },
 
   async getRules() {
@@ -424,6 +379,19 @@ const Api = {
   async pollState(runId) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/poll`);
     return await res.json();
+  },
+
+  async discoverLocalFolder(runId, request) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/local-folder/discover`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.message || `Folder scan failed (HTTP ${res.status})`);
+    }
+    return data;
   },
 
   async runLocalFolderMigration(request) {

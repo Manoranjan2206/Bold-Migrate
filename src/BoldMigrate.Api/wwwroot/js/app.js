@@ -152,10 +152,13 @@ async function selectMigrationType(mode, focusTab = true) {
     } else if (!hasProgress && (activeMode !== mode || /ssrs|migration run/i.test(currentRun.name || ""))) {
       currentRun = await Api.createOrGetRun(meta.name, "", true, meta.kind);
       resetLocalRunState();
+      destinationSessionCache = { destinationUrl: "", bearerToken: "" };
       currentSourceEntryMode = mode;
-      // Without this the new run's (empty) source fields are only written on the next poll, so
-      // the previous run's URL stays on screen in the meantime.
+      // Without this the new run's (empty) source fields and empty Step 2 library are only
+      // overwritten on the next poll/tab switch, leaving the previous run's data on screen.
       await refreshConnectionsState();
+      await refreshLibraryState();
+      await refreshDashboardState();
     }
   }
 
@@ -702,7 +705,6 @@ function switchTab(tabName) {
   if (resolvedTab === "connections") refreshConnectionsState();
   if (resolvedTab === "assess") {
     refreshLibraryState();
-    refreshDashboardState();
   }
   if (resolvedTab === "publish") {
     refreshMigrationState();
@@ -737,8 +739,8 @@ function handleStep1PrimaryAction(forceRerun = false) {
   if (currentSourceEntryMode === "crystal" && typeof startCrystalDiscoveryAndConversion === "function") {
     return startCrystalDiscoveryAndConversion();
   }
-  if (currentSourceEntryMode === "folder" && typeof executeLocalFolderMigration === "function") {
-    return executeLocalFolderMigration();
+  if (currentSourceEntryMode === "folder" && typeof scanAndAssessLocalFolder === "function") {
+    return scanAndAssessLocalFolder();
   }
   if (typeof saveAndDiscoverCatalog === "function") {
     return saveAndDiscoverCatalog(!!forceRerun);
@@ -848,8 +850,10 @@ function startPoller() {
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = setInterval(async () => {
     if (!currentRun) return;
+    const runId = currentRun.id;
     try {
-      const poll = await Api.pollState(currentRun.id);
+      const poll = await Api.pollState(runId);
+      if (!currentRun || currentRun.id !== runId) return;
       if (poll) {
         if (currentRun && poll.status) currentRun.status = poll.status;
         if (currentRun && poll.conversionPhaseSummary !== undefined) currentRun.conversionPhaseSummary = poll.conversionPhaseSummary;

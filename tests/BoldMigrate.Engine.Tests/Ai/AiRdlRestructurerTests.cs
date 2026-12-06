@@ -117,6 +117,7 @@ public sealed class AiRdlRestructurerTests : IDisposable
         services.AddScoped(sp => new MigrationLogger(
             NullLogger<MigrationLogger>.Instance, sp.GetRequiredService<IMigrationStore>(), sp.GetRequiredService<IServiceScopeFactory>()));
         services.AddScoped<AiRdlRestructurer>();
+        services.AddScoped<AiVisualValidator>();
 
         var sp = services.BuildServiceProvider();
         using var scope = sp.CreateScope();
@@ -309,6 +310,67 @@ public sealed class AiRdlRestructurerTests : IDisposable
         Assert.False(AiRdlRestructurer.IsBulkRunning(run.Id));
         var plans = await restructurer.GetPlansAsync(run.Id);
         Assert.Equal(AiRdlRestructurer.States.Ready, Assert.Single(plans).Status);
+    }
+
+    [Fact]
+    public async Task LargeEmbeddedImagePayloadsDoNotBlockRestructure()
+    {
+        using var h = Build(new ProviderStub(AnthropicReply(Plan)));
+        var (run, report) = await SeedAsync(h, SourceKind.CrystalUpload);
+
+        // Make raw RDL > 256 KB solely due to base64 <ImageData>; outbound text strips it so restructure succeeds.
+        var bigImage = new string('B', 300_000);
+        var withImage = RdlEditApplierTests.Rdl.Replace(
+            "<ReportSections>",
+            $"<EmbeddedImages><EmbeddedImage Name=\"Logo\"><MIMEType>image/png</MIMEType><ImageData>{bigImage}</ImageData></EmbeddedImage></EmbeddedImages><ReportSections>",
+            StringComparison.Ordinal);
+        await File.WriteAllBytesAsync(report.StagedFilePath!, Encoding.UTF8.GetBytes(withImage));
+
+        using var scope = h.Services.CreateScope();
+        var plan = await h.Restructurer(scope).RestructureAsync(run, report);
+        Assert.Equal(AiRdlRestructurer.States.Ready, plan.Status);
+        Assert.DoesNotContain(bigImage[..128], h.Provider.LastBody!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task VisualValidatorRefusesCrystalDesignPairEvenWhenDesignImagesExist()
+    {
+        using var h = Build(new ProviderStub("{}"));
+        var (run, report) = await SeedAsync(h, SourceKind.CrystalUpload);
+
+        using var scope = h.Services.CreateScope();
+        var staging = scope.ServiceProvider.GetRequiredService<IStagingStore>();
+        var store = scope.ServiceProvider.GetRequiredService<IMigrationStore>();
+        var runDir = staging.GetRunStagingPath(run.Id);
+        var workDir = Path.Combine(runDir, "work", report.Id.ToString("N"));
+        Directory.CreateDirectory(workDir);
+
+        byte[] CreatePng()
+        {
+            using var bmp = new SkiaSharp.SKBitmap(20, 20);
+            bmp.Erase(SkiaSharp.SKColors.White);
+            using var img = SkiaSharp.SKImage.FromBitmap(bmp);
+            using var encoded = img.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+            return encoded.ToArray();
+        }
+        var pngBytes = CreatePng();
+        var crystalRel = Path.Combine("work", report.Id.ToString("N"), "1-crystal-design.png");
+        var boldRel = Path.Combine("work", report.Id.ToString("N"), "7-bold-designer.png");
+        await File.WriteAllBytesAsync(Path.Combine(runDir, crystalRel), pngBytes);
+        await File.WriteAllBytesAsync(Path.Combine(runDir, boldRel), pngBytes);
+
+        await store.AddConversionArtifactsAsync(
+        [
+            new ConversionArtifact { Id = Guid.NewGuid(), RunId = run.Id, CatalogItemId = report.Id, Kind = "CrystalDesignPng", RelativePath = crystalRel.Replace('\\', '/'), SizeBytes = pngBytes.Length },
+            new ConversionArtifact { Id = Guid.NewGuid(), RunId = run.Id, CatalogItemId = report.Id, Kind = "BoldDesignerPng", RelativePath = boldRel.Replace('\\', '/'), SizeBytes = pngBytes.Length }
+        ]);
+
+        var validator = scope.ServiceProvider.GetRequiredService<AiVisualValidator>();
+        var outcome = await validator.JudgeAsync(run, report, CancellationToken.None);
+
+        Assert.False(outcome.Available);
+        Assert.Null(outcome.Verdict);
+        Assert.Contains("SSRS Viewer", outcome.Reason!, StringComparison.OrdinalIgnoreCase);
     }
 }
 

@@ -1,18 +1,11 @@
-// The converter console's AI assistant (adopted from RptToRdl Studio): one request to Claude per call, answered as JSON
-// the console checks before it uses anything (the converter compiles every expression, Bold Reports renders the report,
-// the design is compared again).
+// The converter console's AI assistant: one request per call to the configured AI provider
+// (Anthropic Claude, OpenAI, Google Gemini, or Azure OpenAI), answered as structured JSON
+// checked by the converter (expressions compile, Bold Reports renders, design checks pass).
 //
 // usage: RptToRdlAi <fix|assess> <request.json> <response.json>
-//   fix     everything one conversion did not get right - Crystal formulas, condition texts and custom functions the
-//           converter could not translate, expressions Bold Reports rejected, properties without an RDL equivalent,
-//           design differences, and the errors of the RDL checks, the designer, the viewer and the preview - with the
-//           whole report: the Crystal report as extracted, the RDL files as written and the snapshots of both
-//           -> expressions, VB functions, item properties and RDL text edits
-//   assess  a batch's measured results -> a written assessment (the numbers stay the console's)
-// The request names its documents and images by path ("documents", "images"); "stable" ones (the same in every attempt
-// of a report: the Crystal report and its snapshots) come first and are cached for an hour, so a report's later
-// attempts read them from the cache. The API key comes from ANTHROPIC_API_KEY (the console passes it to this process
-// only); it is never printed or written to the response.
+// The API key comes from child process environment variables only (AI_PROVIDER, AI_API_KEY,
+// AI_MODEL, AI_ENDPOINT, AI_DEPLOYMENT, or provider-native fallback variables); it is never
+// printed or written to disk.
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -32,7 +25,7 @@ var output = new JsonObject { ["task"] = task };
 try
 {
     JsonObject request = JsonNode.Parse(await File.ReadAllTextAsync(requestPath))?.AsObject() ?? throw new InvalidDataException("empty request");
-    string model = Take(request, "model") ?? "claude-opus-5-5";
+    string? requestedModel = Take(request, "model");
     bool webSearch = task == "fix" && !string.Equals(Take(request, "webSearch"), "false", StringComparison.OrdinalIgnoreCase);
     Effort effort = (Take(request, "effort") ?? "high").ToLowerInvariant() switch
     {
@@ -48,62 +41,79 @@ try
     request.Remove("documents");
     request.Remove("images");
 
-    string? key = Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY");
-    if (string.IsNullOrWhiteSpace(key))
-    {
-        throw new InvalidOperationException("no Anthropic API key (ANTHROPIC_API_KEY)");
-    }
-    using AnthropicClient client = new() { ApiKey = key, MaxRetries = 4, Timeout = TimeSpan.FromMinutes(30) };
-
+    ResolvedProviderConfig cfg = MultiProviderHelper.ResolveFromEnvironment(requestedModel);
     (string system, string instruction, Dictionary<string, JsonElement> schema) = Prompts.For(task);
     var notes = new JsonArray();
-    List<BetaContentBlockParam> content = Content(documents, images, instruction, request.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), notes, out bool cached);
-    var call = new Call(client, model, system, cached, content, schema, effort, maxTokens);
+    int docBudget = MultiProviderHelper.MaxDocumentChars(cfg.ProviderId);
+    string payloadJson = request.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
 
-    Reply reply;
-    try
+    if (cfg.ProviderId == "anthropic")
     {
-        reply = await call.Ask(webSearch);
+        using AnthropicClient client = new() { ApiKey = cfg.ApiKey, MaxRetries = 4, Timeout = TimeSpan.FromMinutes(30) };
+        List<BetaContentBlockParam> content = Content(documents, images, instruction, payloadJson, docBudget, notes, out bool cached);
+        var call = new Call(client, cfg.Model, system, cached, content, schema, effort, maxTokens);
+
+        Reply reply;
+        try
+        {
+            reply = await call.Ask(webSearch);
+        }
+        catch (AnthropicBadRequestException ex) when (webSearch)
+        {
+            notes.Add("web search was not accepted with this request (" + Shorten(ex.Message, 200) + "); answered without it");
+            reply = await call.Ask(false);
+        }
+        if (reply.StopReason == "pause_turn")
+        {
+            notes.Add("the web search paused; answered without it");
+            Reply again = await call.Ask(false);
+            again.Add(reply);
+            reply = again;
+        }
+        output["model"] = reply.Model;
+        output["stopReason"] = reply.StopReason;
+        output["inputTokens"] = reply.InputTokens;
+        output["outputTokens"] = reply.OutputTokens;
+        output["cacheReadTokens"] = reply.CacheRead;
+        output["cacheWriteTokens"] = reply.CacheWrite;
+        output["webSearches"] = reply.Searches;
+        foreach (string fallback in reply.Fallbacks)
+        {
+            notes.Add(fallback);
+        }
+        output["notes"] = notes;
+        if (reply.StopReason == "refusal")
+        {
+            throw new InvalidOperationException("the model declined the request" + (reply.RefusalCategory is { } category ? " (" + category + ")" : string.Empty));
+        }
+        JsonNode? answer = reply.Answer();
+        if (answer == null)
+        {
+            throw new InvalidDataException(reply.StopReason == "max_tokens"
+                ? "the answer was cut off at " + maxTokens + " output tokens (raise aiMaxTokens)"
+                : "the answer is not JSON: " + Shorten(reply.LastText, 200));
+        }
+        output["answer"] = answer;
+        output["ok"] = true;
     }
-    catch (AnthropicBadRequestException ex) when (webSearch)
+    else
     {
-        // The API turned down web search with this request (for one, with a JSON answer format): answer without it.
-        notes.Add("web search was not accepted with this request (" + Shorten(ex.Message, 200) + "); answered without it");
-        reply = await call.Ask(false);
+        List<(string Kind, string Text, byte[]? PngBytes)> parts = BuildGenericParts(documents, images, instruction, payloadJson, docBudget, notes);
+        var (usedModel, stopReason, inTok, outTok, parsed) = cfg.ProviderId == "gemini"
+            ? await MultiProviderHelper.CallGeminiAsync(cfg, system, parts, schema, maxTokens)
+            : await MultiProviderHelper.CallOpenAiCompatibleAsync(cfg, task, system, parts, schema, maxTokens);
+
+        output["model"] = usedModel;
+        output["stopReason"] = stopReason;
+        output["inputTokens"] = inTok;
+        output["outputTokens"] = outTok;
+        output["cacheReadTokens"] = 0L;
+        output["cacheWriteTokens"] = 0L;
+        output["webSearches"] = 0L;
+        output["notes"] = notes;
+        output["answer"] = parsed;
+        output["ok"] = true;
     }
-    if (reply.StopReason == "pause_turn")
-    {
-        // The search loop paused (many searches): ask again without the web, from what is known.
-        notes.Add("the web search paused; answered without it");
-        Reply again = await call.Ask(false);
-        again.Add(reply);
-        reply = again;
-    }
-    output["model"] = reply.Model;
-    output["stopReason"] = reply.StopReason;
-    output["inputTokens"] = reply.InputTokens;
-    output["outputTokens"] = reply.OutputTokens;
-    output["cacheReadTokens"] = reply.CacheRead;
-    output["cacheWriteTokens"] = reply.CacheWrite;
-    output["webSearches"] = reply.Searches;
-    foreach (string fallback in reply.Fallbacks)
-    {
-        notes.Add(fallback);
-    }
-    output["notes"] = notes;
-    if (reply.StopReason == "refusal")
-    {
-        throw new InvalidOperationException("the model declined the request" + (reply.RefusalCategory is { } category ? " (" + category + ")" : string.Empty));
-    }
-    JsonNode? answer = reply.Answer();
-    if (answer == null)
-    {
-        throw new InvalidDataException(reply.StopReason == "max_tokens"
-            ? "the answer was cut off at " + maxTokens + " output tokens (raise aiMaxTokens)"
-            : "the answer is not JSON: " + Shorten(reply.LastText, 200));
-    }
-    output["answer"] = answer;
-    output["ok"] = true;
 }
 catch (AnthropicApiException ex)
 {
@@ -134,15 +144,9 @@ static string? Take(JsonObject request, string name)
 
 static string Shorten(string text, int length) => text.Length <= length ? text : text[..length] + "...";
 
-// <summary>
-// The user message: the stable documents and images first (the cache breakpoint after the last of them), then the
-// ones of this attempt, then the instruction and the request. A document is sent as text in a document tag; an image
-// (PNG) larger than the API takes is left out with a note.
-// </summary>
-static List<BetaContentBlockParam> Content(JsonArray documents, JsonArray images, string instruction, string payload, JsonArray notes, out bool cached)
+static List<(string Title, string Body, bool Stable)> ReadCappedDocuments(JsonArray documents, int maxTotalChars, JsonArray notes)
 {
-    var stable = new List<BetaContentBlockParam>();
-    var volatileBlocks = new List<BetaContentBlockParam>();
+    var loaded = new List<(string Title, string Body, bool Stable)>();
     foreach (JsonNode? document in documents)
     {
         string? file = document?["file"]?.GetValue<string>();
@@ -152,8 +156,67 @@ static List<BetaContentBlockParam> Content(JsonArray documents, JsonArray images
             continue;
         }
         string title = document?["title"]?.GetValue<string>() ?? Path.GetFileName(file);
-        var block = new BetaTextBlockParam { Text = "<document title=\"" + title.Replace("\"", "'", StringComparison.Ordinal) + "\">\n" + File.ReadAllText(file) + "\n</document>" };
-        (document?["stable"]?.GetValue<bool>() == true ? stable : volatileBlocks).Add(block);
+        string body = File.ReadAllText(file);
+        bool isStable = document?["stable"]?.GetValue<bool>() == true;
+        loaded.Add((title, body, isStable));
+    }
+
+    int total = loaded.Sum(d => d.Body.Length);
+    if (total > maxTotalChars)
+    {
+        int excess = total - maxTotalChars;
+        for (int i = 0; i < loaded.Count && excess > 0; i++)
+        {
+            if (loaded[i].Body.Length <= 4000) continue;
+            int keep = Math.Max(4000, loaded[i].Body.Length - excess);
+            int cut = loaded[i].Body.Length - keep;
+            loaded[i] = (loaded[i].Title, loaded[i].Body[..keep] + "\n<!-- truncated " + cut + " chars for provider context window -->", loaded[i].Stable);
+            excess -= cut;
+            notes.Add($"trimmed '{loaded[i].Title}' by {cut} chars to fit provider context limit");
+        }
+    }
+    return loaded;
+}
+
+static List<(string Kind, string Text, byte[]? PngBytes)> BuildGenericParts(
+    JsonArray documents, JsonArray images, string instruction, string payload, int maxDocChars, JsonArray notes)
+{
+    var parts = new List<(string Kind, string Text, byte[]? PngBytes)>();
+    foreach (var doc in ReadCappedDocuments(documents, maxDocChars, notes))
+    {
+        parts.Add(("text", "<document title=\"" + doc.Title.Replace("\"", "'", StringComparison.Ordinal) + "\">\n" + doc.Body + "\n</document>", null));
+    }
+    foreach (JsonNode? image in images)
+    {
+        string? file = image?["file"]?.GetValue<string>();
+        if (file == null || !File.Exists(file)) continue;
+        byte[] bytes = File.ReadAllBytes(file);
+        (int width, int height) = PngSize(bytes);
+        if (bytes.Length > 3_700_000 || width > 7900 || height > 7900 || width == 0)
+        {
+            notes.Add("image left out (too large or not PNG): " + Path.GetFileName(file));
+            continue;
+        }
+        parts.Add(("text", "Image: " + (image?["title"]?.GetValue<string>() ?? Path.GetFileName(file)), null));
+        parts.Add(("image", string.Empty, bytes));
+    }
+    parts.Add(("text", instruction + "\n\n<request>\n" + payload + "\n</request>", null));
+    return parts;
+}
+
+// <summary>
+// The user message: the stable documents and images first (the cache breakpoint after the last of them), then the
+// ones of this attempt, then the instruction and the request. A document is sent as text in a document tag; an image
+// (PNG) larger than the API takes is left out with a note.
+// </summary>
+static List<BetaContentBlockParam> Content(JsonArray documents, JsonArray images, string instruction, string payload, int maxDocChars, JsonArray notes, out bool cached)
+{
+    var stable = new List<BetaContentBlockParam>();
+    var volatileBlocks = new List<BetaContentBlockParam>();
+    foreach (var doc in ReadCappedDocuments(documents, maxDocChars, notes))
+    {
+        var block = new BetaTextBlockParam { Text = "<document title=\"" + doc.Title.Replace("\"", "'", StringComparison.Ordinal) + "\">\n" + doc.Body + "\n</document>" };
+        (doc.Stable ? stable : volatileBlocks).Add(block);
     }
     foreach (JsonNode? image in images)
     {

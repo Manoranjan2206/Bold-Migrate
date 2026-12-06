@@ -241,6 +241,17 @@ async function saveAiSettings() {
 
       showToast("AI review settings saved.");
       await loadAiSettings();
+
+      // Immediately propagate newly configured keys/providers to open Step 2 and Compare UI.
+      const cmpAiBody = document.getElementById("cmp-ai-body");
+      if (cmpAiBody) delete cmpAiBody.dataset.loadedFor;
+      if (typeof refreshCrystalAiRecoveryPanel === "function") await refreshCrystalAiRecoveryPanel();
+      if (typeof refreshCrystalCredStatus === "function") await refreshCrystalCredStatus();
+      const cmpModal = document.getElementById("modal-visual-compare");
+      if (cmpModal && cmpModal.style.display && cmpModal.style.display !== "none" && typeof activeCompareMode === "function") {
+        const m = activeCompareMode();
+        if (m === "ai" && typeof loadAiVisualVerdict === "function") await loadAiVisualVerdict();
+      }
     } catch (err) {
       showToast("Save failed: " + err.message, true);
     }

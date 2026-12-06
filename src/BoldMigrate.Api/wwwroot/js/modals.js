@@ -748,11 +748,13 @@ function closeSnapshotZoom() {
 // -----------------------------------------------------------------------------
 async function loadServerUploadedReports() {
   if (!currentRun) return;
+  const runId = currentRun.id;
   const tbody = document.getElementById("server-uploaded-reports-tbody");
   if (!tbody) return;
 
   try {
-    const res = await Api.getReports(currentRun.id);
+    const res = await Api.getReports(runId);
+    if (!currentRun || currentRun.id !== runId) return;
     const list = Array.isArray(res) ? res : (res?.reports || []);
     reportsCache = list;
     const uploaded = list.filter(r => r.status === "Uploaded" || r.state === "Uploaded" || r.uploaded);
@@ -1155,7 +1157,7 @@ function activeCompareMode() {
 }
 
 function setCompareMode(mode) {
-  const modes = ["swipe", "side", "diff", "ai", "restructure", "data", "crystal-design", "crystal-preview", "fidelity", "evidence"];
+  const modes = ["swipe", "side", "diff", "ai", "data", "crystal-design", "crystal-preview", "fidelity", "evidence"];
   for (const m of modes) {
     const pane = document.getElementById(`cmp-pane-${m}`);
     const btn = document.getElementById(`cmp-mode-${m}`);
@@ -1164,7 +1166,7 @@ function setCompareMode(mode) {
   }
   renderCompareLayerBar();
   const noticeEl = document.getElementById("cmp-source-notice");
-  if (noticeEl && ["crystal-design", "crystal-preview", "fidelity", "evidence", "restructure"].includes(mode)) {
+  if (noticeEl && ["crystal-design", "crystal-preview", "fidelity", "evidence"].includes(mode)) {
     noticeEl.style.display = "none";
   } else if (noticeEl && !__cmpAfterSrc && !["data"].includes(mode)) {
     noticeEl.style.display = "block";
@@ -1173,7 +1175,6 @@ function setCompareMode(mode) {
   }
 
   if (mode === "ai") loadAiVisualVerdict();
-  else if (mode === "restructure") loadAiRestructure();
   else if (mode === "data") loadDataDiff();
   else if (mode === "crystal-design") loadCrystalDesignComparison();
   else if (mode === "crystal-preview") loadCrystalPreviewComparison();
@@ -1225,34 +1226,9 @@ function buildAiNotice(title, detail, warn) {
 }
 
 function aiReviewButton(label) {
-  // A Crystal report converted below "full" evidence has no preview renders, so there is nothing for
-  // the model to look at. Proving it captures them; the button sits here because this is where the
-  // operator finds out they are missing.
-  const prove = (typeof isCrystalRun === "function" && isCrystalRun())
-    ? '<button type="button" class="btn btn-ghost" onclick="proveActiveReport(this)" '
-      + 'title="Re-convert this report with the full evidence set: both previews and the diff images.">'
-      + "Prove this report</button>"
-    : "";
   return '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">'
-    + prove
     + '<button type="button" class="btn btn-ghost" onclick="loadAiVisualVerdict(true)">'
     + escapeHtml(label) + "</button></div>";
-}
-
-// Re-converts just this report with the full evidence set. The conversion runs in the background, so
-// the button reports that it started rather than pretending to wait for it.
-async function proveActiveReport(button) {
-  if (!currentRun || !__cmpActiveReportId) return;
-  const reportId = __cmpActiveReportId;
-  if (button) { button.disabled = true; button.innerText = "Proving…"; }
-  try {
-    await Api.proveCrystalReports(currentRun.id, [reportId]);
-    showToast("Proving this report: the full evidence set is being captured. Reopen the compare view when it finishes.");
-  } catch (err) {
-    showToast(err?.message || "The proving pass could not be started.", true);
-  } finally {
-    if (button) { button.disabled = false; button.innerText = "Prove this report"; }
-  }
 }
 
 function buildAiVerdictHtml(d) {
@@ -1446,225 +1422,6 @@ function buildAiInstructionHtml(d) {
     + "</ol>"
     + dataDiffHint
     + "</details>";
-}
-
-// -----------------------------------------------------------------------------
-// AI Restructure (converted runs). On demand only: opening the tab reads the last plan, and only
-// the Restructure button contacts a provider. The model's edits become a candidate RDL; the staged
-// RDL changes only on Accept, and Revert restores the converter's output.
-// -----------------------------------------------------------------------------
-async function loadAiRestructure(force = false) {
-  const host = document.getElementById("cmp-restructure-body");
-  if (!host || !currentRun || !__cmpActiveReportId) return;
-  if (host.dataset.loadedFor === __cmpActiveReportId && !force) return;
-
-  const reportId = __cmpActiveReportId;
-  host.innerHTML = '<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">Loading…</div>';
-
-  let data;
-  try {
-    data = await Api.getAiRestructure(currentRun.id, reportId);
-  } catch (err) {
-    host.innerHTML = buildAiNotice("Could not load the AI restructure.", err?.message || "Unknown error", true);
-    return;
-  }
-  if (__cmpActiveReportId !== reportId) return;
-
-  host.dataset.loadedFor = reportId;
-  host.innerHTML = buildAiRestructureHtml(data);
-}
-
-async function runActiveAiRestructure(button) {
-  const host = document.getElementById("cmp-restructure-body");
-  if (!host || !currentRun || !__cmpActiveReportId) return;
-  const reportId = __cmpActiveReportId;
-
-  if (button) button.disabled = true;
-  host.innerHTML = '<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">'
-    + '<span class="bm-spin"></span> Asking the model for targeted RDL edits, then applying and checking each one…</div>';
-
-  let data;
-  try {
-    data = await Api.runAiRestructure(currentRun.id, reportId);
-  } catch (err) {
-    if (__cmpActiveReportId !== reportId) return;
-    host.innerHTML = buildAiNotice("The AI restructure could not run.", err?.message || "Unknown error", true)
-      + aiRestructureActions({ status: "none" });
-    return;
-  }
-  if (__cmpActiveReportId !== reportId) return;
-
-  host.dataset.loadedFor = reportId;
-  host.innerHTML = buildAiRestructureHtml(data);
-  if (typeof refreshAiRestructurePanel === "function") refreshAiRestructurePanel();
-}
-
-async function acceptActiveAiRestructure(button) {
-  if (!currentRun || !__cmpActiveReportId) return;
-  const reportId = __cmpActiveReportId;
-  if (!confirm("Replace this report's staged RDL with the AI candidate?\n\nThe converter's RDL is kept, and Revert restores it. Check the report in the viewer afterwards.")) return;
-
-  if (button) button.disabled = true;
-  try {
-    const res = await Api.acceptAiRestructure(currentRun.id, reportId);
-    showToast(res?.message || "Accepted.");
-    const host = document.getElementById("cmp-restructure-body");
-    if (host && __cmpActiveReportId === reportId && res?.plan) host.innerHTML = buildAiRestructureHtml(res.plan);
-    if (typeof refreshAiRestructurePanel === "function") refreshAiRestructurePanel();
-  } catch (err) {
-    showToast(err?.message || "Could not accept the restructure.", true);
-    if (button) button.disabled = false;
-  }
-}
-
-async function revertActiveAiRestructure(button) {
-  if (!currentRun || !__cmpActiveReportId) return;
-  const reportId = __cmpActiveReportId;
-  if (!confirm("Restore the converter's original RDL for this report?")) return;
-
-  if (button) button.disabled = true;
-  try {
-    const res = await Api.revertAiRestructure(currentRun.id, reportId);
-    showToast(res?.message || "Reverted.");
-    const host = document.getElementById("cmp-restructure-body");
-    if (host && __cmpActiveReportId === reportId && res?.plan) host.innerHTML = buildAiRestructureHtml(res.plan);
-    if (typeof refreshAiRestructurePanel === "function") refreshAiRestructurePanel();
-  } catch (err) {
-    showToast(err?.message || "Could not revert the restructure.", true);
-    if (button) button.disabled = false;
-  }
-}
-
-function aiRestructureStatusPill(status) {
-  switch (status) {
-    case "Ready": return '<span class="pill warn">Candidate ready — not applied</span>';
-    case "Accepted": return '<span class="pill ok">Accepted — staged RDL updated</span>';
-    case "Reverted": return '<span class="pill">Reverted to the converter\'s RDL</span>';
-    case "NoChanges": return '<span class="pill">No applicable edits</span>';
-    case "Failed": return '<span class="pill fail">Did not complete</span>';
-    case "Running": return '<span class="pill">Running…</span>';
-    default: return '<span class="pill">Not restructured</span>';
-  }
-}
-
-function aiRestructureActions(d) {
-  const status = d?.status || "none";
-  const buttons = [];
-
-  if (status === "Ready") {
-    if (d.hasCandidate) {
-      buttons.push('<a class="btn-ghost btn-sm" href="' + escapeHtml(Api.aiRestructureCandidateUrl(currentRun.id, __cmpActiveReportId))
-        + '" target="_blank" rel="noopener noreferrer">Download candidate RDL</a>');
-    }
-    buttons.push('<button type="button" class="btn btn-sm" onclick="acceptActiveAiRestructure(this)">Accept edits</button>');
-  }
-  if (status === "Accepted" || d?.hasOriginal) {
-    buttons.push('<button type="button" class="btn-ghost btn-sm" onclick="revertActiveAiRestructure(this)">Revert to converter RDL</button>');
-  }
-  if (status !== "Accepted") {
-    const label = status === "none" ? "Restructure with AI" : "Restructure again";
-    buttons.push('<button type="button" class="btn2 btn-sm" onclick="runActiveAiRestructure(this)">' + escapeHtml(label) + "</button>");
-  }
-
-  return '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px;">' + buttons.join("") + "</div>";
-}
-
-function buildAiRestructureHtml(d) {
-  if (d && d.applicable === false) {
-    return buildAiNotice("AI restructure does not apply here.", d.reason || "It edits RDL produced by the Crystal, Word or PowerPoint converters.", false);
-  }
-
-  if (!d || d.available === false) {
-    if (d && d.configured === false) {
-      return buildAiNotice(
-        "No AI provider is configured.",
-        "AI restructure needs a provider key. The converted RDL is unaffected until you add one and accept a result.",
-        false) + aiSettingsButton() + buildAiRestructureInstructionHtml(d);
-    }
-    return buildAiNotice(
-        "Not restructured yet.",
-        "When this report converted below 100%, AI can propose targeted edits for the constructs the converter could not map. Nothing changes until you accept them.",
-        false)
-      + aiRestructureActions({ status: "none" })
-      + buildAiRestructureInstructionHtml(d);
-  }
-
-  const rate = d.conversionRate !== null && d.conversionRate !== undefined && Number.isFinite(Number(d.conversionRate))
-    ? Number(d.conversionRate).toFixed(1).replace(/\.0$/, "") + "%"
-    : null;
-
-  let html = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">'
-    + aiRestructureStatusPill(d.status)
-    + (rate ? '<span class="pill">Conversion ' + escapeHtml(rate) + "</span>" : "")
-    + (d.findingsConsidered ? '<span class="pill">' + escapeHtml(String(d.findingsConsidered)) + " finding(s) sent</span>" : "")
-    + (Number(d.applied) > 0 ? '<span class="pill ok">' + escapeHtml(String(d.applied)) + " edit(s) applied</span>" : "")
-    + (Number(d.skipped) > 0 ? '<span class="pill warn">' + escapeHtml(String(d.skipped)) + " skipped</span>" : "")
-    + (Number(d.unresolvedCount) > 0 ? '<span class="pill fail">' + escapeHtml(String(d.unresolvedCount)) + " unresolved</span>" : "")
-    + "</div>";
-
-  if (d.summary) {
-    html += '<p style="margin:0 0 10px;font-size:13px;line-height:1.5;">' + escapeHtml(d.summary) + "</p>";
-  }
-  if (d.status === "Failed" && d.reason && d.reason !== d.summary) {
-    html += buildAiNotice("Why it stopped", (d.errorCode ? d.errorCode + ": " : "") + d.reason, true);
-  } else if (d.status === "NoChanges" && d.reason) {
-    html += '<p class="note" style="margin:0 0 10px;font-size:12.5px;">' + escapeHtml(d.reason) + "</p>";
-  }
-
-  const edits = Array.isArray(d.edits) ? d.edits : [];
-  if (edits.length > 0) {
-    html += '<h4 style="margin:12px 0 8px;font-size:13px;">Proposed edits</h4>'
-      + '<div class="table-scroll" style="border:1px solid var(--br-border);border-radius:10px;max-height:260px;">'
-      + "<table><thead><tr><th>Result</th><th>Edit</th><th>Change</th><th>Finding &amp; reason</th></tr></thead><tbody>";
-    for (const e of edits) {
-      const result = e.applied
-        ? '<span class="pill ok">Applied</span>'
-        : '<span class="pill warn" title="' + escapeHtml(e.message || "") + '">Skipped</span>'
-          + (e.message ? '<div style="font-size:11.5px;margin-top:4px;color:var(--br-text-secondary);">' + escapeHtml(e.message) + "</div>" : "");
-      html += "<tr>"
-        + '<td style="white-space:nowrap;vertical-align:top;">' + result + "</td>"
-        + '<td style="vertical-align:top;"><strong>' + escapeHtml(e.operation || "") + "</strong>"
-        + '<div class="mono" style="font-size:11.5px;">' + escapeHtml(e.target || e.itemName || "") + "</div></td>"
-        + '<td class="mono" style="font-size:11.5px;vertical-align:top;max-width:280px;word-break:break-word;">' + escapeHtml(e.change || "") + "</td>"
-        + '<td style="font-size:12px;vertical-align:top;">'
-        + (e.finding ? "<strong>" + escapeHtml(e.finding) + "</strong><br>" : "")
-        + escapeHtml(e.reason || "") + "</td>"
-        + "</tr>";
-    }
-    html += "</tbody></table></div>";
-  }
-
-  const unresolved = Array.isArray(d.unresolved) ? d.unresolved : [];
-  if (unresolved.length > 0) {
-    html += '<h4 style="margin:14px 0 8px;font-size:13px;">Left for you to decide</h4>'
-      + '<ul style="margin:0;padding-left:20px;font-size:12.5px;line-height:1.5;">'
-      + unresolved.map(u => "<li><strong>" + escapeHtml(u.finding || "") + "</strong> — " + escapeHtml(u.reason || "") + "</li>").join("")
-      + "</ul>";
-  }
-
-  const meta = [];
-  if (d.providerId) meta.push(d.providerId + (d.model ? " / " + d.model : ""));
-  if (d.inputTokens || d.outputTokens) meta.push((d.inputTokens ?? "?") + " in / " + (d.outputTokens ?? "?") + " out tokens");
-  if (d.durationMs) meta.push((Number(d.durationMs) / 1000).toFixed(1) + " s");
-  if (meta.length) {
-    html += '<p style="margin:10px 0 0;font-size:11.5px;color:var(--br-text-muted);">' + escapeHtml(meta.join(" · ")) + "</p>";
-  }
-
-  if (d.status === "Ready") {
-    html += '<p class="note" style="margin:10px 0 0;font-size:12.5px;">The fidelity ledger and conversion rate still describe the converter\'s output: an AI edit is checked for safety, not proven correct. After accepting, open the report in the viewer to confirm it.</p>';
-  }
-
-  return html + aiRestructureActions(d) + buildAiRestructureInstructionHtml(d);
-}
-
-function buildAiRestructureInstructionHtml(d) {
-  const steps = Array.isArray(d?.instructions) ? d.instructions : [];
-  if (steps.length === 0) return "";
-  return '<details style="margin:14px 0 0;border:1px solid var(--br-border);border-radius:10px;padding:8px 12px;">'
-    + '<summary style="cursor:pointer;font-size:12.5px;font-weight:600;">How AI restructure works (built-in instruction)</summary>'
-    + '<ol style="margin:8px 0 0;padding-left:20px;font-size:12.5px;line-height:1.5;">'
-    + steps.map(s => "<li>" + escapeHtml(s) + "</li>").join("")
-    + "</ol></details>";
 }
 
 /// Answers the question the pixel diff cannot: is this visual delta layout, or real data?

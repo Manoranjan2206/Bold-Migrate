@@ -46,6 +46,46 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
 
         public static void SaveAi(string key) => Write(SavedFile, "ai", key.Trim());
 
+        /// <summary>
+        /// Resolves the API key for the active AI provider (<see cref="Settings.AiProvider"/>):
+        /// checks explicit <c>AI_API_KEY</c>, then provider-specific variables (<c>OPENAI_API_KEY</c>,
+        /// <c>GEMINI_API_KEY</c>, <c>AZURE_OPENAI_API_KEY</c>, <c>ANTHROPIC_API_KEY</c>), or falls back
+        /// to <see cref="Ai(string, string)"/> when using Anthropic.
+        /// </summary>
+        internal static (string key, string source)? ResolveAiCredentials(Settings settings, string fileKey, string licenseFile)
+        {
+            string envProvider = Environment.GetEnvironmentVariable("AI_PROVIDER");
+            string provider = !string.IsNullOrWhiteSpace(envProvider)
+                ? envProvider.Trim().ToLowerInvariant()
+                : (settings?.AiProvider ?? "anthropic").Trim().ToLowerInvariant();
+            if (provider == "azure" || provider == "azureopenai") provider = "azure-openai";
+            if (provider == "google") provider = "gemini";
+
+            string envGeneric = Environment.GetEnvironmentVariable("AI_API_KEY");
+            if (!string.IsNullOrWhiteSpace(envGeneric))
+            {
+                return (envGeneric.Trim(), "AI_API_KEY (" + provider + ")");
+            }
+
+            if (provider == "openai")
+            {
+                string k = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+                return string.IsNullOrWhiteSpace(k) ? ((string, string)?)null : (k.Trim(), "OPENAI_API_KEY");
+            }
+            if (provider == "gemini")
+            {
+                string k = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+                return string.IsNullOrWhiteSpace(k) ? ((string, string)?)null : (k.Trim(), "GEMINI_API_KEY");
+            }
+            if (provider == "azure-openai")
+            {
+                string k = Environment.GetEnvironmentVariable("AZURE_OPENAI_API_KEY");
+                return string.IsNullOrWhiteSpace(k) ? ((string, string)?)null : (k.Trim(), "AZURE_OPENAI_API_KEY");
+            }
+
+            return Ai(fileKey, licenseFile);
+        }
+
         /// <summary>Removes the saved key and the skip, so the console asks for a key again.</summary>
         public static void ClearAi()
         {

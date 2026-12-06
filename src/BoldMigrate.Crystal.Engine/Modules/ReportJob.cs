@@ -1037,10 +1037,16 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                 _result.AiState = "off: static conversion";
                 return;
             }
-            if (_base == null || _result.RdlFiles.Count == 0 || _result.Reasons.Count == 0)
+            if (_base == null || _xml == null || (_result.RdlFiles.Count > 0 && _result.Reasons.Count == 0))
             {
-                _result.AiState = _result.Reasons.Count == 0 ? "on; not needed: the static conversion is 100%" : "on; nothing to work on: no RDL was written";
+                _result.AiState = _result.RdlFiles.Count > 0 && _result.Reasons.Count == 0
+                    ? "on; not needed: the static conversion is 100%"
+                    : "on; nothing to work on: the .rpt extraction XML could not be produced";
                 return;
+            }
+            if (_result.RdlFiles.Count == 0 && _result.Reasons.Count == 0)
+            {
+                _result.Reasons.Add("Crystal conversion failed before writing RDL.");
             }
             var session = new AiSession(_settings, _result.Name, _folder, _xml);
             // The budget is wall clock across the whole loop, checked between attempts. An attempt
@@ -1164,6 +1170,12 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         /// </summary>
         internal static int Compare(JobResult a, JobResult b)
         {
+            // Producing valid RDL always beats a failed conversion with no RDL output.
+            int rdlOrder = (a.RdlFiles.Count > 0).CompareTo(b.RdlFiles.Count > 0);
+            if (rdlOrder != 0)
+            {
+                return rdlOrder;
+            }
             int order = b.Blockers.Count.CompareTo(a.Blockers.Count);
             if (order == 0)
             {

@@ -173,9 +173,21 @@ namespace BoldMigrate.Workers.Crystal
                 }
 
                 settings.AiOff = !opt.AiEnabled;
+                if (!string.IsNullOrWhiteSpace(opt.AiProvider))
+                {
+                    settings.AiProvider = opt.AiProvider.Trim();
+                }
                 if (!string.IsNullOrWhiteSpace(opt.AiModel))
                 {
                     settings.AiModel = opt.AiModel.Trim();
+                }
+                if (!string.IsNullOrWhiteSpace(opt.AiEndpoint))
+                {
+                    settings.AiEndpoint = opt.AiEndpoint.Trim();
+                }
+                if (!string.IsNullOrWhiteSpace(opt.AiDeployment))
+                {
+                    settings.AiDeployment = opt.AiDeployment.Trim();
                 }
                 settings.AiAttempts = opt.AiAttempts <= 0 ? 3 : Math.Min(10, opt.AiAttempts);
                 settings.AiStall = Math.Max(1, opt.AiStall);
@@ -183,7 +195,7 @@ namespace BoldMigrate.Workers.Crystal
                 settings.AiImages = opt.AiImages;
                 if (opt.AiEnabled)
                 {
-                    settings.AiKey = KeyStore.Ai(licenseProbe.AiKey, licenseProbe.LicenseFilePath)?.key;
+                    settings.AiKey = KeyStore.ResolveAiCredentials(settings, licenseProbe.AiKey, licenseProbe.LicenseFilePath)?.key;
                 }
 
                 string inputFull = Path.GetFullPath(request.InputPath);
@@ -387,7 +399,7 @@ namespace BoldMigrate.Workers.Crystal
             bool coreToolsPresent = !settings.MissingTools().Any();
             bool designerHostAvailable = !string.IsNullOrEmpty(settings.BoldHost) && File.Exists(settings.BoldHost);
             bool aiToolAvailable = !string.IsNullOrEmpty(settings.AiAssistant) && File.Exists(settings.AiAssistant);
-            bool aiKeyConfigured = KeyStore.Ai(licenseProbe.AiKey, licenseProbe.LicenseFilePath) != null;
+            bool aiKeyConfigured = KeyStore.ResolveAiCredentials(settings, licenseProbe.AiKey, licenseProbe.LicenseFilePath) != null;
 
             var probes = new List<CrystalPreflightProbe>
             {
@@ -510,16 +522,34 @@ namespace BoldMigrate.Workers.Crystal
             string localError = null;
             var thread = new Thread(() =>
             {
-                IntPtr handle = LoadLibrary(dllPath);
-                if (handle != IntPtr.Zero)
+                string dllDir = Path.GetDirectoryName(dllPath);
+                try
                 {
-                    loaded = true;
-                    FreeLibrary(handle);
+                    if (!string.IsNullOrEmpty(dllDir))
+                    {
+                        // SAP's native CRRuntime bin dir is not normally on PATH; without SetDllDirectory,
+                        // crpe32.dll fails to resolve sibling dependencies with Win32 error 126.
+                        SetDllDirectory(dllDir);
+                    }
+
+                    IntPtr handle = LoadLibrary(dllPath);
+                    if (handle != IntPtr.Zero)
+                    {
+                        loaded = true;
+                        FreeLibrary(handle);
+                    }
+                    else
+                    {
+                        int win32 = Marshal.GetLastWin32Error();
+                        localError = "LoadLibrary failed for " + Path.GetFileName(dllPath) + " (Win32 error " + win32 + ").";
+                    }
                 }
-                else
+                finally
                 {
-                    int win32 = Marshal.GetLastWin32Error();
-                    localError = "LoadLibrary failed for " + Path.GetFileName(dllPath) + " (Win32 error " + win32 + ").";
+                    if (!string.IsNullOrEmpty(dllDir))
+                    {
+                        SetDllDirectory(null);
+                    }
                 }
             });
             thread.SetApartmentState(ApartmentState.STA);
@@ -531,6 +561,10 @@ namespace BoldMigrate.Workers.Crystal
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr LoadLibrary(string lpFileName);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetDllDirectory(string lpPathName);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]

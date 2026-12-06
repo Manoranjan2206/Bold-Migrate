@@ -82,9 +82,12 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
         public string Browser;
         public string MarkerStyle = "None";
 
-        /// <summary>RptToRdlAi.exe: the AI assistant (used only with an Anthropic API key).</summary>
+        /// <summary>RptToRdlAi.exe: the AI assistant (supports Anthropic, OpenAI, Gemini, and Azure OpenAI).</summary>
         public string AiAssistant;
+        public string AiProvider = "anthropic";
         public string AiModel = "claude-opus-5-5";
+        public string AiEndpoint;
+        public string AiDeployment;
 
         /// <summary>
         /// How many times at most the AI assistant may propose fixes and the conversion runs again. Each attempt

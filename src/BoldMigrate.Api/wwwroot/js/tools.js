@@ -92,6 +92,82 @@ function prefillLocalFolderDemo() {
   showToast(`Filled the standard export layout under ${base}. Edit the paths to match your export.`);
 }
 
+async function scanAndAssessLocalFolder() {
+  if (!currentRun) return;
+  if (!validateRequiredInput("lf-report-folder", "Enter the root export folder containing .rdl files.")) return;
+
+  const reportFolder = (document.getElementById("lf-report-folder")?.value || "").trim();
+  const dataSourceFolder = (document.getElementById("lf-ds-folder")?.value || "").trim() || null;
+  const dataSetFolder = (document.getElementById("lf-dset-folder")?.value || "").trim() || null;
+  const btn = document.getElementById("btn-start-lf");
+
+  try {
+    const existingPoll = await Api.pollState(currentRun.id);
+    if (existingPoll && existingPoll.itemsTotal > 0) {
+      const confirmed = await confirmRescanModal(existingPoll);
+      if (!confirmed) return;
+
+      await Api.abandonRun(currentRun.id);
+      currentRun = await Api.createOrGetRun("Local .RDL Folder", "", true, "LocalRdlFolder");
+      resetLocalRunState();
+    }
+
+    // Preserve optional destination credentials entered on the right-hand card for Step 3 publish.
+    const destUrl = (document.getElementById("conn-dest-url")?.value || "").trim();
+    const destMode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
+    const destEmail = (document.getElementById("conn-dest-email")?.value || "").trim();
+    const destPass = document.getElementById("conn-dest-pass")?.value || "";
+    const destToken = (document.getElementById("conn-dest-token")?.value || "").trim();
+    if (destUrl && !currentRun.destinationServerUrl
+      && ((destMode === "credentials" && destEmail && destPass) || (destMode === "token" && destToken))) {
+      try {
+        await Api.testDestinationConnection(
+          currentRun.id,
+          destUrl,
+          destMode === "credentials" ? destEmail : null,
+          destMode === "credentials" ? destPass : null,
+          destMode === "token" ? destToken : null
+        );
+      } catch {
+        // Non-blocking during Step 1 scan; operator can verify Target connection again in Step 3.
+      }
+    }
+
+    const res = await withButtonProgress(
+      btn,
+      "Scanning Folder...",
+      "Scanning Local .RDL Folder",
+      async () => Api.discoverLocalFolder(currentRun.id, {
+        reportFolder,
+        dataSourceFolder,
+        dataSetFolder,
+        recursive: true
+      }),
+      `Scanning ${reportFolder} and evaluating compatibility rules...`
+    );
+
+    const active = await Api.getActiveRun();
+    if (active) currentRun = active;
+
+    await refreshConnectionsState();
+    await refreshLibraryState();
+    await refreshDashboardState();
+
+    const invalidNote = res?.invalidFiles?.length
+      ? ` (${res.invalidFiles.length} invalid XML file(s) skipped)`
+      : "";
+    showToast(`Scanned ${res?.discoveredReports || 0} report(s) into Step 2${invalidNote}.`);
+    switchTab("assess");
+  } catch (err) {
+    const lfPill = document.getElementById("lf-status-pill");
+    if (lfPill) {
+      lfPill.className = "pill fail";
+      lfPill.textContent = "Scan failed";
+    }
+    showToast("Local folder scan error: " + (err?.message || "Unknown error"));
+  }
+}
+
 async function executeLocalFolderMigration() {
   if (!validateRequiredInput("lf-report-folder", "Enter the root export folder containing .rdl files.")) return;
   if (!validateRequiredInput("conn-dest-url", "Enter your Target Bold Reports Server URL on the right.")) return;

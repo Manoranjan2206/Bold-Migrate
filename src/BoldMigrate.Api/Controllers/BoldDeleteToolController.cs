@@ -1,4 +1,6 @@
 using BoldMigrate.Core;
+using BoldMigrate.Core.Common;
+using BoldMigrate.Core.Configuration;
 using BoldMigrate.Engine.Logging;
 using BoldMigrate.Engine.Upload;
 using Microsoft.AspNetCore.Mvc;
@@ -11,8 +13,13 @@ namespace BoldMigrate.Api.Controllers;
 public class BoldDeleteToolController : ControllerBase
 {
     private readonly ILogger<BoldDeleteToolController> _log;
+    private readonly MigrationSettings _settings;
 
-    public BoldDeleteToolController(ILogger<BoldDeleteToolController> log) => _log = log;
+    public BoldDeleteToolController(ILogger<BoldDeleteToolController> log, MigrationSettings? settings = null)
+    {
+        _log = log;
+        _settings = settings ?? new MigrationSettings();
+    }
 
     [HttpPost("list")]
     public async Task<IActionResult> List([FromBody] BoldServerRequest req, CancellationToken ct)
@@ -29,7 +36,6 @@ public class BoldDeleteToolController : ControllerBase
 
             await Task.WhenAll(reportsTask, datasetsTask, datasourcesTask, foldersTask);
 
-            var allItems = new List<object>();
             var mapped = new List<(string id, string name, string category, string itemType)>();
 
             void AddGroup(List<DestinationItemInfo> source, string displayType)
@@ -69,7 +75,7 @@ public class BoldDeleteToolController : ControllerBase
         catch (Exception ex)
         {
             _log.LogError(ex, "Listing Bold Reports items failed");
-            return StatusCode(502, new { success = false, message = $"Failed to list items: {ex.Message}" });
+            return StatusCode(502, new { success = false, message = $"Failed to list items: {Redactor.RedactSecrets(ex.Message)}" });
         }
     }
 
@@ -123,7 +129,7 @@ public class BoldDeleteToolController : ControllerBase
             }
         }
 
-        _log.LogInformation("[BOLD-DELETE] Deleted {Deleted} item(s), {Failed} failed on {Url}", deleted.Count, failed.Count, req.Url);
+        _log.LogInformation("[BOLD-DELETE] Deleted {Deleted} item(s), {Failed} failed on {Url}", deleted.Count, failed.Count, Redactor.RedactSecrets(req.Url));
         return Ok(new
         {
             success = failed.Count == 0,
@@ -144,14 +150,15 @@ public class BoldDeleteToolController : ControllerBase
         _ => 4
     };
 
-    private static async Task<(DestinationClient? client, string? tenant, string? error)> ConnectAsync(BoldServerRequest req, CancellationToken ct)
+    private async Task<(DestinationClient? client, string? tenant, string? error)> ConnectAsync(BoldServerRequest req, CancellationToken ct)
     {
-        if (!Uri.TryCreate(req.Url, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
-            return (null, null, "Enter a valid http(s) Bold Reports URL.");
+        var urlCheck = OutboundUrlGuard.Check(req.Url, _settings.AllowedSourceHosts);
+        if (!urlCheck.Allowed)
+            return (null, null, urlCheck.Reason ?? "Enter a valid http(s) Bold Reports URL.");
         if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrEmpty(req.Password))
             return (null, null, "Email and password are required.");
 
-        var client = new DestinationClient(req.Url.TrimEnd('/'));
+        var client = new DestinationClient(req.Url.Trim().TrimEnd('/'));
         try
         {
             var token = await client.AuthenticateAsync(req.Email, req.Password, ct);
@@ -161,7 +168,7 @@ public class BoldDeleteToolController : ControllerBase
         }
         catch (Exception ex)
         {
-            return (null, null, $"Authentication failed: {ex.Message}");
+            return (null, null, $"Authentication failed: {Redactor.RedactSecrets(ex.Message)}");
         }
     }
 }

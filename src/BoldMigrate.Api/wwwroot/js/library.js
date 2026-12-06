@@ -97,17 +97,22 @@ function bindFidelityCardActions() {
 /// Both now derive from one fetch, so they cannot disagree.
 async function refreshLibraryState() {
   if (!currentRun) return;
+  const runId = currentRun.id;
   bindFidelityCardActions();
   try {
     const [reports, valSummary] = await Promise.all([
-      Api.getReports(currentRun.id),
-      Api.getValidationSummary(currentRun.id).catch(() => null)
+      Api.getReports(runId),
+      Api.getValidationSummary(runId).catch(() => null)
     ]);
+    // Ignore stale in-flight responses if the user switched runs while fetching.
+    if (!currentRun || currentRun.id !== runId) return;
+
     reportsCache = Array.isArray(reports) ? reports : [];
+    const emptySummary = { total: 0, passed: 0, failed: 0, needsManualCheck: 0, dataSourceOffline: 0, reports: [] };
     if (typeof applyValidationSummary === "function") {
-      applyValidationSummary(valSummary);
-    } else if (valSummary) {
-      validationSummaryCache = valSummary;
+      applyValidationSummary(valSummary || emptySummary);
+    } else {
+      validationSummaryCache = valSummary || emptySummary;
     }
     libraryLoaded = true;
     libraryLoadError = null;
@@ -131,7 +136,7 @@ async function refreshLibraryState() {
     } else {
       resetFidelityState();
     }
-    refreshAiRestructurePanel();
+    refreshCrystalAiRecoveryPanel();
     const assessSub = document.getElementById("assess-subtitle");
     if (assessSub) {
       assessSub.textContent = isConvertedRun()
@@ -293,7 +298,37 @@ function renderReportLibrary() {
   if (tableWrap) tableWrap.style.display = isCardsView ? "none" : "block";
   if (cardsGrid) cardsGrid.style.display = isCardsView ? "grid" : "none";
 
-  if (!reportsCache || reportsCache.length === 0) {
+  const list = Array.isArray(reportsCache) ? reportsCache : [];
+  const cleanCount = list.filter(r => r.bucket === "Clean" || r.bucket === "AutoFixed").length;
+  const reviewCount = list.filter(r => r.bucket === "NeedsReview").length;
+  const blockedCount = list.filter(r => r.bucket === "Blocked").length;
+
+  // Always sync tile counts and footer before handling an empty run so switching
+  // away from an active SSRS run never leaves stale counts visible in Step 2.
+  countUp(document.getElementById("lib-count-all"), list.length);
+  countUp(document.getElementById("lib-count-clean"), cleanCount);
+  countUp(document.getElementById("lib-count-review"), reviewCount);
+  countUp(document.getElementById("lib-count-blocked"), blockedCount);
+
+  const btnSelectReady = document.getElementById("btn-select-clean-text");
+  if (btnSelectReady) btnSelectReady.innerText = `Select Ready (${cleanCount})`;
+
+  const footerStatus = document.getElementById("lib-footer-status");
+  if (footerStatus) {
+    const folderCount = new Set(list.map(r => r.folder || "/")).size;
+    const verifiedCount = (validationSummaryCache?.reports || []).filter(v => v.status === "Passed" || v.status === "Approved").length;
+    const rLabel = list.length === 1 ? "report" : "reports";
+    const folders = list.length > 0 && folderCount > 1 ? ` in ${folderCount} folders` : "";
+    footerStatus.innerText = `${list.length} ${rLabel}${folders} · ${verifiedCount} verified`;
+  }
+
+  const convertedRun = isConvertedRun();
+  const crystalRun = isCrystalRun();
+
+  const detailHead = document.getElementById("lib-col-detail");
+  if (detailHead) detailHead.textContent = convertedRun ? "Conversion" : "Compatibility";
+
+  if (list.length === 0) {
     let body;
     if (libraryLoadError) {
       body = `
@@ -325,35 +360,6 @@ function renderReportLibrary() {
 
   const filtered = getFilteredReports();
   const valMap = getMergedValidationMap();
-
-  const cleanCount = reportsCache.filter(r => r.bucket === "Clean" || r.bucket === "AutoFixed").length;
-  const reviewCount = reportsCache.filter(r => r.bucket === "NeedsReview").length;
-  const blockedCount = reportsCache.filter(r => r.bucket === "Blocked").length;
-
-  // Counted up rather than swapped: a number that changed after a conversion or a
-  // validation pass now says so instead of silently being different.
-  countUp(document.getElementById("lib-count-all"), reportsCache.length);
-  countUp(document.getElementById("lib-count-clean"), cleanCount);
-  countUp(document.getElementById("lib-count-review"), reviewCount);
-  countUp(document.getElementById("lib-count-blocked"), blockedCount);
-
-  const btnSelectReady = document.getElementById("btn-select-clean-text");
-  if (btnSelectReady) btnSelectReady.innerText = `Select Ready (${cleanCount})`;
-
-  const footerStatus = document.getElementById("lib-footer-status");
-  if (footerStatus) {
-    const folderCount = new Set(reportsCache.map(r => r.folder || "/")).size;
-    const verifiedCount = (validationSummaryCache?.reports || []).filter(v => v.status === "Passed" || v.status === "Approved").length;
-    const rLabel = reportsCache.length === 1 ? "report" : "reports";
-    const folders = folderCount > 1 ? ` in ${folderCount} folders` : "";
-    footerStatus.innerText = `${reportsCache.length} ${rLabel}${folders} · ${verifiedCount} verified`;
-  }
-
-  const convertedRun = isConvertedRun();
-  const crystalRun = isCrystalRun();
-
-  const detailHead = document.getElementById("lib-col-detail");
-  if (detailHead) detailHead.textContent = convertedRun ? "Conversion" : "Compatibility";
 
   const buildRowModel = (r) => {
     const v = valMap.get(r.id) || null;
@@ -800,8 +806,10 @@ async function runAssessmentAndGoToDashboard() {
 /// stale (or its fetch failed), so we re-fetch rather than render two disagreeing numbers.
 async function refreshDashboardState(knownPoll) {
   if (!currentRun) return;
+  const runId = currentRun.id;
   try {
-    const poll = knownPoll || await Api.pollState(currentRun.id);
+    const poll = knownPoll || await Api.pollState(runId);
+    if (!currentRun || currentRun.id !== runId) return;
     const serverTotal = poll?.reportsTotal || 0;
     const localTotal = reportsCache?.length || 0;
 
@@ -850,177 +858,159 @@ async function recheckEstate() {
 }
 
 // -----------------------------------------------------------------------------
-// Step 2: AI restructure of converted reports below 100%. On demand: the button starts it, the
-// server works through the reports one at a time, and each result stays a candidate until the
-// operator accepts it in that report's Compare view, AI Restructure tab.
+// Step 2: Crystal AI Recovery (failed or missed Crystal conversions across ALL Settings AI models).
+// On demand only: re-runs failed/incomplete Crystal reports with AI enabled and no designer images.
 // -----------------------------------------------------------------------------
-let aiRestructurePollTimer = null;
-let aiRestructureRunId = null;
+let crystalAiRecoverPollTimer = null;
+let crystalAiRecoverRunId = null;
 
-async function refreshAiRestructurePanel() {
-  const card = document.getElementById("assess-ai-restructure-card");
+async function refreshCrystalAiRecoveryPanel() {
+  const card = document.getElementById("assess-crystal-ai-card");
   if (!card) return;
 
-  if (!currentRun || !isConvertedRun()) {
+  if (!currentRun || !isCrystalRun()) {
     card.style.display = "none";
-    stopAiRestructurePolling();
+    stopCrystalAiRecoverPolling();
     return;
   }
 
   const runId = currentRun.id;
   let data;
   try {
-    data = await Api.getAiRestructureStatus(runId);
+    data = await Api.getCrystalAiRecoverStatus(runId);
   } catch (err) {
     card.style.display = "block";
-    setAiRestructureStatus("Could not load the AI restructure status: " + (err?.message || "unknown error"));
+    setCrystalAiRecoverStatus("Could not load Crystal AI recovery status: " + (err?.message || "unknown error"));
     return;
   }
   if (!currentRun || currentRun.id !== runId) return;
 
-  if (!data || data.applicable === false) {
+  const list = Array.isArray(data?.recoverable) ? data.recoverable : [];
+  if (!data || data.applicable === false || (!data.running && list.length === 0)) {
     card.style.display = "none";
+    stopCrystalAiRecoverPolling();
     return;
   }
 
   card.style.display = "block";
-  renderAiRestructurePanel(data);
+  renderCrystalAiRecoveryPanel(data, list);
 
   if (data.running) {
-    startAiRestructurePolling(runId);
-  } else if (aiRestructureRunId === runId && aiRestructurePollTimer) {
-    stopAiRestructurePolling();
-    showToast("AI restructure finished. Review each candidate in its Compare view, AI Restructure tab.");
+    startCrystalAiRecoverPolling(runId);
+  } else if (crystalAiRecoverRunId === runId && crystalAiRecoverPollTimer) {
+    stopCrystalAiRecoverPolling();
+    showToast("Crystal AI recovery finished.");
+    await refreshLibraryState();
   }
 }
 
-function setAiRestructureStatus(text) {
-  const el = document.getElementById("assess-ai-restructure-status");
+function setCrystalAiRecoverStatus(text) {
+  const el = document.getElementById("assess-crystal-ai-status");
   if (el) el.textContent = text;
 }
 
-function renderAiRestructurePanel(data) {
-  const eligible = Array.isArray(data.eligible) ? data.eligible : [];
-  const plans = Array.isArray(data.plans) ? data.plans : [];
-  const count = s => plans.filter(p => p.status === s).length;
-  const ready = count("Ready"), accepted = count("Accepted"), failed = count("Failed"), none = count("NoChanges");
+function renderCrystalAiRecoveryPanel(data, list) {
+  const cfgBtn = document.getElementById("btn-crystal-ai-configure");
+  if (cfgBtn) cfgBtn.style.display = data.configured ? "none" : "inline-flex";
 
-  const btn = document.getElementById("btn-ai-restructure-bulk");
+  const providerLabel = data.model ? `${data.provider} (${data.model})` : (data.provider || "configured provider");
+  const btn = document.getElementById("btn-crystal-ai-recover-bulk");
   if (btn) {
-    // A report with a candidate waiting, or whose last attempt found no applicable edit, is not
-    // re-sent in bulk: the operator reviews it, or retries it on its own from the Compare view.
-    const pending = eligible.filter(id => !plans.some(p => p.reportId === id && (p.status === "Ready" || p.status === "NoChanges")));
-    btn.dataset.pending = JSON.stringify(pending);
-    btn.disabled = data.running || !data.configured || pending.length === 0;
+    btn.disabled = !!data.running || !data.configured || list.length === 0;
     btn.innerText = data.running
-      ? "Restructuring…"
-      : pending.length > 0
-        ? `AI-restructure ${pending.length} ${pending.length === 1 ? "report" : "reports"}`
-        : "AI-restructure reports";
+      ? "Recovering…"
+      : list.length > 0
+        ? `Resolve ${list.length} with AI`
+        : "Resolve Failed / Missed with AI";
     btn.title = !data.configured
-      ? (data.reason || "Add an AI provider key in Settings, AI Review.")
-      : `Sends each report's unmapped constructs and RDL (connection strings withheld) to the AI, one report at a time. Counts against the run's limit of ${data.maxPerRun ?? "?"} AI calls.`;
+      ? (data.reason || "Configure an API key in Settings -> AI.")
+      : `Re-run conversion with AI enabled (${providerLabel}) on failed/missed reports.`;
   }
 
-  let status;
-  if (!data.configured) {
-    status = `${eligible.length} ${eligible.length === 1 ? "report has" : "reports have"} constructs that did not map exactly. Add an AI provider key in Settings, AI Review, to restructure ${eligible.length === 1 ? "it" : "them"}.`;
-  } else if (data.running) {
-    status = `Restructuring one report at a time… ${plans.length} plan(s) so far. Nothing is applied until you accept it.`;
-  } else if (eligible.length === 0 && plans.length === 0) {
-    status = "Every construct mapped exactly: nothing to restructure.";
+  const parts = [];
+  if (data.failedCount > 0) parts.push(`${data.failedCount} failed`);
+  if (data.missedCount > 0) parts.push(`${data.missedCount} with missed/partial items`);
+  if (data.running) {
+    setCrystalAiRecoverStatus(`Running Crystal AI recovery with ${providerLabel}…`);
+  } else if (!data.configured) {
+    setCrystalAiRecoverStatus(`${parts.join(" · ")}. Configure an AI key in Settings -> AI (OpenAI, Gemini, Anthropic, or Azure OpenAI) to resolve them.`);
   } else {
-    const parts = [`${eligible.length} ${eligible.length === 1 ? "report" : "reports"} with constructs that did not map exactly`];
-    if (ready) parts.push(`${ready} candidate(s) waiting for review`);
-    if (accepted) parts.push(`${accepted} accepted`);
-    if (none) parts.push(`${none} with no applicable edit`);
-    if (failed) parts.push(`${failed} failed`);
-    status = parts.join(" · ") + ". AI edits stay candidates until you accept them.";
+    setCrystalAiRecoverStatus(`${parts.join(" · ")}. Active model: ${providerLabel}. Click Resolve to fix with AI and re-convert.`);
   }
-  setAiRestructureStatus(status);
 
-  const body = document.getElementById("assess-ai-restructure-body");
+  const body = document.getElementById("assess-crystal-ai-body");
   if (!body) return;
-  if (plans.length === 0) {
-    body.innerHTML = '<p style="margin:0;font-size:12.5px;color:var(--br-text-muted);">No report has been restructured yet.</p>';
+  if (list.length === 0) {
+    body.innerHTML = '<p style="margin:0;font-size:12.5px;color:var(--br-text-muted);">No failed or missed Crystal reports remaining.</p>';
     return;
   }
 
-  const sorted = [...plans].sort((a, b) => String(a.reportName || "").localeCompare(String(b.reportName || "")));
   body.innerHTML = '<div class="table-scroll" style="max-height:240px;border:1px solid var(--br-border);border-radius:10px;background:var(--br-surface);">'
-    + "<table><thead><tr><th>Report</th><th>Result</th><th>Edits</th><th>Unresolved</th><th></th></tr></thead><tbody>"
-    + sorted.map(p => {
-      const pill = typeof aiRestructureStatusPill === "function" ? aiRestructureStatusPill(p.status) : escapeHtml(p.status || "");
+    + "<table><thead><tr><th>Report</th><th>Issue</th><th>Details</th><th></th></tr></thead><tbody>"
+    + list.map(item => {
+      const pillCls = item.kind === "failed" ? "pill fail" : "pill warn";
+      const pillText = item.kind === "failed" ? "Failed" : "Missed / Gaps";
+      const rateText = item.conversionRate != null ? `${Number(item.conversionRate).toFixed(1).replace(/\.0$/, "")}%` : "—";
+      const gapParts = [];
+      if (item.noEquivalentCount > 0) gapParts.push(`${item.noEquivalentCount} no equiv`);
+      if (item.unmappedCount > 0) gapParts.push(`${item.unmappedCount} unmapped`);
+      if (item.approximatedCount > 0) gapParts.push(`${item.approximatedCount} approx`);
       return "<tr>"
-        + "<td><strong>" + escapeHtml(p.reportName || "") + "</strong>"
-        + (p.status === "Failed" && p.reason ? '<div style="font-size:11.5px;color:var(--br-text-secondary);">' + escapeHtml(p.reason) + "</div>" : "")
-        + "</td>"
-        + "<td>" + pill + "</td>"
-        + "<td>" + escapeHtml(String(p.applied ?? 0)) + " applied" + (p.skipped ? " · " + escapeHtml(String(p.skipped)) + " skipped" : "") + "</td>"
-        + "<td>" + escapeHtml(String(p.unresolvedCount ?? 0)) + "</td>"
-        + '<td style="text-align:right;"><button type="button" class="btn2 btn-sm" data-ai-restructure-open="' + escapeHtml(p.reportId) + '">Review</button></td>'
+        + "<td><strong>" + escapeHtml(item.name || "") + "</strong>"
+        + '<div class="mono" style="font-size:11px;color:var(--br-text-muted);">' + escapeHtml(item.path || "") + "</div></td>"
+        + `<td><span class="${pillCls}">${escapeHtml(pillText)}</span> <span style="font-size:11.5px;color:var(--br-text-secondary);">${escapeHtml(rateText)}</span></td>`
+        + '<td style="font-size:12px;">' + escapeHtml(gapParts.length > 0 ? gapParts.join(" · ") : (item.summary || "")) + "</td>"
+        + `<td style="text-align:right;"><button type="button" class="btn2 btn-sm" data-crystal-ai-fix="${escapeHtml(item.reportId)}" ${data.running || !data.configured ? "disabled" : ""}>Fix with AI</button></td>`
         + "</tr>";
     }).join("")
     + "</tbody></table></div>";
 
-  body.querySelectorAll("[data-ai-restructure-open]").forEach(el => {
-    el.addEventListener("click", () => openVisualCompareModal(el.getAttribute("data-ai-restructure-open"), false, "restructure"));
+  body.querySelectorAll("[data-crystal-ai-fix]").forEach(el => {
+    el.addEventListener("click", () => runCrystalAiRecovery([el.getAttribute("data-crystal-ai-fix")]));
   });
 }
 
-function toggleAiRestructureBody() {
-  const body = document.getElementById("assess-ai-restructure-body");
-  const btn = document.getElementById("btn-toggle-ai-restructure-body");
+function toggleCrystalAiRecoverBody() {
+  const body = document.getElementById("assess-crystal-ai-body");
+  const btn = document.getElementById("btn-toggle-crystal-ai-body");
   if (!body) return;
   const open = body.style.display === "none";
   body.style.display = open ? "block" : "none";
   if (btn) {
     btn.setAttribute("aria-expanded", open ? "true" : "false");
-    btn.innerText = open ? "Results ▴" : "Results ▾";
+    btn.innerText = open ? "Reports ▴" : "Reports ▾";
   }
 }
 
-async function runAiRestructureBelowFull() {
-  if (!currentRun || !isConvertedRun()) return;
-  const btn = document.getElementById("btn-ai-restructure-bulk");
-  let pending = [];
-  try { pending = JSON.parse(btn?.dataset.pending || "[]"); } catch { pending = []; }
-  if (pending.length === 0) {
-    showToast("No converted report is waiting for a restructure.");
-    return;
-  }
-
-  if (!confirm(`Ask the AI to restructure ${pending.length} report(s) with constructs that did not map exactly?\n\n`
-    + "Each report's unmapped constructs and RDL (connection strings withheld) are sent to your AI provider, one report at a time. "
-    + "The results are candidates: no staged RDL changes until you accept it.")) {
-    return;
-  }
-
+async function runCrystalAiRecovery(reportIds = null) {
+  if (!currentRun || !isCrystalRun()) return;
+  const btn = document.getElementById("btn-crystal-ai-recover-bulk");
   if (btn) { btn.disabled = true; btn.innerText = "Starting…"; }
   try {
-    const res = await Api.runAiRestructureBulk(currentRun.id, pending);
-    showToast(res?.message || "AI restructure started.");
-    startAiRestructurePolling(currentRun.id);
+    const res = await Api.recoverCrystalWithAi(currentRun.id, Array.isArray(reportIds) ? reportIds : null);
+    showToast(`Started AI recovery for ${res?.targetedCount || 1} Crystal report(s) using ${res?.provider || "AI"} (${res?.model || ""}).`);
+    startCrystalAiRecoverPolling(currentRun.id);
+    await refreshCrystalAiRecoveryPanel();
   } catch (err) {
-    showToast(err?.message || "The AI restructure could not start.", true);
+    showToast(err?.message || "Could not start Crystal AI recovery.", true);
+    await refreshCrystalAiRecoveryPanel();
   }
-  await refreshAiRestructurePanel();
 }
 
-function startAiRestructurePolling(runId) {
-  if (aiRestructurePollTimer && aiRestructureRunId === runId) return;
-  stopAiRestructurePolling();
-  aiRestructureRunId = runId;
-  aiRestructurePollTimer = setInterval(() => {
-    if (!currentRun || currentRun.id !== runId) { stopAiRestructurePolling(); return; }
-    refreshAiRestructurePanel();
-  }, 4000);
+function startCrystalAiRecoverPolling(runId) {
+  if (crystalAiRecoverPollTimer && crystalAiRecoverRunId === runId) return;
+  stopCrystalAiRecoverPolling();
+  crystalAiRecoverRunId = runId;
+  crystalAiRecoverPollTimer = setInterval(() => {
+    if (!currentRun || currentRun.id !== runId) { stopCrystalAiRecoverPolling(); return; }
+    refreshCrystalAiRecoveryPanel();
+  }, 3000);
 }
 
-function stopAiRestructurePolling() {
-  if (aiRestructurePollTimer) clearInterval(aiRestructurePollTimer);
-  aiRestructurePollTimer = null;
-  aiRestructureRunId = null;
+function stopCrystalAiRecoverPolling() {
+  if (crystalAiRecoverPollTimer) clearInterval(crystalAiRecoverPollTimer);
+  crystalAiRecoverPollTimer = null;
+  crystalAiRecoverRunId = null;
 }
 
 function getFidelityStatusMeta(status) {

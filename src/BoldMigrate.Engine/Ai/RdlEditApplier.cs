@@ -74,6 +74,12 @@ public static class RdlEditApplier
     /// <summary>Text the outbound copy uses in place of connection strings; never allowed back in.</summary>
     public const string WithheldMarker = "[connection string withheld]";
 
+    /// <summary>Text the outbound copy uses in place of embedded base64 image payloads.</summary>
+    public const string WithheldImageMarker = "[image data withheld]";
+
+    /// <summary>Marker inserted when an oversized leaf expression is abbreviated in the prompt.</summary>
+    public const string WithheldTruncatedPrefix = "[truncated ";
+
     /// <summary>Style properties an edit may set. Anything else is refused rather than guessed at.</summary>
     public static readonly HashSet<string> StyleProperties = new(StringComparer.Ordinal)
     {
@@ -150,8 +156,9 @@ public static class RdlEditApplier
     }
 
     /// <summary>
-    /// The copy of the report sent to a provider: connection strings withheld, everything else as
-    /// staged. The returned text is for the prompt only and is never written back.
+    /// The copy of the report sent to a provider: connection strings and embedded base64 image
+    /// data withheld, everything else as staged. The returned text is for the prompt only and is
+    /// never written back.
     /// </summary>
     public static string ToOutboundText(XDocument doc)
     {
@@ -159,6 +166,40 @@ public static class RdlEditApplier
         foreach (var connect in copy.Descendants().Where(e => e.Name.LocalName == "ConnectString"))
         {
             connect.Value = WithheldMarker;
+        }
+        foreach (var imageData in copy.Descendants().Where(e => e.Name.LocalName == "ImageData"))
+        {
+            if (!string.IsNullOrWhiteSpace(imageData.Value))
+            {
+                imageData.Value = WithheldImageMarker;
+            }
+        }
+        // Abbreviate huge generated leaf expressions (e.g., repeated Crystal IIf lookup tables)
+        // so oversized formulas don't exhaust LLM context windows, while keeping <Code> intact.
+        const int maxLeafChars = 1200;
+        foreach (var leaf in copy.Descendants().Where(e =>
+            !e.HasElements
+            && e.Name.LocalName != "Code"
+            && e.Name.LocalName != "ConnectString"
+            && e.Name.LocalName != "ImageData"))
+        {
+            var text = leaf.Value;
+            if (text.Length > maxLeafChars)
+            {
+                var omitted = text.Length - 800;
+                leaf.Value = string.Concat(
+                    text.AsSpan(0, 600),
+                    $" {WithheldTruncatedPrefix}{omitted} of {text.Length} chars] ",
+                    text.AsSpan(text.Length - 200));
+            }
+        }
+        foreach (var ws in copy.Descendants()
+            .Where(e => e.HasElements)
+            .SelectMany(e => e.Nodes().OfType<XText>())
+            .Where(t => string.IsNullOrWhiteSpace(t.Value))
+            .ToList())
+        {
+            ws.Remove();
         }
         return Encoding.UTF8.GetString(Save(copy));
     }
@@ -490,7 +531,10 @@ public static class RdlEditApplier
 
         foreach (var text in doc.Root.DescendantNodes().OfType<XText>())
         {
-            if (text.Value.Contains(WithheldMarker, StringComparison.Ordinal) || text.Value.Contains("[redacted]", StringComparison.Ordinal))
+            if (text.Value.Contains(WithheldMarker, StringComparison.Ordinal)
+                || text.Value.Contains(WithheldImageMarker, StringComparison.Ordinal)
+                || text.Value.Contains(WithheldTruncatedPrefix, StringComparison.Ordinal)
+                || text.Value.Contains("[redacted]", StringComparison.Ordinal))
                 return "The edit copied a withheld value into the report.";
         }
 

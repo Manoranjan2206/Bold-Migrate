@@ -11,9 +11,11 @@ using BoldMigrate.Core.Enums;
 using BoldMigrate.Core.Interfaces;
 using BoldMigrate.Core.Models;
 using BoldMigrate.Core.StateMachine;
+using BoldMigrate.Engine.Ai;
 using BoldMigrate.Engine.Logging;
 using BoldMigrate.Engine.Transform;
 using BoldMigrate.Engine.Upload;
+using BoldMigrate.Infrastructure.Credentials;
 using BoldMigrate.Infrastructure.SourceAdapters;
 using BoldMigrate.Workers.Protocol;
 using Microsoft.Extensions.DependencyInjection;
@@ -437,17 +439,26 @@ public class CrystalConversionService : ICrystalConversionService
             logger.Log(LogLevel.Information, EventCodes.ConvStart, runId,
                 $"Starting Crystal .rpt conversion for {candidates.Count} report(s).", step: 1);
 
-            // Said out loud: the old hard ceiling of 4 held a 64 GB box to a laptop's throughput
-            // and nothing in the log explained why it would go no faster.
-            logger.Log(LogLevel.Information, EventCodes.ConvStart, runId,
-                $"Converting up to {parallelism.Value} report(s) at once ({parallelism.Reason}).", step: 1);
+            var effectiveParallel = candidates.Count <= 1 ? 1 : Math.Min(parallelism.Value, candidates.Count);
+            if (candidates.Count <= 1)
+            {
+                logger.Log(LogLevel.Information, EventCodes.ConvStart, runId,
+                    $"Converting {candidates.Count} report sequentially.", step: 1);
+            }
+            else
+            {
+                // Said out loud: the old hard ceiling of 4 held a 64 GB box to a laptop's throughput
+                // and nothing in the log explained why it would go no faster.
+                logger.Log(LogLevel.Information, EventCodes.ConvStart, runId,
+                    $"Converting up to {effectiveParallel} of {candidates.Count} report(s) at once ({parallelism.Reason}).", step: 1);
+            }
 
             var preflight = await _preflight.RunPreflightAsync(run.SourceKind, null, _settings.AllowedLocalFolderRoots, ct);
             detectedBitness = preflight.CrystalRuntimeBitness;
         }
 
         var mergedDataFolders = MergeDataFolders(_settings.ConversionDataFolders, overrides?.DataFolders);
-        var maxParallel = parallelism.Value;
+        var maxParallel = candidates.Count <= 1 ? 1 : Math.Max(1, Math.Min(parallelism.Value, candidates.Count));
         var completed = 0;
 
         await Parallel.ForEachAsync(
@@ -539,6 +550,15 @@ public class CrystalConversionService : ICrystalConversionService
         Directory.CreateDirectory(workRoot);
         Directory.CreateDirectory(outputRoot);
 
+        var aiProvider = MigrationSettings.NormalizeAiProvider(_settings.AiVisualProvider);
+        var credStore = scope.ServiceProvider.GetService<ICredentialStore>();
+        var aiCred = credStore?.GetAiProviderCredentials(aiProvider);
+        var aiModel = string.IsNullOrWhiteSpace(_settings.AiVisualModel) && aiProvider == AiModels.Anthropic && !string.IsNullOrWhiteSpace(_settings.ConversionAiModel)
+            ? _settings.ConversionAiModel
+            : AiModels.ResolveModel(aiProvider, _settings.AiVisualModel);
+        var aiEndpoint = aiCred?.Endpoint ?? _settings.AiVisualEndpoint;
+        var aiDeployment = aiCred?.Deployment ?? _settings.AiVisualDeployment;
+
         var relPath = (reportItem.SourcePath.TrimStart('/') + ".rpt").Replace('/', Path.DirectorySeparatorChar);
         var workerReq = new CrystalWorkerRequest
         {
@@ -571,11 +591,15 @@ public class CrystalConversionService : ICrystalConversionService
                 RepairExpressions = overrides?.RepairExpressions ?? _settings.ConversionRepairExpressions,
                 DataFolders = dataFolders,
                 AiEnabled = overrides?.AiEnabled ?? _settings.ConversionAiEnabled,
-                AiModel = _settings.ConversionAiModel,
+                AiProvider = aiProvider,
+                AiModel = aiModel,
+                AiEndpoint = aiEndpoint,
+                AiDeployment = aiDeployment,
                 AiAttempts = _settings.ConversionAiAttempts,
                 AiStall = _settings.ConversionAiStall,
                 AiBudgetSeconds = _settings.ConversionAiBudgetSeconds,
-                AiImages = _settings.ConversionAiImages
+                // Crystal conversion NEVER sends designer images to AI for visual comparison.
+                AiImages = false
             }
         };
 

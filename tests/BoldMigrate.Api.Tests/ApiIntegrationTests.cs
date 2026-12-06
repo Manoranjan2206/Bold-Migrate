@@ -455,4 +455,325 @@ public class ApiIntegrationTests
         Assert.Equal(HttpStatusCode.Redirect, safeRes.StatusCode);
         Assert.Equal("https://reports.corp.local/reporting/site/site1/reports/123?Year=2026", safeRes.Headers.Location?.ToString());
     }
+
+    [Fact]
+    public async Task StagedReportRenderer_ProducesNonEmptyPdfBytes()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+
+        var runRes = await client.PostAsJsonAsync("/api/migration/runs", new { name = "Renderer PDF Test", sourceKind = "WordUpload", forceNew = true });
+        Assert.Equal(HttpStatusCode.OK, runRes.StatusCode);
+        using var runDoc = JsonDocument.Parse(await runRes.Content.ReadAsStringAsync());
+        var runId = runDoc.RootElement.GetProperty("id").GetGuid();
+
+        using var scope = factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IMigrationStore>();
+        var staging = scope.ServiceProvider.GetRequiredService<IStagingStore>();
+        var renderer = scope.ServiceProvider.GetRequiredService<IStagedReportRenderer>();
+
+        var rdlBytes = Encoding.UTF8.GetBytes(@"<?xml version=""1.0"" encoding=""utf-8""?>
+<Report xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition"" xmlns:rd=""http://schemas.microsoft.com/SQLServer/reporting/reportdesigner"">
+  <ReportSections>
+    <ReportSection>
+      <Body>
+        <ReportItems>
+          <Textbox Name=""TitleBox"">
+            <CanGrow>true</CanGrow>
+            <Paragraphs><Paragraph><TextRuns><TextRun><Value>Render Verification</Value><Style /></TextRun></TextRuns><Style /></Paragraph></Paragraphs>
+            <Top>0.2in</Top>
+            <Left>0.2in</Left>
+            <Height>0.5in</Height>
+            <Width>3in</Width>
+            <Style />
+          </Textbox>
+        </ReportItems>
+        <Height>1in</Height>
+        <Style />
+      </Body>
+      <Width>4in</Width>
+      <Page>
+        <PageHeight>11in</PageHeight>
+        <PageWidth>8.5in</PageWidth>
+        <Style />
+      </Page>
+    </ReportSection>
+  </ReportSections>
+</Report>");
+        var stagedPath = await staging.StageFileAsync(runId, "/RenderCheck.rdl", rdlBytes);
+        await store.AddCatalogItemsAsync([
+            new CatalogItem
+            {
+                Id = Guid.NewGuid(),
+                RunId = runId,
+                ItemType = ItemType.Report,
+                Name = "RenderCheck",
+                SourcePath = "/RenderCheck",
+                ParentPath = "/",
+                StagedFilePath = stagedPath
+            }
+        ]);
+
+        var pdf = await renderer.RenderStagedReportAsync(runId, "/RenderCheck", "PDF", new Dictionary<string, string>());
+        Assert.NotNull(pdf);
+        Assert.True(pdf!.Length > 100, $"Expected non-empty PDF bytes, got {pdf.Length}.");
+        Assert.Equal("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
+    }
+
+    [Fact]
+    public async Task BulkRemapDataSources_RedactsPasswordsInPreviewResponses()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+
+        var runRes = await client.PostAsJsonAsync("/api/migration/runs", new { name = "Remap Redact", sourceUrl = "http://ssrs.local/ReportServer", forceNew = true });
+        Assert.Equal(HttpStatusCode.OK, runRes.StatusCode);
+        using var runDoc = JsonDocument.Parse(await runRes.Content.ReadAsStringAsync());
+        var runId = runDoc.RootElement.GetProperty("id").GetGuid();
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<IMigrationStore>();
+            var staging = scope.ServiceProvider.GetRequiredService<IStagingStore>();
+            var rsdsBytes = Encoding.UTF8.GetBytes(@"<DataSourceDefinition xmlns=""http://schemas.microsoft.com/sqlserver/reporting/2006/03/reportdatasource"">
+  <Extension>SQL</Extension>
+  <ConnectString>Data Source=old-sql.corp;Initial Catalog=Sales;User ID=sa;Password=TopSecretPassword99!</ConnectString>
+  <CredentialRetrieval>Store</CredentialRetrieval>
+</DataSourceDefinition>");
+            var stagedPath = await staging.StageFileAsync(runId, "/DataSources/ProdDS.rsds", rsdsBytes);
+            await store.AddCatalogItemsAsync([
+                new CatalogItem
+                {
+                    Id = Guid.NewGuid(),
+                    RunId = runId,
+                    ItemType = ItemType.DataSource,
+                    Name = "ProdDS",
+                    SourcePath = "/DataSources/ProdDS",
+                    ParentPath = "/DataSources",
+                    StagedFilePath = stagedPath
+                }
+            ]);
+        }
+
+        var remapRes = await client.PostAsJsonAsync($"/api/migration/runs/{runId}/datasources/bulk-remap", new
+        {
+            findServer = "old-sql.corp",
+            replaceServer = "new-sql.corp",
+            dryRun = true
+        });
+        Assert.Equal(HttpStatusCode.OK, remapRes.StatusCode);
+        var raw = await remapRes.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("TopSecretPassword99!", raw, StringComparison.Ordinal);
+        Assert.Contains("new-sql.corp", raw, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SkipValidation_And_ValidateAll_PreserveExcludedAndBlockedStates()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+
+        var runRes = await client.PostAsJsonAsync("/api/migration/runs", new { name = "Validation Exclude Guard", sourceUrl = "http://ssrs.local/ReportServer", forceNew = true });
+        Assert.Equal(HttpStatusCode.OK, runRes.StatusCode);
+        using var runDoc = JsonDocument.Parse(await runRes.Content.ReadAsStringAsync());
+        var runId = runDoc.RootElement.GetProperty("id").GetGuid();
+
+        var excludedId = Guid.NewGuid();
+        var blockedId = Guid.NewGuid();
+        var activeId = Guid.NewGuid();
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var store = scope.ServiceProvider.GetRequiredService<IMigrationStore>();
+            await store.AddCatalogItemsAsync([
+                new CatalogItem { Id = excludedId, RunId = runId, ItemType = ItemType.Report, Name = "ExcludedRpt", SourcePath = "/ExcludedRpt", ParentPath = "/" },
+                new CatalogItem { Id = blockedId, RunId = runId, ItemType = ItemType.Report, Name = "BlockedRpt", SourcePath = "/BlockedRpt", ParentPath = "/" },
+                new CatalogItem { Id = activeId, RunId = runId, ItemType = ItemType.Report, Name = "ActiveRpt", SourcePath = "/ActiveRpt", ParentPath = "/" }
+            ]);
+            await store.AddReportRecordAsync(new ReportRecord { CatalogItemId = excludedId, State = ReportState.Excluded, Bucket = ReportBucket.Clean, ExcludedReason = "Deselected" });
+            await store.AddReportRecordAsync(new ReportRecord { CatalogItemId = blockedId, State = ReportState.Blocked, Bucket = ReportBucket.Blocked });
+            await store.AddReportRecordAsync(new ReportRecord { CatalogItemId = activeId, State = ReportState.Analysed, Bucket = ReportBucket.Clean });
+        }
+
+        var skipRes = await client.PostAsync($"/api/migration/runs/{runId}/skip-validation", null);
+        Assert.Equal(HttpStatusCode.OK, skipRes.StatusCode);
+
+        using (var verifyScope = factory.Services.CreateScope())
+        {
+            var store = verifyScope.ServiceProvider.GetRequiredService<IMigrationStore>();
+            Assert.Equal(ReportState.Excluded, (await store.GetReportRecordAsync(excludedId))!.State);
+            Assert.Equal(ReportState.Blocked, (await store.GetReportRecordAsync(blockedId))!.State);
+            Assert.Equal(ReportState.AutoPassed, (await store.GetReportRecordAsync(activeId))!.State);
+            Assert.Empty(await store.GetValidationResultsAsync(excludedId));
+            Assert.Empty(await store.GetValidationResultsAsync(blockedId));
+            Assert.NotEmpty(await store.GetValidationResultsAsync(activeId));
+        }
+    }
+
+    [Fact]
+    public async Task BoldDeleteTool_BlocksLinkLocalMetadataUrls()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+
+        var res = await client.PostAsJsonAsync("/api/tools/bold-delete/list", new
+        {
+            url = "http://169.254.169.254/latest/meta-data",
+            email = "admin@example.com",
+            password = "secret"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task LocalFolderDiscover_StagesRdlAndAutoDetectedSiblings_IntoAnalysedRun()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "bm_lf_test_" + Guid.NewGuid().ToString("N"));
+        var reportsDir = Path.Combine(tempRoot, "Reports");
+        var salesDir = Path.Combine(reportsDir, "Sales");
+        var dsDir = Path.Combine(tempRoot, "Datasources");
+        var dsetDir = Path.Combine(tempRoot, "Datasets");
+        Directory.CreateDirectory(salesDir);
+        Directory.CreateDirectory(dsDir);
+        Directory.CreateDirectory(dsetDir);
+
+        const string validRdl = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition">
+              <DataSources>
+                <DataSource Name="SalesDB">
+                  <DataSourceReference>SalesDB</DataSourceReference>
+                </DataSource>
+              </DataSources>
+              <ReportSections>
+                <ReportSection>
+                  <Body><Height>2in</Height></Body>
+                  <Width>6in</Width>
+                  <Page><PageHeight>11in</PageHeight><PageWidth>8.5in</PageWidth></Page>
+                </ReportSection>
+              </ReportSections>
+            </Report>
+            """;
+        var validRdlPath = Path.Combine(salesDir, "RevenueSummary.rdl");
+        await File.WriteAllTextAsync(validRdlPath, validRdl);
+        var originalBytes = await File.ReadAllBytesAsync(validRdlPath);
+
+        // Include an XXE/DOCTYPE malformed file to confirm SafeXml rejects it without aborting valid reports.
+        await File.WriteAllTextAsync(
+            Path.Combine(reportsDir, "Malformed.rdl"),
+            "<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><Report>&xxe;</Report>");
+
+        await File.WriteAllTextAsync(
+            Path.Combine(dsDir, "SalesDB.rsds"),
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <DataSourceDefinition xmlns="http://schemas.microsoft.com/sqlserver/reporting/2006/03/reportdatasource">
+              <Extension>SQL</Extension>
+              <ConnectString>Data Source=localhost;Initial Catalog=Sales</ConnectString>
+              <CredentialRetrieval>Integrated</CredentialRetrieval>
+            </DataSourceDefinition>
+            """);
+
+        await File.WriteAllTextAsync(
+            Path.Combine(dsetDir, "MonthlyOrders.rsd"),
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <SharedDataSet xmlns="http://schemas.microsoft.com/sqlserver/reporting/2010/01/shareddatasetdefinition">
+              <DataSet Name="MonthlyOrders">
+                <Query>
+                  <DataSourceReference>SalesDB</DataSourceReference>
+                  <CommandText>SELECT 1</CommandText>
+                </Query>
+              </DataSet>
+            </SharedDataSet>
+            """);
+
+        try
+        {
+            using var factory = new BoldMigrateApiFactory();
+            using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+
+            var runRes = await client.PostAsJsonAsync("/api/migration/runs", new
+            {
+                name = "Local .RDL Folder",
+                sourceUrl = "",
+                forceNew = true,
+                sourceKind = "LocalRdlFolder"
+            });
+            Assert.Equal(HttpStatusCode.OK, runRes.StatusCode);
+            using var runDoc = JsonDocument.Parse(await runRes.Content.ReadAsStringAsync());
+            var runId = runDoc.RootElement.GetProperty("id").GetGuid();
+
+            var discoverRes = await client.PostAsJsonAsync($"/api/migration/runs/{runId}/local-folder/discover", new
+            {
+                reportFolder = reportsDir,
+                recursive = true
+            });
+            Assert.Equal(HttpStatusCode.OK, discoverRes.StatusCode);
+
+            using var discDoc = JsonDocument.Parse(await discoverRes.Content.ReadAsStringAsync());
+            Assert.True(discDoc.RootElement.GetProperty("success").GetBoolean());
+            Assert.Equal(1, discDoc.RootElement.GetProperty("discoveredReports").GetInt32());
+            Assert.Equal(1, discDoc.RootElement.GetProperty("discoveredDataSources").GetInt32());
+            Assert.Equal(1, discDoc.RootElement.GetProperty("discoveredDataSets").GetInt32());
+            Assert.Equal(1, discDoc.RootElement.GetProperty("discoveredFolders").GetInt32());
+            var invalid = discDoc.RootElement.GetProperty("invalidFiles").EnumerateArray().Select(e => e.GetString()).ToList();
+            Assert.Contains(invalid, msg => msg != null && msg.Contains("Malformed.rdl", StringComparison.OrdinalIgnoreCase));
+
+            var reportsRes = await client.GetAsync($"/api/migration/runs/{runId}/reports");
+            Assert.Equal(HttpStatusCode.OK, reportsRes.StatusCode);
+            using var reportsDoc = JsonDocument.Parse(await reportsRes.Content.ReadAsStringAsync());
+            var reports = reportsDoc.RootElement.EnumerateArray().ToList();
+            Assert.Single(reports);
+            Assert.Equal("RevenueSummary", reports[0].GetProperty("name").GetString());
+            Assert.Equal("/Sales", reports[0].GetProperty("folder").GetString());
+
+            var pollRes = await client.GetAsync($"/api/migration/runs/{runId}/poll");
+            Assert.Equal(HttpStatusCode.OK, pollRes.StatusCode);
+            using var pollDoc = JsonDocument.Parse(await pollRes.Content.ReadAsStringAsync());
+            Assert.Equal("Analysed", pollDoc.RootElement.GetProperty("status").GetString());
+            Assert.Equal("LocalRdlFolder", pollDoc.RootElement.GetProperty("sourceKind").GetString());
+            Assert.Equal(1, pollDoc.RootElement.GetProperty("reportsTotal").GetInt32());
+
+            // Invariant 1: source files on disk remain completely unmodified.
+            Assert.Equal(originalBytes, await File.ReadAllBytesAsync(validRdlPath));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task LocalFolderDiscover_RejectsPathTraversalAndUncPaths()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+
+        var runRes = await client.PostAsJsonAsync("/api/migration/runs", new
+        {
+            name = "Local .RDL Folder",
+            sourceUrl = "",
+            forceNew = true,
+            sourceKind = "LocalRdlFolder"
+        });
+        Assert.Equal(HttpStatusCode.OK, runRes.StatusCode);
+        using var runDoc = JsonDocument.Parse(await runRes.Content.ReadAsStringAsync());
+        var runId = runDoc.RootElement.GetProperty("id").GetGuid();
+
+        var traversalRes = await client.PostAsJsonAsync($"/api/migration/runs/{runId}/local-folder/discover", new
+        {
+            reportFolder = @"C:\exports\..\secrets"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, traversalRes.StatusCode);
+
+        var uncRes = await client.PostAsJsonAsync($"/api/migration/runs/{runId}/local-folder/discover", new
+        {
+            reportFolder = @"\\fileserver\shared\reports"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, uncRes.StatusCode);
+    }
 }

@@ -1,8 +1,10 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BoldMigrate.Core;
+using BoldMigrate.Core.Common;
 using BoldMigrate.Core.Configuration;
+using BoldMigrate.Core.Dto;
 using BoldMigrate.Core.Enums;
 using BoldMigrate.Core.Interfaces;
 using BoldMigrate.Core.Models;
@@ -228,6 +230,18 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
                 await crystalService.DiscoverFolderAsync(runId, run.SourceFolderPath, ct: ct);
                 return;
             }
+            if (run.SourceKind == SourceKind.LocalRdlFolder && !string.IsNullOrWhiteSpace(run.SourceFolderPath))
+            {
+                var transform = scope.ServiceProvider.GetRequiredService<TransformEngine>();
+                await DiscoverLocalFolderCoreAsync(
+                    store,
+                    logger,
+                    transform,
+                    run,
+                    new LocalFolderDiscoverRequest { ReportFolder = run.SourceFolderPath },
+                    ct);
+                return;
+            }
 
             run.Status = RunStatus.Connected;
             run.CurrentStep = 2;
@@ -418,6 +432,425 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
         }
     }
 
+    public async Task<LocalFolderDiscoverResult> DiscoverLocalFolderAsync(
+        Guid runId,
+        LocalFolderDiscoverRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var execLock = GetExecutionLock(runId);
+        if (!await execLock.WaitAsync(0, ct))
+        {
+            throw new InvalidOperationException("Another discovery or processing task is currently running for this migration run.");
+        }
+
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var store = scope.ServiceProvider.GetRequiredService<IMigrationStore>();
+            var logger = scope.ServiceProvider.GetRequiredService<MigrationLogger>();
+            var transform = scope.ServiceProvider.GetRequiredService<TransformEngine>();
+
+            var run = await store.GetRunAsync(runId, ct) ?? throw new KeyNotFoundException("Run not found.");
+            return await DiscoverLocalFolderCoreAsync(store, logger, transform, run, request, ct);
+        }
+        finally
+        {
+            execLock.Release();
+        }
+    }
+
+    private async Task<LocalFolderDiscoverResult> DiscoverLocalFolderCoreAsync(
+        IMigrationStore store,
+        MigrationLogger logger,
+        TransformEngine transform,
+        MigrationRun run,
+        LocalFolderDiscoverRequest request,
+        CancellationToken ct)
+    {
+        var validatedReportFolder = LocalFolderGuard.ValidateFolderPath(
+            request.ReportFolder,
+            nameof(request.ReportFolder),
+            _settings.AllowedLocalFolderRoots);
+        if (!Directory.Exists(validatedReportFolder))
+        {
+            throw new DirectoryNotFoundException($"Report folder '{validatedReportFolder}' does not exist.");
+        }
+
+        string? validatedDsFolder = null;
+        if (!string.IsNullOrWhiteSpace(request.DataSourceFolder))
+        {
+            validatedDsFolder = LocalFolderGuard.ValidateFolderPath(
+                request.DataSourceFolder,
+                nameof(request.DataSourceFolder),
+                _settings.AllowedLocalFolderRoots);
+            if (!Directory.Exists(validatedDsFolder))
+            {
+                throw new DirectoryNotFoundException($"DataSource folder '{validatedDsFolder}' does not exist.");
+            }
+        }
+        else
+        {
+            validatedDsFolder = FindAllowedSiblingFolder(validatedReportFolder, "Datasources", "DataSources");
+        }
+
+        string? validatedDsetFolder = null;
+        if (!string.IsNullOrWhiteSpace(request.DataSetFolder))
+        {
+            validatedDsetFolder = LocalFolderGuard.ValidateFolderPath(
+                request.DataSetFolder,
+                nameof(request.DataSetFolder),
+                _settings.AllowedLocalFolderRoots);
+            if (!Directory.Exists(validatedDsetFolder))
+            {
+                throw new DirectoryNotFoundException($"DataSet folder '{validatedDsetFolder}' does not exist.");
+            }
+        }
+        else
+        {
+            validatedDsetFolder = FindAllowedSiblingFolder(validatedReportFolder, "Datasets", "DataSets");
+        }
+
+        if (string.IsNullOrWhiteSpace(run.Name)
+            || run.Name.Contains("SSRS", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(run.Name, "Migration Run", StringComparison.OrdinalIgnoreCase))
+        {
+            run.Name = "Local .RDL Folder";
+        }
+        run.SourceKind = SourceKind.LocalRdlFolder;
+        run.SourceFolderPath = validatedReportFolder;
+        run.SourceServerUrl = validatedReportFolder;
+        run.SourceVersion = "Local .RDL Folder";
+        run.Status = RunStatus.Connected;
+        run.CurrentStep = 2;
+        await store.UpdateRunAsync(run, ct);
+
+        logger.Log(
+            LogLevel.Information,
+            EventCodes.DiscStart,
+            run.Id,
+            $"Scanning local RDL folder '{validatedReportFolder}' (recursive={request.Recursive}).",
+            step: 1);
+
+        var searchOption = request.Recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
+        var existing = await store.GetCatalogItemsAsync(run.Id, null, ct);
+        var known = new HashSet<string>(
+            existing.Select(e => $"{(int)e.ItemType}|{e.SourcePath}"),
+            StringComparer.OrdinalIgnoreCase);
+
+        var itemsToAdd = new List<CatalogItem>();
+        var recordsToAdd = new List<ReportRecord>();
+        var invalidFiles = new List<string>();
+        var dsCount = 0;
+        var dsetCount = 0;
+        var reportCount = 0;
+        var folderCount = 0;
+
+        // 1. DataSources (*.rsds / *.rds) from dedicated/sibling folder and co-located inside reportFolder
+        var dsCandidates = new List<(string Root, string FilePath, string Prefix)>();
+        if (validatedDsFolder != null)
+        {
+            foreach (var f in EnumerateFilesByExtensions(validatedDsFolder, SearchOption.AllDirectories, ".rsds", ".rds"))
+            {
+                dsCandidates.Add((validatedDsFolder, f, "/DataSources"));
+            }
+        }
+        foreach (var f in EnumerateFilesByExtensions(validatedReportFolder, searchOption, ".rsds", ".rds"))
+        {
+            dsCandidates.Add((validatedReportFolder, f, string.Empty));
+        }
+
+        foreach (var (root, filePath, prefix) in dsCandidates.DistinctBy(x => x.FilePath, StringComparer.OrdinalIgnoreCase))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!TryReadValidatedXml(filePath, out var bytes, out var xmlError))
+            {
+                invalidFiles.Add($"{Path.GetFileName(filePath)}: {xmlError}");
+                logger.Log(LogLevel.Warning, EventCodes.DiscSkip, run.Id, $"Skipped invalid data source '{filePath}': {xmlError}", itemPath: filePath);
+                continue;
+            }
+
+            var (sourcePath, parentPath, name) = BuildCatalogCoordinates(root, filePath, prefix);
+            if (!known.Add($"{(int)ItemType.DataSource}|{sourcePath}")) continue;
+
+            var stagedPath = await _staging.StageFileAsync(run.Id, sourcePath, bytes, ct);
+            itemsToAdd.Add(new CatalogItem
+            {
+                Id = Guid.NewGuid(),
+                RunId = run.Id,
+                ItemType = ItemType.DataSource,
+                SourcePath = sourcePath,
+                SourceItemId = $"local-ds:{sourcePath}",
+                Name = name,
+                ParentPath = parentPath,
+                SizeBytes = bytes.Length,
+                ModifiedUtc = File.GetLastWriteTimeUtc(filePath),
+                StagedFilePath = stagedPath,
+                Hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()
+            });
+            dsCount++;
+        }
+
+        // 2. Shared DataSets (*.rsd) from dedicated/sibling folder and co-located inside reportFolder
+        var dsetCandidates = new List<(string Root, string FilePath, string Prefix)>();
+        if (validatedDsetFolder != null)
+        {
+            foreach (var f in EnumerateFilesByExtensions(validatedDsetFolder, SearchOption.AllDirectories, ".rsd"))
+            {
+                dsetCandidates.Add((validatedDsetFolder, f, "/DataSets"));
+            }
+        }
+        foreach (var f in EnumerateFilesByExtensions(validatedReportFolder, searchOption, ".rsd"))
+        {
+            dsetCandidates.Add((validatedReportFolder, f, string.Empty));
+        }
+
+        foreach (var (root, filePath, prefix) in dsetCandidates.DistinctBy(x => x.FilePath, StringComparer.OrdinalIgnoreCase))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!TryReadValidatedXml(filePath, out var bytes, out var xmlError))
+            {
+                invalidFiles.Add($"{Path.GetFileName(filePath)}: {xmlError}");
+                logger.Log(LogLevel.Warning, EventCodes.DiscSkip, run.Id, $"Skipped invalid dataset '{filePath}': {xmlError}", itemPath: filePath);
+                continue;
+            }
+
+            var (sourcePath, parentPath, name) = BuildCatalogCoordinates(root, filePath, prefix);
+            if (!known.Add($"{(int)ItemType.DataSet}|{sourcePath}")) continue;
+
+            var stagedPath = await _staging.StageFileAsync(run.Id, sourcePath, bytes, ct);
+            itemsToAdd.Add(new CatalogItem
+            {
+                Id = Guid.NewGuid(),
+                RunId = run.Id,
+                ItemType = ItemType.DataSet,
+                SourcePath = sourcePath,
+                SourceItemId = $"local-dset:{sourcePath}",
+                Name = name,
+                ParentPath = parentPath,
+                SizeBytes = bytes.Length,
+                ModifiedUtc = File.GetLastWriteTimeUtc(filePath),
+                StagedFilePath = stagedPath,
+                Hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()
+            });
+            dsetCount++;
+        }
+
+        // 3. Reports (*.rdl) + category subfolders
+        var rdlFiles = EnumerateFilesByExtensions(validatedReportFolder, searchOption, ".rdl").ToList();
+        foreach (var filePath in rdlFiles)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!TryReadValidatedXml(filePath, out var bytes, out var xmlError))
+            {
+                invalidFiles.Add($"{Path.GetFileName(filePath)}: {xmlError}");
+                logger.Log(LogLevel.Warning, EventCodes.DiscSkip, run.Id, $"Skipped invalid RDL '{filePath}': {xmlError}", itemPath: filePath);
+                continue;
+            }
+
+            var (sourcePath, parentPath, name) = BuildCatalogCoordinates(validatedReportFolder, filePath, string.Empty);
+            EnsureParentFolderCatalogItems(run.Id, parentPath, known, itemsToAdd, ref folderCount);
+
+            if (!known.Add($"{(int)ItemType.Report}|{sourcePath}")) continue;
+
+            await _staging.StageOriginalAsync(run.Id, sourcePath, bytes, ct);
+            var stagedPath = await _staging.StageFileAsync(run.Id, sourcePath, bytes, ct);
+            var cid = Guid.NewGuid();
+            itemsToAdd.Add(new CatalogItem
+            {
+                Id = cid,
+                RunId = run.Id,
+                ItemType = ItemType.Report,
+                SourcePath = sourcePath,
+                SourceItemId = $"local-rdl:{sourcePath}",
+                Name = name,
+                ParentPath = parentPath,
+                SizeBytes = bytes.Length,
+                ModifiedUtc = File.GetLastWriteTimeUtc(filePath),
+                StagedFilePath = stagedPath,
+                Hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()
+            });
+            recordsToAdd.Add(new ReportRecord
+            {
+                CatalogItemId = cid,
+                State = ReportState.Discovered,
+                Bucket = ReportBucket.Clean,
+                IdempotencyKey = UploadLayer.ComputeIdempotencyKey(run.Id, ItemType.Report, sourcePath)
+            });
+            reportCount++;
+        }
+
+        var totalStagedReports = existing.Count(i => i.ItemType == ItemType.Report) + reportCount;
+        if (totalStagedReports == 0)
+        {
+            // Keep clean Draft state when nothing could be staged so the UI reflects "Not started" honestly.
+            run.Status = RunStatus.Draft;
+            run.CurrentStep = 1;
+            await store.UpdateRunAsync(run, ct);
+
+            var msg = invalidFiles.Count > 0
+                ? $"No valid .rdl files were found in '{validatedReportFolder}' ({invalidFiles.Count} file(s) failed XML validation)."
+                : $"No .rdl files were found in '{validatedReportFolder}'.";
+
+            return new LocalFolderDiscoverResult
+            {
+                Success = false,
+                RunId = run.Id,
+                ReportFolder = validatedReportFolder,
+                DataSourceFolder = validatedDsFolder,
+                DataSetFolder = validatedDsetFolder,
+                InvalidFiles = invalidFiles,
+                Message = msg
+            };
+        }
+
+        if (itemsToAdd.Count > 0)
+        {
+            await store.AddCatalogItemsAsync(itemsToAdd, ct);
+        }
+        foreach (var rec in recordsToAdd)
+        {
+            await store.AddReportRecordAsync(rec, ct);
+        }
+
+        run.Status = RunStatus.Discovered;
+        await store.UpdateRunAsync(run, ct);
+
+        logger.Log(
+            LogLevel.Information,
+            "DISC-COMPLETE",
+            run.Id,
+            $"Local folder scan complete. Staged {reportCount} report(s), {dsCount} data source(s), {dsetCount} dataset(s).",
+            step: 2);
+
+        await RunCheckCoreAsync(store, logger, transform, run, ct);
+
+        return new LocalFolderDiscoverResult
+        {
+            Success = true,
+            RunId = run.Id,
+            ReportFolder = validatedReportFolder,
+            DataSourceFolder = validatedDsFolder,
+            DataSetFolder = validatedDsetFolder,
+            DiscoveredReports = totalStagedReports,
+            DiscoveredDataSources = existing.Count(i => i.ItemType == ItemType.DataSource) + dsCount,
+            DiscoveredDataSets = existing.Count(i => i.ItemType == ItemType.DataSet) + dsetCount,
+            DiscoveredFolders = existing.Count(i => i.ItemType == ItemType.Folder) + folderCount,
+            InvalidFiles = invalidFiles,
+            Message = $"Scanned {totalStagedReports} report(s) from '{validatedReportFolder}' and completed compatibility assessment."
+        };
+    }
+
+    private string? FindAllowedSiblingFolder(string reportFolder, params string[] names)
+    {
+        var parent = Directory.GetParent(reportFolder)?.FullName;
+        if (string.IsNullOrEmpty(parent)) return null;
+
+        foreach (var name in names)
+        {
+            var candidate = Path.Combine(parent, name);
+            if (Directory.Exists(candidate)
+                && LocalFolderGuard.TryValidateFolderPath(candidate, _settings.AllowedLocalFolderRoots, out var validated, out _))
+            {
+                return validated;
+            }
+        }
+        return null;
+    }
+
+    private static IEnumerable<string> EnumerateFilesByExtensions(
+        string rootFolder,
+        SearchOption searchOption,
+        params string[] extensions)
+    {
+        var extSet = new HashSet<string>(extensions, StringComparer.OrdinalIgnoreCase);
+        return Directory.EnumerateFiles(rootFolder, "*", searchOption)
+            .Where(f => extSet.Contains(Path.GetExtension(f)))
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private bool TryReadValidatedXml(string filePath, out byte[] bytes, out string error)
+    {
+        bytes = Array.Empty<byte>();
+        error = string.Empty;
+        try
+        {
+            var linkTarget = File.ResolveLinkTarget(filePath, returnFinalTarget: true);
+            if (linkTarget != null)
+            {
+                LocalFolderGuard.ValidateFolderPath(linkTarget.FullName, "resolvedTarget", _settings.AllowedLocalFolderRoots);
+            }
+
+            bytes = File.ReadAllBytes(filePath);
+            if (bytes.Length == 0)
+            {
+                error = "File is empty.";
+                return false;
+            }
+
+            // Enforce XXE-prohibited XML parsing before staging into the run catalog.
+            SafeXml.LoadBytes(bytes);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
+
+    private static (string SourcePath, string ParentPath, string Name) BuildCatalogCoordinates(
+        string rootFolder,
+        string filePath,
+        string prefix)
+    {
+        var rel = Path.GetRelativePath(rootFolder, filePath).Replace('\\', '/');
+        var ext = Path.GetExtension(rel);
+        var relNoExt = string.IsNullOrEmpty(ext) ? rel : rel[..^ext.Length];
+        var combined = string.IsNullOrEmpty(prefix)
+            ? "/" + relNoExt.TrimStart('/')
+            : prefix.TrimEnd('/') + "/" + relNoExt.TrimStart('/');
+
+        var lastSlash = combined.LastIndexOf('/');
+        var parentPath = lastSlash <= 0 ? "/" : combined[..lastSlash];
+        var name = combined[(lastSlash + 1)..];
+        return (combined, parentPath, name);
+    }
+
+    private static void EnsureParentFolderCatalogItems(
+        Guid runId,
+        string parentPath,
+        HashSet<string> known,
+        List<CatalogItem> itemsToAdd,
+        ref int folderCount)
+    {
+        if (string.IsNullOrWhiteSpace(parentPath) || parentPath == "/") return;
+
+        var segments = parentPath.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var current = string.Empty;
+        foreach (var seg in segments)
+        {
+            var parent = string.IsNullOrEmpty(current) ? "/" : current;
+            current = string.IsNullOrEmpty(current) ? $"/{seg}" : $"{current}/{seg}";
+            if (!known.Add($"{(int)ItemType.Folder}|{current}")) continue;
+
+            itemsToAdd.Add(new CatalogItem
+            {
+                Id = Guid.NewGuid(),
+                RunId = runId,
+                ItemType = ItemType.Folder,
+                SourcePath = current,
+                SourceItemId = $"local-dir:{current}",
+                Name = seg,
+                ParentPath = parent,
+                SizeBytes = 0,
+                ModifiedUtc = DateTime.UtcNow
+            });
+            folderCount++;
+        }
+    }
+
     public async Task StartCheckAsync(Guid runId, CancellationToken ct = default)
     {
         var execLock = GetExecutionLock(runId);
@@ -434,93 +867,104 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             var transform = scope.ServiceProvider.GetRequiredService<TransformEngine>();
 
             var run = await store.GetRunAsync(runId, ct) ?? throw new KeyNotFoundException("Run not found.");
-            run.CurrentStep = 3;
-            await store.UpdateRunAsync(run, ct);
-
-            logger.Log(LogLevel.Information, "XFRM-START", runId, "Starting transformation and compatibility check.", step: 3);
-
-            var allItems = await store.GetCatalogItemsAsync(runId, null, ct);
-            var dsMap = allItems
-                .Where(i => i.ItemType == ItemType.DataSource)
-                .ToDictionary(i => i.SourcePath, i => i.Name, StringComparer.OrdinalIgnoreCase);
-            var dsetMap = allItems
-                .Where(i => i.ItemType == ItemType.DataSet)
-                .ToDictionary(i => i.SourcePath, i => i.Name, StringComparer.OrdinalIgnoreCase);
-
-            var reports = allItems.Where(i => i.ItemType == ItemType.Report).ToList();
-
-            foreach (var report in reports)
-            {
-                var record = await store.GetReportRecordAsync(report.Id, ct);
-                if (record == null) continue;
-
-                // Read unmodified original if available, so re-running check is idempotent
-                var origPath = _staging.ResolveOriginalPath(runId, report.SourcePath);
-                var readPath = origPath ?? report.StagedFilePath;
-                if (string.IsNullOrEmpty(readPath) || !File.Exists(readPath))
-                {
-                    continue;
-                }
-
-                var content = await _staging.ReadStagedFileAsync(readPath, ct);
-                if (origPath == null)
-                {
-                    await _staging.StageOriginalAsync(runId, report.SourcePath, content, ct);
-                }
-
-                var xfrm = transform.TransformAndClassify(report.Id, content, dsMap, dsetMap);
-
-                record.Bucket = xfrm.Bucket;
-                record.BlockReasonCode = xfrm.BlockReasonCode;
-                record.RdlSchemaVersion = xfrm.SchemaVersion;
-                record.FeatureTags = xfrm.FeatureTags.Count > 0 ? string.Join(",", xfrm.FeatureTags) : null;
-                record.ParameterCount = xfrm.ParameterCount > 0 ? xfrm.ParameterCount : record.ParameterCount;
-                record.DataSourceRefs = xfrm.DataSourceNames.Count > 0 ? JsonSerializer.Serialize(xfrm.DataSourceNames) : null;
-                record.DataSetRefs = xfrm.SharedDataSetReferences.Count > 0 ? JsonSerializer.Serialize(xfrm.SharedDataSetReferences) : null;
-                if (xfrm.Bucket == ReportBucket.Blocked)
-                {
-                    if (record.State != ReportState.Blocked)
-                    {
-                        if (ReportStateMachine.CanTransition(record.State, ReportState.Blocked))
-                        {
-                            ReportStateMachine.Transition(record, ReportState.Blocked);
-                        }
-                        else
-                        {
-                            ReportStateMachine.Transition(record, ReportState.Analysed);
-                            ReportStateMachine.Transition(record, ReportState.Blocked);
-                        }
-                    }
-                }
-                else
-                {
-                    ReportStateMachine.Transition(record, ReportState.Analysed);
-                }
-
-                MigrationMetrics.ClassificationTotal.Add(1, new KeyValuePair<string, object?>("bucket", xfrm.Bucket.ToString()));
-
-                foreach (var act in xfrm.Actions)
-                {
-                    await store.AddTransformActionAsync(act, ct);
-                }
-
-                await store.UpdateReportRecordAsync(record, ct);
-
-                if (xfrm.RewrittenBytes.Length > 0)
-                {
-                    await _staging.StageFileAsync(runId, report.SourcePath, xfrm.RewrittenBytes, ct);
-                }
-            }
-
-            run.Status = RunStatus.Analysed;
-            await store.UpdateRunAsync(run, ct);
-
-            logger.Log(LogLevel.Information, "XFRM-COMPLETE", runId, "Transformation check complete.", step: 3);
+            await RunCheckCoreAsync(store, logger, transform, run, ct);
         }
         finally
         {
             execLock.Release();
         }
+    }
+
+    private async Task RunCheckCoreAsync(
+        IMigrationStore store,
+        MigrationLogger logger,
+        TransformEngine transform,
+        MigrationRun run,
+        CancellationToken ct)
+    {
+        var runId = run.Id;
+        run.CurrentStep = 3;
+        await store.UpdateRunAsync(run, ct);
+
+        logger.Log(LogLevel.Information, "XFRM-START", runId, "Starting transformation and compatibility check.", step: 3);
+
+        var allItems = await store.GetCatalogItemsAsync(runId, null, ct);
+        var dsMap = allItems
+            .Where(i => i.ItemType == ItemType.DataSource)
+            .ToDictionary(i => i.SourcePath, i => i.Name, StringComparer.OrdinalIgnoreCase);
+        var dsetMap = allItems
+            .Where(i => i.ItemType == ItemType.DataSet)
+            .ToDictionary(i => i.SourcePath, i => i.Name, StringComparer.OrdinalIgnoreCase);
+
+        var reports = allItems.Where(i => i.ItemType == ItemType.Report).ToList();
+
+        foreach (var report in reports)
+        {
+            var record = await store.GetReportRecordAsync(report.Id, ct);
+            if (record == null) continue;
+
+            // Read unmodified original if available, so re-running check is idempotent
+            var origPath = _staging.ResolveOriginalPath(runId, report.SourcePath);
+            var readPath = origPath ?? report.StagedFilePath;
+            if (string.IsNullOrEmpty(readPath) || !File.Exists(readPath))
+            {
+                continue;
+            }
+
+            var content = await _staging.ReadStagedFileAsync(readPath, ct);
+            if (origPath == null)
+            {
+                await _staging.StageOriginalAsync(runId, report.SourcePath, content, ct);
+            }
+
+            var xfrm = transform.TransformAndClassify(report.Id, content, dsMap, dsetMap);
+
+            record.Bucket = xfrm.Bucket;
+            record.BlockReasonCode = xfrm.BlockReasonCode;
+            record.RdlSchemaVersion = xfrm.SchemaVersion;
+            record.FeatureTags = xfrm.FeatureTags.Count > 0 ? string.Join(",", xfrm.FeatureTags) : null;
+            record.ParameterCount = xfrm.ParameterCount > 0 ? xfrm.ParameterCount : record.ParameterCount;
+            record.DataSourceRefs = xfrm.DataSourceNames.Count > 0 ? JsonSerializer.Serialize(xfrm.DataSourceNames) : null;
+            record.DataSetRefs = xfrm.SharedDataSetReferences.Count > 0 ? JsonSerializer.Serialize(xfrm.SharedDataSetReferences) : null;
+            if (xfrm.Bucket == ReportBucket.Blocked)
+            {
+                if (record.State != ReportState.Blocked)
+                {
+                    if (ReportStateMachine.CanTransition(record.State, ReportState.Blocked))
+                    {
+                        ReportStateMachine.Transition(record, ReportState.Blocked);
+                    }
+                    else
+                    {
+                        ReportStateMachine.Transition(record, ReportState.Analysed);
+                        ReportStateMachine.Transition(record, ReportState.Blocked);
+                    }
+                }
+            }
+            else
+            {
+                ReportStateMachine.Transition(record, ReportState.Analysed);
+            }
+
+            MigrationMetrics.ClassificationTotal.Add(1, new KeyValuePair<string, object?>("bucket", xfrm.Bucket.ToString()));
+
+            foreach (var act in xfrm.Actions)
+            {
+                await store.AddTransformActionAsync(act, ct);
+            }
+
+            await store.UpdateReportRecordAsync(record, ct);
+
+            if (xfrm.RewrittenBytes.Length > 0)
+            {
+                await _staging.StageFileAsync(runId, report.SourcePath, xfrm.RewrittenBytes, ct);
+            }
+        }
+
+        run.Status = RunStatus.Analysed;
+        await store.UpdateRunAsync(run, ct);
+
+        logger.Log(LogLevel.Information, "XFRM-COMPLETE", runId, "Transformation check complete.", step: 3);
     }
 
     public async Task StartConversionAsync(Guid runId, CrystalConvertOverrides? overrides = null, CancellationToken ct = default)
@@ -745,7 +1189,7 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             CleanupDesignerCache();
         }
 
-        _credStore.ClearAll();
+        _credStore.ClearRunCredentials();
         MigrationMetrics.RunsTotal.Add(1, new KeyValuePair<string, object?>("event", "complete"));
         logger.Log(LogLevel.Information, "RUN-COMPLETE", runId, "SSRS cutover confirmed. Migration complete.", step: 6);
     }
@@ -763,7 +1207,7 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             await store.UpdateRunAsync(run, ct);
             await _staging.DeleteRunStagingAsync(runId, ct);
             CleanupDesignerCache();
-            _credStore.ClearAll();
+            _credStore.ClearRunCredentials();
             logger.Log(LogLevel.Warning, "RUN-ABANDON", runId, "Migration run abandoned by user.");
         }
     }

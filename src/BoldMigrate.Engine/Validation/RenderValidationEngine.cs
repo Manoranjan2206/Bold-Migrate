@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Xml.Linq;
 using BoldMigrate.Core.Common;
@@ -293,20 +293,28 @@ public class RenderValidationEngine
         IEnumerable<Guid>? reportIds = null)
     {
         List<CatalogItem> reports;
+        HashSet<Guid> inactiveIds;
         using (var initScope = _scopeFactory.CreateScope())
         {
             var store = initScope.ServiceProvider.GetRequiredService<IMigrationStore>();
             var run = await store.GetRunAsync(runId, ct) ?? throw new KeyNotFoundException($"Run {runId} not found");
             reports = (await store.GetCatalogItemsAsync(runId, ItemType.Report, ct)).ToList();
+            inactiveIds = (await store.GetReportRecordsAsync(runId, ct: ct))
+                .Where(r => r.State is ReportState.Blocked or ReportState.Excluded)
+                .Select(r => r.CatalogItemId)
+                .ToHashSet();
         }
 
         if (reportIds != null)
         {
             var filterSet = reportIds.ToHashSet();
-            if (filterSet.Count > 0)
-            {
-                reports = reports.Where(r => filterSet.Contains(r.Id)).ToList();
-            }
+            reports = filterSet.Count > 0
+                ? reports.Where(r => filterSet.Contains(r.Id) && !inactiveIds.Contains(r.Id)).ToList()
+                : reports.Where(r => !inactiveIds.Contains(r.Id)).ToList();
+        }
+        else
+        {
+            reports = reports.Where(r => !inactiveIds.Contains(r.Id)).ToList();
         }
 
         // Ensure screenshots staging directory exists inside the run's IStagingStore folder
@@ -794,7 +802,17 @@ public class RenderValidationEngine
         foreach (var report in reports)
         {
             var record = await store.GetReportRecordAsync(report.Id, ct);
-            if (record != null && record.State != ReportState.Blocked)
+            if (record == null || record.State == ReportState.Blocked || record.State == ReportState.Excluded)
+            {
+                continue;
+            }
+
+            if (record.State is ReportState.Analysed or ReportState.AwaitingReview or ReportState.ValidationFailed or ReportState.Flagged)
+            {
+                ReportStateMachine.TryTransition(record, ReportState.Validating);
+            }
+
+            if (record.State != ReportState.Approved && record.State != ReportState.Uploaded)
             {
                 ReportStateMachine.TryTransition(record, ReportState.AutoPassed);
                 await store.UpdateReportRecordAsync(record, ct);

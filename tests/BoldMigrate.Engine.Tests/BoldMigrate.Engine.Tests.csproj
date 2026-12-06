@@ -19,6 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\src\BoldMigrate.Crystal.Tools\AiAssistant\MultiProviderClient.cs" Link="Ai\MultiProviderClient.cs" />
+    <Compile Include="..\..\src\BoldMigrate.Crystal.Tools\AiAssistant\Prompts.cs" Link="Ai\Prompts.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\BoldMigrate.Core\BoldMigrate.Core.csproj" />
     <ProjectReference Include="..\..\src\BoldMigrate.Engine\BoldMigrate.Engine.csproj" />
     <ProjectReference Include="..\..\src\BoldMigrate.Infrastructure\BoldMigrate.Infrastructure.csproj" />

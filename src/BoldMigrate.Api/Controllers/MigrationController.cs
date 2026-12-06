@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 using BoldMigrate.Core;
 using BoldMigrate.Api.Preview;
@@ -105,11 +105,12 @@ public class MigrationController : ControllerBase
         {
             SourceKind.CrystalFolder or SourceKind.CrystalUpload => "Crystal Reports Migration",
             SourceKind.WordUpload or SourceKind.PowerPointUpload => OfficeConversionService.DisplayNameFor(kind),
+            SourceKind.LocalRdlFolder => "Local .RDL Folder",
             _ => "SSRS Migration"
         };
         var defaultUrl = kind switch
         {
-            SourceKind.CrystalFolder => string.Empty,
+            SourceKind.CrystalFolder or SourceKind.LocalRdlFolder => string.Empty,
             SourceKind.CrystalUpload => "uploaded-crystal-reports",
             SourceKind.WordUpload or SourceKind.PowerPointUpload => OfficeConversionService.SourceServerLabelFor(kind),
             _ => "http://localhost/ReportServer"
@@ -1136,6 +1137,33 @@ public class MigrationController : ControllerBase
         });
     }
 
+    [HttpPost("runs/{id:guid}/local-folder/discover")]
+    public async Task<IActionResult> DiscoverLocalFolder(
+        Guid id,
+        [FromBody] LocalFolderDiscoverRequest req,
+        CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+
+        try
+        {
+            var result = await _orchestrator.DiscoverLocalFolderAsync(id, req, ct);
+            if (!result.Success)
+            {
+                return BadRequest(result);
+            }
+            return Ok(result);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            return BadRequest(new { success = false, message = ex.Message });
+        }
+        catch (DirectoryNotFoundException ex)
+        {
+            return NotFound(new { success = false, message = ex.Message });
+        }
+    }
+
     [HttpPost("local-folder")]
     public async Task<IActionResult> RunLocalFolderMigration([FromBody] LocalFolderMigrationRequest req, CancellationToken ct)
     {
@@ -2002,8 +2030,8 @@ public class MigrationController : ControllerBase
             {
                 id = ds.Id,
                 name = ds.Name,
-                before,
-                after,
+                before = Redactor.RedactConnectionString(before),
+                after = Redactor.RedactConnectionString(after),
                 changed
             });
         }
@@ -2525,6 +2553,17 @@ public class MigrationController : ControllerBase
         var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
         if (failure != null) return failure;
 
+        if (run!.SourceKind.IsConverted())
+        {
+            return Ok(new
+            {
+                available = false,
+                configured = _aiVisual.Resolve().Ok,
+                errorCode = (string?)null,
+                reason = "AI visual comparison is only for SSRS Viewer renders (source SSRS vs migrated Bold Reports Viewer)."
+            });
+        }
+
         var verdict = await _store.GetAiVisualVerdictAsync(reportId, ct);
         if (verdict == null)
         {
@@ -2614,213 +2653,210 @@ public class MigrationController : ControllerBase
         return (run, report, null);
     }
 
-    // --- AI restructure of converted RDL ----------------------------------------------------------
+    // --- Crystal Reports AI Recovery (failed or missed conversions) ----------------------------
     //
-    // On demand only (ADR-005): nothing in a conversion calls these. The model's edits land in a
-    // candidate beside the staged RDL, and the staged RDL changes only on accept.
+    // Uses any configured provider in Settings -> AI (OpenAI, Anthropic, Google Gemini, or Azure
+    // OpenAI). Never compares designer images; re-runs conversion + proof on failed/missed reports.
 
-    /// <summary>
-    /// Every restructure plan for the run, the reports a "below 100%" click would send, and whether
-    /// a bulk restructure is still working through them. Never calls a provider.
-    /// </summary>
-    [HttpGet("runs/{id:guid}/ai-restructure")]
-    public async Task<IActionResult> GetAiRestructureStatus(
-        Guid id, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
+    [HttpGet("runs/{id:guid}/crystal/ai-recover")]
+    public async Task<IActionResult> GetCrystalAiRecoverStatus(Guid id, CancellationToken ct = default)
     {
         var run = await _store.GetRunAsync(id, ct);
         if (run == null) return NotFound(new { message = "Run not found." });
 
-        if (!run.SourceKind.IsConverted())
+        if (!run.SourceKind.IsCrystal())
         {
-            return Ok(new { applicable = false, running = false, configured = false, eligible = Array.Empty<Guid>(), plans = Array.Empty<object>() });
+            return Ok(new
+            {
+                applicable = false,
+                configured = false,
+                running = false,
+                recoverable = Array.Empty<object>(),
+                failedCount = 0,
+                missedCount = 0,
+                cleanCount = 0
+            });
         }
 
+        var providerId = BoldMigrate.Core.Configuration.MigrationSettings.NormalizeAiProvider(_settings.AiVisualProvider);
+        var modelId = BoldMigrate.Engine.Ai.AiModels.ResolveModel(providerId, _settings.AiVisualModel);
         var ready = _aiVisual.Resolve();
-        var plans = await restructurer.GetPlansAsync(id, ct);
-        var eligible = await restructurer.SelectBelowFullAsync(id, ct);
+
+        var items = (await _store.GetCatalogItemsAsync(id, ItemType.Report, ct))
+            .Where(i => i.SourceFormat == SourceItemFormat.Rpt)
+            .ToDictionary(i => i.Id);
+        var records = await _store.GetReportRecordsAsync(id, ct: ct);
+
+        var recoverable = new List<object>();
+        int failedCount = 0, missedCount = 0, cleanCount = 0;
+
+        foreach (var rec in records)
+        {
+            if (!items.TryGetValue(rec.CatalogItemId, out var item)) continue;
+            if (string.Equals(rec.BlockReasonCode, ErrorCatalogue.Src010, StringComparison.OrdinalIgnoreCase)) continue;
+
+            var isFailed = rec.State == ReportState.Blocked
+                || string.Equals(rec.ConversionOutcome, "Failed", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(rec.ConversionOutcome, "Blocked", StringComparison.OrdinalIgnoreCase);
+
+            var hasMissed = !isFailed && (
+                rec.Bucket == ReportBucket.NeedsReview
+                || rec.FidelityNoEquivalent > 0
+                || rec.FidelityUnmapped > 0
+                || (rec.ConversionRate.HasValue && rec.ConversionRate.Value < 100.0)
+                || string.Equals(rec.ConversionOutcome, "ConvertedWithGaps", StringComparison.OrdinalIgnoreCase));
+
+            if (isFailed)
+            {
+                failedCount++;
+                recoverable.Add(new
+                {
+                    reportId = item.Id,
+                    name = item.Name,
+                    path = item.SourcePath,
+                    kind = "failed",
+                    bucket = rec.Bucket.ToString(),
+                    verdict = rec.ConversionVerdict ?? "FAILED",
+                    conversionRate = rec.ConversionRate,
+                    noEquivalentCount = rec.FidelityNoEquivalent,
+                    unmappedCount = rec.FidelityUnmapped,
+                    approximatedCount = rec.FidelityApproximated,
+                    summary = rec.ConversionSummary ?? "Conversion failed"
+                });
+            }
+            else if (hasMissed)
+            {
+                missedCount++;
+                recoverable.Add(new
+                {
+                    reportId = item.Id,
+                    name = item.Name,
+                    path = item.SourcePath,
+                    kind = "missed",
+                    bucket = rec.Bucket.ToString(),
+                    verdict = rec.ConversionVerdict ?? "NEEDS REVIEW",
+                    conversionRate = rec.ConversionRate,
+                    noEquivalentCount = rec.FidelityNoEquivalent,
+                    unmappedCount = rec.FidelityUnmapped,
+                    approximatedCount = rec.FidelityApproximated,
+                    summary = rec.ConversionSummary ?? "Converted with missed or approximated items"
+                });
+            }
+            else if (rec.State != ReportState.Excluded && rec.ConversionRate.HasValue)
+            {
+                cleanCount++;
+            }
+        }
 
         return Ok(new
         {
             applicable = true,
-            running = BoldMigrate.Engine.Ai.AiRdlRestructurer.IsBulkRunning(id),
             configured = ready.Ok,
+            provider = providerId,
+            model = modelId,
+            errorCode = ready.ErrorCode,
             reason = ready.Ok ? null : ready.ErrorMessage,
-            maxPerRun = _settings.AiVisualMaxPerRun,
-            eligible,
-            plans = plans.Select(p => BuildRestructurePlanDto(p, includeEdits: false))
+            running = run.Status == RunStatus.Converting,
+            recoverable,
+            failedCount,
+            missedCount,
+            cleanCount
         });
     }
 
-    /// <summary>
-    /// Restructures the listed reports, or every converted report below 100% when none are listed,
-    /// one after another in the background. Poll <c>GET runs/{id}/ai-restructure</c> for progress.
-    /// </summary>
-    [HttpPost("runs/{id:guid}/ai-restructure")]
-    public async Task<IActionResult> RunAiRestructureBulk(
+    [HttpPost("runs/{id:guid}/crystal/ai-recover")]
+    public async Task<IActionResult> RecoverCrystalWithAi(
         Guid id,
-        [FromBody] AiRestructureBulkRequest? req,
-        [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer,
+        [FromBody] CrystalAiRecoverRequest? req,
         CancellationToken ct = default)
     {
         var run = await _store.GetRunAsync(id, ct);
-        if (run == null) return NotFound(new { message = "Run not found." });
-        if (!run.SourceKind.IsConverted())
-            return BadRequest(new { message = "AI restructure applies to reports converted from Crystal Reports, Word or PowerPoint." });
+        if (run == null) return NotFound(new { success = false, message = "Run not found." });
 
+        if (!run.SourceKind.IsCrystal())
+            return BadRequest(new { success = false, message = "Crystal AI recovery applies only to Crystal Reports runs." });
+
+        if (run.Status == RunStatus.Converting)
+            return Conflict(new { success = false, message = "Crystal conversion is already running for this run." });
+
+        var providerId = BoldMigrate.Core.Configuration.MigrationSettings.NormalizeAiProvider(_settings.AiVisualProvider);
+        var modelId = BoldMigrate.Engine.Ai.AiModels.ResolveModel(providerId, _settings.AiVisualModel);
         var ready = _aiVisual.Resolve();
-        if (!ready.Ok) return BadRequest(new { errorCode = ready.ErrorCode, message = ready.ErrorMessage });
-
-        var eligible = await restructurer.SelectBelowFullAsync(id, ct);
-        IReadOnlyList<Guid> targets = req?.ReportIds is { Count: > 0 } requested
-            ? requested.Distinct().Where(eligible.Contains).ToList()
-            : eligible;
-
-        if (targets.Count == 0)
-            return Ok(new { queued = 0, message = "No converted report below 100% is waiting for a restructure." });
-
-        if (!BoldMigrate.Engine.Ai.AiRdlRestructurer.TryBeginBulk(id))
-            return Conflict(new { message = "An AI restructure is already running for this run." });
-
-        _ = Task.Run(async () =>
+        if (!ready.Ok)
         {
-            using var scope = _scopeFactory.CreateScope();
-            try
+            return BadRequest(new
             {
-                var worker = scope.ServiceProvider.GetRequiredService<BoldMigrate.Engine.Ai.AiRdlRestructurer>();
-                await worker.RestructureManyAsync(id, targets, CancellationToken.None, begun: true);
-            }
-            catch (Exception ex)
-            {
-                BoldMigrate.Engine.Ai.AiRdlRestructurer.EndBulk(id);
-                var appLogger = scope.ServiceProvider.GetRequiredService<MigrationLogger>();
-                appLogger.Log(LogLevel.Error, EventCodes.ConvAiRestructureFail, id,
-                    $"AI restructure stopped: {Redactor.RedactSecrets(ex.Message)}");
-            }
-        });
-
-        return Accepted(new
-        {
-            queued = targets.Count,
-            message = $"Restructuring {targets.Count} report(s) one at a time. Each one stays a candidate until you accept it."
-        });
-    }
-
-    /// <summary>The report's last restructure plan, with its edits. Never calls a provider.</summary>
-    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/ai-restructure")]
-    public async Task<IActionResult> GetAiRestructure(
-        Guid id, Guid reportId, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
-    {
-        var (run, _, failure) = await ResolveReportAsync(id, reportId, ct);
-        if (failure != null) return failure;
-
-        if (!run!.SourceKind.IsConverted())
-            return Ok(new { available = false, applicable = false, reason = "AI restructure applies to converted reports only." });
-
-        var plan = await restructurer.GetPlanAsync(id, reportId, ct);
-        if (plan == null)
-        {
-            var ready = _aiVisual.Resolve();
-            return Ok(new
-            {
-                available = false,
-                applicable = true,
-                configured = ready.Ok,
+                success = false,
                 errorCode = ready.ErrorCode,
-                reason = ready.Ok ? "This report has not been restructured yet." : ready.ErrorMessage,
-                instructions = BoldMigrate.Engine.Ai.AiRestructurePrompt.OperatorSteps
+                message = ready.ErrorMessage
             });
         }
 
-        return Ok(BuildRestructurePlanDto(plan, includeEdits: true));
+        var rptIds = (await _store.GetCatalogItemsAsync(id, ItemType.Report, ct))
+            .Where(i => i.SourceFormat == SourceItemFormat.Rpt)
+            .Select(i => i.Id)
+            .ToHashSet();
+        var records = await _store.GetReportRecordsAsync(id, ct: ct);
+
+        List<Guid> targets;
+        if (req?.ReportIds is { Length: > 0 } requested)
+        {
+            var reqSet = requested.ToHashSet();
+            targets = records
+                .Where(r => rptIds.Contains(r.CatalogItemId)
+                    && reqSet.Contains(r.CatalogItemId)
+                    && !string.Equals(r.BlockReasonCode, ErrorCatalogue.Src010, StringComparison.OrdinalIgnoreCase))
+                .Select(r => r.CatalogItemId)
+                .Distinct()
+                .ToList();
+        }
+        else
+        {
+            targets = records
+                .Where(r => rptIds.Contains(r.CatalogItemId)
+                    && !string.Equals(r.BlockReasonCode, ErrorCatalogue.Src010, StringComparison.OrdinalIgnoreCase)
+                    && (r.State == ReportState.Blocked
+                        || r.Bucket == ReportBucket.NeedsReview
+                        || r.FidelityNoEquivalent > 0
+                        || r.FidelityUnmapped > 0
+                        || (r.ConversionRate.HasValue && r.ConversionRate.Value < 100.0)
+                        || string.Equals(r.ConversionOutcome, "Failed", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(r.ConversionOutcome, "Blocked", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(r.ConversionOutcome, "ConvertedWithGaps", StringComparison.OrdinalIgnoreCase)))
+                .Select(r => r.CatalogItemId)
+                .Distinct()
+                .ToList();
+        }
+
+        if (targets.Count == 0)
+        {
+            return BadRequest(new
+            {
+                success = false,
+                message = "No recoverable failed or missed Crystal report was selected."
+            });
+        }
+
+        var overrides = new CrystalConvertOverrides(
+            ReportIds: targets,
+            AiEnabled: true);
+
+        _logger.Log(LogLevel.Information, EventCodes.ConvStart, id,
+            $"Queued AI recovery for {targets.Count} Crystal report(s) using {providerId} ({modelId}).", step: 2);
+
+        QueueBackgroundWork(id, EventCodes.ConvFail, "Crystal AI recovery", (orch, token) =>
+            orch.StartConversionAsync(id, overrides, token));
+
+        return Accepted(new
+        {
+            success = true,
+            status = "Converting",
+            runId = id,
+            targetedCount = targets.Count,
+            provider = providerId,
+            model = modelId
+        });
     }
-
-    /// <summary>Restructures one report now and returns the plan. The staged RDL is not changed.</summary>
-    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-restructure")]
-    public async Task<IActionResult> RunAiRestructure(
-        Guid id, Guid reportId, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
-    {
-        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
-        if (failure != null) return failure;
-
-        if (BoldMigrate.Engine.Ai.AiRdlRestructurer.IsBulkRunning(id))
-            return Conflict(new { message = "An AI restructure is already running for this run. Wait for it to finish." });
-
-        var plan = await restructurer.RestructureAsync(run!, report!, ct);
-        return Ok(BuildRestructurePlanDto(plan, includeEdits: true));
-    }
-
-    /// <summary>Puts the candidate in place of the staged RDL, keeping the converter's original for revert.</summary>
-    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-restructure/accept")]
-    public async Task<IActionResult> AcceptAiRestructure(
-        Guid id, Guid reportId, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
-    {
-        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
-        if (failure != null) return failure;
-
-        var result = await restructurer.AcceptAsync(run!, report!, ct);
-        if (!result.Ok) return BadRequest(new { message = result.Message });
-        return Ok(new { success = true, message = result.Message, plan = BuildRestructurePlanDto(result.Plan!, includeEdits: true) });
-    }
-
-    /// <summary>Restores the converter's RDL after an accepted restructure.</summary>
-    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-restructure/revert")]
-    public async Task<IActionResult> RevertAiRestructure(
-        Guid id, Guid reportId, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
-    {
-        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
-        if (failure != null) return failure;
-
-        var result = await restructurer.RevertAsync(run!, report!, ct);
-        if (!result.Ok) return BadRequest(new { message = result.Message });
-        return Ok(new { success = true, message = result.Message, plan = BuildRestructurePlanDto(result.Plan!, includeEdits: true) });
-    }
-
-    /// <summary>The candidate RDL, for reading or opening in a designer before accepting it.</summary>
-    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/ai-restructure/candidate.rdl")]
-    public async Task<IActionResult> DownloadAiRestructureCandidate(
-        Guid id, Guid reportId, [FromServices] BoldMigrate.Engine.Ai.AiRdlRestructurer restructurer, CancellationToken ct = default)
-    {
-        var (_, report, failure) = await ResolveReportAsync(id, reportId, ct);
-        if (failure != null) return failure;
-
-        var path = restructurer.CandidatePath(id, reportId);
-        if (!System.IO.File.Exists(path)) return NotFound(new { message = "There is no candidate RDL for this report." });
-
-        var bytes = await System.IO.File.ReadAllBytesAsync(path, ct);
-        var safeName = string.Concat((report!.Name ?? "report").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        return File(bytes, "application/xml", $"{safeName}.ai-candidate.rdl");
-    }
-
-    private static object BuildRestructurePlanDto(BoldMigrate.Engine.Ai.AiRdlRestructurer.Plan p, bool includeEdits) => new
-    {
-        available = true,
-        applicable = true,
-        configured = true,
-        reportId = p.ReportId,
-        reportName = p.ReportName,
-        status = p.Status,
-        summary = p.Summary,
-        errorCode = p.ErrorCode,
-        reason = p.ErrorMessage,
-        conversionRate = p.ConversionRate,
-        findingsConsidered = p.FindingsConsidered,
-        applied = p.Applied,
-        skipped = p.Skipped,
-        unresolvedCount = p.Unresolved.Count,
-        edits = includeEdits ? p.Edits : null,
-        unresolved = includeEdits ? p.Unresolved : null,
-        hasCandidate = p.HasCandidate,
-        hasOriginal = p.HasOriginal,
-        providerId = p.ProviderId,
-        model = p.Model,
-        inputTokens = p.InputTokens,
-        outputTokens = p.OutputTokens,
-        durationMs = p.DurationMs,
-        createdUtc = p.CreatedUtc,
-        acceptedUtc = p.AcceptedUtc,
-        revertedUtc = p.RevertedUtc,
-        instructions = includeEdits ? BoldMigrate.Engine.Ai.AiRestructurePrompt.OperatorSteps : null
-    };
 
     [HttpGet("runs/{id:guid}/reports/{reportId:guid}/data-diff")]
     public async Task<IActionResult> GetReportDataDiff(Guid id, Guid reportId, CancellationToken ct = default)
@@ -2965,21 +3001,27 @@ public class MigrationController : ControllerBase
         _credStore.SetCrystalCredentials(updated);
         _logger.Log(LogLevel.Information, EventCodes.SecCredClear, id, "Updated Crystal conversion credentials in credential vault (secrets redacted).");
 
-        return Ok(BuildCrystalCredentialsStatus(updated));
+        return Ok(BuildCrystalCredentialsStatus(updated, _credStore, _settings, _aiVisual));
     }
 
     [HttpGet("runs/{id:guid}/crystal/credentials/status")]
     public async Task<IActionResult> GetCrystalCredentialsStatus(Guid id, CancellationToken ct)
     {
         if (await _store.GetRunAsync(id, ct) == null) return NotFound();
-        return Ok(BuildCrystalCredentialsStatus(_credStore.GetCrystalCredentials()));
+        return Ok(BuildCrystalCredentialsStatus(_credStore.GetCrystalCredentials(), _credStore, _settings, _aiVisual));
     }
 
-    private static object BuildCrystalCredentialsStatus(CrystalCredentialSet? creds)
+    private static object BuildCrystalCredentialsStatus(
+        CrystalCredentialSet? creds,
+        ICredentialStore credStore,
+        BoldMigrate.Core.Configuration.MigrationSettings settings,
+        BoldMigrate.Engine.Ai.AiProviderFactory aiVisual)
     {
         var hasVaultLicense = !string.IsNullOrWhiteSpace(creds?.LicenseKey);
         var hasEnvLicense = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOLD_LICENSE_KEY"));
-        var hasEnvAi = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"));
+        var activeProvider = BoldMigrate.Core.Configuration.MigrationSettings.NormalizeAiProvider(settings.AiVisualProvider);
+        var activeModel = BoldMigrate.Engine.Ai.AiModels.ResolveModel(activeProvider, settings.AiVisualModel);
+        var resolvedAi = aiVisual.Resolve(activeProvider, activeModel);
 
         return new
         {
@@ -2987,7 +3029,12 @@ public class MigrationController : ControllerBase
             hasLicenseKey = hasVaultLicense || hasEnvLicense,
             isOfflineKey = creds?.IsOfflineKey ?? false,
             hasDatabaseLogons = !string.IsNullOrWhiteSpace(creds?.DatabaseLogonsJson),
-            hasAnthropicKey = !string.IsNullOrWhiteSpace(creds?.AnthropicApiKey) || hasEnvAi,
+            hasAiKey = resolvedAi.Ok,
+            aiKeyConfigured = resolvedAi.Ok,
+            aiProvider = activeProvider,
+            aiModel = activeModel,
+            aiProviderName = BoldMigrate.Engine.Ai.AiModels.Find(activeProvider)?.Name ?? activeProvider,
+            hasAnthropicKey = resolvedAi.Ok || !string.IsNullOrWhiteSpace(creds?.AnthropicApiKey),
             licenseSource = hasVaultLicense ? "vault" : hasEnvLicense ? "environment" : "none"
         };
     }
@@ -3608,7 +3655,7 @@ public record OfficeConvertRequest(List<Guid>? ReportIds = null);
 /// <summary><c>Refresh</c> forces a new call even when a good verdict is already cached.</summary>
 public record AiVisualVerdictRequest(bool Refresh = false);
 
-public record AiRestructureBulkRequest(IReadOnlyList<Guid>? ReportIds);
+public record CrystalAiRecoverRequest(Guid[]? ReportIds = null);
 public record CrystalDiscoverFolderRequest(string FolderPath, bool Recursive = true, List<string>? DataFolders = null);
 public record CrystalConvertRequest(
     List<Guid>? ReportIds = null,

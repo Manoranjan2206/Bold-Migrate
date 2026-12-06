@@ -93,3 +93,33 @@ public class LocalMigrationReportRow
     public string Status { get; set; } = string.Empty;
     public string? Error { get; set; }
 }
+
+/// <summary>
+/// Options for scanning a local SSRS export directory into a staged <see cref="Enums.SourceKind.LocalRdlFolder"/> run
+/// for Step 2 assessment and Step 3 cutover.
+/// </summary>
+public class LocalFolderDiscoverRequest
+{
+    public string ReportFolder { get; set; } = string.Empty;
+    public string? DataSourceFolder { get; set; }
+    public string? DataSetFolder { get; set; }
+    public bool Recursive { get; set; } = true;
+}
+
+/// <summary>
+/// Summary returned after staging local RDL, RSDS/RDS, and RSD files into a migration run.
+/// </summary>
+public class LocalFolderDiscoverResult
+{
+    public bool Success { get; set; }
+    public Guid RunId { get; set; }
+    public string ReportFolder { get; set; } = string.Empty;
+    public string? DataSourceFolder { get; set; }
+    public string? DataSetFolder { get; set; }
+    public int DiscoveredReports { get; set; }
+    public int DiscoveredDataSources { get; set; }
+    public int DiscoveredDataSets { get; set; }
+    public int DiscoveredFolders { get; set; }
+    public List<string> InvalidFiles { get; set; } = new();
+    public string Message { get; set; } = string.Empty;
+}

@@ -36,7 +36,10 @@ namespace BoldMigrate.Workers.Protocol
         public bool RepairExpressions { get; set; } = true;
         public List<string> DataFolders { get; set; } = new List<string>();
         public bool AiEnabled { get; set; }
+        public string AiProvider { get; set; } = "anthropic";
         public string AiModel { get; set; } = "claude-opus-5-5";
+        public string? AiEndpoint { get; set; }
+        public string? AiDeployment { get; set; }
         public int AiAttempts { get; set; }
         public int AiStall { get; set; } = 3;
 
@@ -46,6 +49,6 @@ namespace BoldMigrate.Workers.Protocol
         /// being killed mid-attempt by the host's worker timeout.
         /// </summary>
         public int AiBudgetSeconds { get; set; } = 900;
-        public bool AiImages { get; set; } = true;
+        public bool AiImages { get; set; } = false;
     }
 }

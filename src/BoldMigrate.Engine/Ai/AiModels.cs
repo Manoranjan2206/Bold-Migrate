@@ -36,7 +36,7 @@ public static class AiModels
     [
         new(Anthropic, "Anthropic (Claude)", "claude-sonnet-5-5", false, false, "Starts with sk-ant-"),
         new(OpenAi, "OpenAI", "gpt-4o", false, false, "Starts with sk-"),
-        new(Gemini, "Google Gemini", "gemini-2.0-flash", false, false, "Starts with AIza"),
+        new(Gemini, "Google Gemini", "gemini-3.8-flash", false, false, "Starts with AIza"),
         new(AzureOpenAi, "Azure OpenAI", "", true, true, "Azure resource key")
     ];
 

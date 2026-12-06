@@ -17,5 +17,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Anthropic" Version="13.3.0" />
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
+      <_Parameter1>BoldMigrate.Crystal.Worker.Tests</_Parameter1>
+    </AssemblyAttribute>
   </ItemGroup>
 </Project>

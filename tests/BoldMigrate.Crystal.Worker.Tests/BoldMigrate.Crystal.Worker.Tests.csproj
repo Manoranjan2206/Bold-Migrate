@@ -43,6 +43,7 @@
     <Compile Include="DesignComparisonTests.cs" />
     <Compile Include="KeyStoreTests.cs" />
     <Compile Include="AiAssistantTests.cs" />
+    <Compile Include="MultiProviderCrystalTests.cs" />
     <Compile Include="OutputFolderTests.cs" />
     <Compile Include="CrystalWorkerProtocolTests.cs" />
   </ItemGroup>

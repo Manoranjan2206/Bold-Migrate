@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using BoldMigrate.Core;
+using BoldMigrate.Core.Configuration;
+using BoldMigrate.Engine.Ai;
 using BoldMigrate.Engine.Logging;
 using BoldMigrate.Infrastructure.Credentials;
 using BoldMigrate.Workers.Protocol;
@@ -36,15 +38,21 @@ public class CrystalWorkerClient : ICrystalWorkerClient
     private readonly CrystalWorkerLocator _locator;
     private readonly ICredentialStore _credStore;
     private readonly ILogger<CrystalWorkerClient> _logger;
+    private readonly MigrationSettings? _settings;
+    private readonly LocalClaudeKeyLocator? _localClaude;
 
     public CrystalWorkerClient(
         CrystalWorkerLocator locator,
         ICredentialStore credStore,
-        ILogger<CrystalWorkerClient> logger)
+        ILogger<CrystalWorkerClient> logger,
+        MigrationSettings? settings = null,
+        LocalClaudeKeyLocator? localClaude = null)
     {
         _locator = locator;
         _credStore = credStore;
         _logger = logger;
+        _settings = settings;
+        _localClaude = localClaude;
     }
 
     public async Task<CrystalWorkerExecutionResult> ConvertAsync(
@@ -90,7 +98,7 @@ public class CrystalWorkerClient : ICrystalWorkerClient
             StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = Path.GetDirectoryName(workerExe) ?? AppContext.BaseDirectory
         };
-        CrystalWorkerEnvHelper.ApplyCredentials(psi, _credStore);
+        CrystalWorkerEnvHelper.ApplyCredentials(psi, _credStore, _settings, request.Options, _localClaude);
 
         using var process = new Process { StartInfo = psi };
         var findings = new List<CrystalWorkerFindingDto>();

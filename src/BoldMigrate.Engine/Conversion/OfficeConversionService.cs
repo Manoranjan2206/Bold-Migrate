@@ -313,7 +313,10 @@ public class OfficeConversionService : IOfficeConversionService
                 $"Starting {SourceVersionFor(sourceKind)} conversion for {candidates.Count} document(s).", step: 1);
         }
 
-        var maxParallel = Math.Clamp(_settings.ConversionMaxParallel, 1, 4);
+        var configuredParallel = _settings.ConversionMaxParallel > 0
+            ? Math.Clamp(_settings.ConversionMaxParallel, 1, 16)
+            : Math.Clamp(Math.Max(2, Environment.ProcessorCount / 2), 1, 8);
+        var maxParallel = candidates.Count <= 1 ? 1 : Math.Max(1, Math.Min(configuredParallel, candidates.Count));
         var completed = 0;
 
         await Parallel.ForEachAsync(

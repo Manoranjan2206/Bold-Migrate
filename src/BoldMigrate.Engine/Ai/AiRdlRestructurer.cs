@@ -33,8 +33,11 @@ public sealed class AiRdlRestructurer
 {
     public const string FolderName = "ai-restructure";
 
-    /// <summary>About 60k tokens. Larger reports are refused rather than truncated: half an RDL is worse than none.</summary>
-    public const int MaxRdlBytes = 256 * 1024;
+    /// <summary>Ceiling for outbound RDL prompt text (after embedded image payloads are stripped).</summary>
+    public const int MaxRdlBytes = 512 * 1024;
+
+    /// <summary>Hard ceiling on raw staged RDL before XML load (guards memory when embedded images are large).</summary>
+    public const int MaxRawRdlBytes = 4 * 1024 * 1024;
 
     /// <summary>Findings beyond this are a wall of text; the worst are sent first.</summary>
     public const int MaxFindings = 60;
@@ -285,16 +288,24 @@ public sealed class AiRdlRestructurer
         }
 
         var rdl = await File.ReadAllBytesAsync(rdlPath, ct);
-        if (rdl.Length > MaxRdlBytes)
+        if (rdl.Length > MaxRawRdlBytes)
         {
             return await RefuseAsync(run, report, plan,
-                $"The RDL is {rdl.Length / 1024} KB; AI restructure sends at most {MaxRdlBytes / 1024} KB, and half a report would produce wrong edits. Edit it in the designer instead.");
+                $"The staged RDL is {rdl.Length / 1024} KB (over the {MaxRawRdlBytes / 1024} KB parse limit). Edit it in the designer instead.");
         }
 
         var doc = RdlEditApplier.Load(rdl, out var loadError);
         if (doc == null)
         {
             return await RefuseAsync(run, report, plan, loadError ?? "The RDL could not be read.");
+        }
+
+        var outbound = Redactor.RedactSecrets(RdlEditApplier.ToOutboundText(doc));
+        var outboundBytes = System.Text.Encoding.UTF8.GetByteCount(outbound);
+        if (outboundBytes > MaxRdlBytes)
+        {
+            return await RefuseAsync(run, report, plan,
+                $"The RDL structure is {outboundBytes / 1024} KB; AI restructure sends at most {MaxRdlBytes / 1024} KB, and half a report would produce wrong edits. Edit it in the designer instead.");
         }
 
         var findings = (await _store.GetFidelityFindingsByReportAsync(report.Id, ct))
@@ -341,7 +352,6 @@ public sealed class AiRdlRestructurer
             $"Asked {provider.ProviderId} ({provider.Model}) to restructure '{report.Name}' for {findings.Count} finding(s).",
             itemPath: report.SourcePath);
 
-        var outbound = Redactor.RedactSecrets(RdlEditApplier.ToOutboundText(doc));
         var request = new AiVisionRequest
         {
             Model = provider.Model,
@@ -349,8 +359,8 @@ public sealed class AiRdlRestructurer
             UserText = AiRestructurePrompt.Context(report, record, run.SourceKind, findings, RdlEditApplier.DataSetFields(doc), outbound),
             Images = await ResolveImagesAsync(run, report, ct),
             Schema = AiRestructurePrompt.Schema,
-            // Replacement elements can be long; a cut-off plan is unreadable, not partial.
-            MaxOutputTokens = 8192
+            // Replacement elements can be long; keep 8k output budget unless the prompt is very dense.
+            MaxOutputTokens = outboundBytes > 240_000 ? 4096 : 8192
         };
 
         var result = await provider.CompleteAsync(request, ct);

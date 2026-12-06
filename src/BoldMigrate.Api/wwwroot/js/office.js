@@ -200,6 +200,13 @@ async function refreshOfficeConversionProgress(knownPoll = null) {
   const card = document.getElementById("office-convert-progress-card");
   if (!card) return;
 
+  // Guard just like refreshCrystalConversionProgress so Crystal or SSRS runs never
+  // show the Office progress card underneath their own progress card.
+  if (!isOfficeRun() && currentSourceEntryMode !== "powerpoint" && currentSourceEntryMode !== "word") {
+    card.style.display = "none";
+    return;
+  }
+
   const phaseEl = document.getElementById("office-progress-phase");
   const countsEl = document.getElementById("office-progress-counts");
   const barEl = document.getElementById("office-progress-bar");

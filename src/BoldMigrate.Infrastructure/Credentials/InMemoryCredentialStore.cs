@@ -60,6 +60,12 @@ public interface ICredentialStore : IDisposable
     IReadOnlyCollection<string> GetConfiguredAiProviders();
     void ClearAiProviderCredentials(string providerId);
 
+    /// <summary>
+    /// Clears credentials scoped to a migration run (source/destination tokens, SQL data sources,
+    /// and Crystal database logons) while keeping tool-wide AI provider keys and Crystal license.
+    /// </summary>
+    void ClearRunCredentials();
+
     void ClearAll();
 }
 
@@ -225,6 +231,21 @@ public class InMemoryCredentialStore : ICredentialStore
         lock (_lock)
         {
             _aiCredentials.Remove(providerId.Trim());
+            if (_mode == CredentialMode.DpapiLocal) PersistEncryptedVault();
+        }
+    }
+
+    public void ClearRunCredentials()
+    {
+        lock (_lock)
+        {
+            _sourceCreds.Clear();
+            _dsCreds.Clear();
+            _destinationToken = null;
+            if (_crystalCredentials != null)
+            {
+                _crystalCredentials.DatabaseLogonsJson = null;
+            }
             if (_mode == CredentialMode.DpapiLocal) PersistEncryptedVault();
         }
     }

@@ -553,6 +553,33 @@ public class AiCredentialVaultTests
         Assert.Null(store.GetAiProviderCredentials(AiModels.OpenAi));
         Assert.Empty(store.GetConfiguredAiProviders());
     }
+
+    [Fact]
+    public void ClearRunCredentialsPreservesAiKeysAndCrystalLicense()
+    {
+        using var store = new InMemoryCredentialStore();
+        store.SetSourceCredential("run-1", new NetworkCredential("u", "p"));
+        store.SetDataSourceCredential("ds-1", new NetworkCredential("dbu", "dbp"));
+        store.SetDestinationToken("jwt-token");
+        store.SetCrystalCredentials(new CrystalCredentialSet
+        {
+            LicenseKey = "BOLD-LIC-123",
+            IsOfflineKey = true,
+            DatabaseLogonsJson = "[{\"user\":\"sa\"}]",
+            AnthropicApiKey = "sk-ant-crystal"
+        });
+        store.SetAiProviderCredentials(new AiProviderCredentialSet { ProviderId = AiModels.OpenAi, ApiKey = "sk-openai-keep" });
+
+        store.ClearRunCredentials();
+
+        Assert.Null(store.GetSourceCredential("run-1"));
+        Assert.Null(store.GetDataSourceCredential("ds-1"));
+        Assert.Null(store.GetDestinationToken());
+        Assert.Null(store.GetCrystalCredentials()?.DatabaseLogonsJson);
+        Assert.Equal("BOLD-LIC-123", store.GetCrystalCredentials()?.LicenseKey);
+        Assert.Equal("sk-ant-crystal", store.GetCrystalCredentials()?.AnthropicApiKey);
+        Assert.Equal("sk-openai-keep", store.GetAiProviderCredentials(AiModels.OpenAi)?.ApiKey);
+    }
 }
 
 public class AiRedactionTests

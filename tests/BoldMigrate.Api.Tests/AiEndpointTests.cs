@@ -294,11 +294,18 @@ public class AiEndpointTests
         Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
     }
 
-    // --- AI restructure of converted RDL --------------------------------------------------------
+    // --- SSRS Viewer-only visual match & Crystal failed/missed AI recovery ------------------------
 
-    private static async Task<(Guid RunId, Guid ReportId)> SeedConvertedReportAsync(BoldMigrateApiFactory factory, HttpClient client, string sourceKind)
+    private static async Task<(Guid RunId, Guid ReportId)> SeedConvertedReportAsync(
+        BoldMigrateApiFactory factory,
+        HttpClient client,
+        string sourceKind,
+        double? conversionRate = 70.0,
+        BoldMigrate.Core.Enums.ReportState state = BoldMigrate.Core.Enums.ReportState.Analysed,
+        BoldMigrate.Core.Enums.ReportBucket bucket = BoldMigrate.Core.Enums.ReportBucket.NeedsReview,
+        string? blockReasonCode = null)
     {
-        var run = await client.SendAsync(Post("/api/migration/runs", new { name = "Restructure " + sourceKind, sourceKind, forceNew = true }));
+        var run = await client.SendAsync(Post("/api/migration/runs", new { name = "Crystal AI " + sourceKind, sourceKind, forceNew = true }));
         Assert.Equal(HttpStatusCode.OK, run.StatusCode);
         using var runDoc = JsonDocument.Parse(await run.Content.ReadAsStringAsync());
         var runId = runDoc.RootElement.GetProperty("id").GetGuid();
@@ -314,103 +321,162 @@ public class AiEndpointTests
                 RunId = runId,
                 Name = "Invoice",
                 SourcePath = "/Invoice.rpt",
-                ItemType = BoldMigrate.Core.Enums.ItemType.Report
+                ItemType = BoldMigrate.Core.Enums.ItemType.Report,
+                SourceFormat = sourceKind.StartsWith("Crystal", StringComparison.OrdinalIgnoreCase)
+                    ? BoldMigrate.Core.Enums.SourceItemFormat.Rpt
+                    : BoldMigrate.Core.Enums.SourceItemFormat.Rdl
             }
         ]);
-        await store.AddReportRecordAsync(new BoldMigrate.Core.Models.ReportRecord { CatalogItemId = reportId, ConversionRate = 70 });
+        await store.AddReportRecordAsync(new BoldMigrate.Core.Models.ReportRecord
+        {
+            CatalogItemId = reportId,
+            State = state,
+            Bucket = bucket,
+            BlockReasonCode = blockReasonCode,
+            ConversionRate = conversionRate,
+            ConversionOutcome = state == BoldMigrate.Core.Enums.ReportState.Blocked ? "Failed" : "ConvertedWithGaps"
+        });
         return (runId, reportId);
     }
 
     [Fact]
-    public async Task RestructureIsNotOfferedForAnSsrsRun()
+    public async Task VisualVerdictRefusesConvertedRunsAndAppliesOnlyToSsrsViewerRenders()
     {
         using var factory = new BoldMigrateApiFactory();
         using var client = factory.CreateClient(new() { HandleCookies = false });
 
-        var run = await client.SendAsync(Post("/api/migration/runs", new { name = "SSRS", sourceUrl = "http://ssrs.local/ReportServer" }));
+        foreach (var kind in new[] { "CrystalUpload", "WordUpload", "PowerPointUpload" })
+        {
+            var (runId, reportId) = await SeedConvertedReportAsync(factory, client, kind);
+
+            var getRes = await client.GetAsync($"/api/migration/runs/{runId}/reports/{reportId}/ai-visual-verdict");
+            Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
+            using var getDoc = JsonDocument.Parse(await getRes.Content.ReadAsStringAsync());
+            Assert.False(getDoc.RootElement.GetProperty("available").GetBoolean());
+            Assert.Contains("SSRS Viewer", getDoc.RootElement.GetProperty("reason").GetString()!, StringComparison.OrdinalIgnoreCase);
+
+            var postRes = await client.SendAsync(Post($"/api/migration/runs/{runId}/reports/{reportId}/ai-visual-verdict", new { refresh = true }));
+            Assert.Equal(HttpStatusCode.OK, postRes.StatusCode);
+            using var postDoc = JsonDocument.Parse(await postRes.Content.ReadAsStringAsync());
+            Assert.False(postDoc.RootElement.GetProperty("available").GetBoolean());
+            Assert.Contains("SSRS Viewer", postDoc.RootElement.GetProperty("reason").GetString()!, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task CrystalAiRecoverIsNotOfferedForSsrsRun()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+
+        var run = await client.SendAsync(Post("/api/migration/runs", new { name = "SSRS", sourceUrl = "http://ssrs.local/ReportServer", forceNew = true }));
         using var runDoc = JsonDocument.Parse(await run.Content.ReadAsStringAsync());
         var runId = runDoc.RootElement.GetProperty("id").GetGuid();
 
-        var status = await client.GetAsync($"/api/migration/runs/{runId}/ai-restructure");
+        var status = await client.GetAsync($"/api/migration/runs/{runId}/crystal/ai-recover");
         Assert.Equal(HttpStatusCode.OK, status.StatusCode);
         using var doc = JsonDocument.Parse(await status.Content.ReadAsStringAsync());
         Assert.False(doc.RootElement.GetProperty("applicable").GetBoolean());
 
-        var bulk = await client.SendAsync(Post($"/api/migration/runs/{runId}/ai-restructure", new { }));
-        Assert.Equal(HttpStatusCode.BadRequest, bulk.StatusCode);
+        var recover = await client.SendAsync(Post($"/api/migration/runs/{runId}/crystal/ai-recover", new { }));
+        Assert.Equal(HttpStatusCode.BadRequest, recover.StatusCode);
     }
 
     [Fact]
-    public async Task WithoutAKeyRestructureExplainsItselfAndChangesNothing()
+    public async Task WithoutAKeyCrystalAiRecoverReportsAi001AndDoesNotStart()
     {
         using var factory = new BoldMigrateApiFactory();
         using var client = factory.CreateClient(new() { HandleCookies = false });
-        var (runId, reportId) = await SeedConvertedReportAsync(factory, client, "CrystalUpload");
+        var (runId, _) = await SeedConvertedReportAsync(
+            factory, client, "CrystalUpload",
+            conversionRate: 0.0,
+            state: BoldMigrate.Core.Enums.ReportState.Blocked,
+            bucket: BoldMigrate.Core.Enums.ReportBucket.Blocked,
+            blockReasonCode: "CR-NO-RDL");
 
-        var status = await client.GetAsync($"/api/migration/runs/{runId}/ai-restructure");
+        var status = await client.GetAsync($"/api/migration/runs/{runId}/crystal/ai-recover");
         Assert.Equal(HttpStatusCode.OK, status.StatusCode);
         using (var doc = JsonDocument.Parse(await status.Content.ReadAsStringAsync()))
         {
             Assert.True(doc.RootElement.GetProperty("applicable").GetBoolean());
             Assert.False(doc.RootElement.GetProperty("configured").GetBoolean());
-            Assert.False(doc.RootElement.GetProperty("running").GetBoolean());
+            Assert.Equal(1, doc.RootElement.GetProperty("failedCount").GetInt32());
         }
 
-        var report = await client.GetAsync($"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure");
-        Assert.Equal(HttpStatusCode.OK, report.StatusCode);
-        using (var doc = JsonDocument.Parse(await report.Content.ReadAsStringAsync()))
+        var recover = await client.SendAsync(Post($"/api/migration/runs/{runId}/crystal/ai-recover", new { }));
+        Assert.Equal(HttpStatusCode.BadRequest, recover.StatusCode);
+        using (var doc = JsonDocument.Parse(await recover.Content.ReadAsStringAsync()))
         {
-            Assert.False(doc.RootElement.GetProperty("available").GetBoolean());
             Assert.Equal(ErrorCatalogue.Ai001, doc.RootElement.GetProperty("errorCode").GetString());
-            Assert.NotEmpty(doc.RootElement.GetProperty("instructions").EnumerateArray());
         }
-
-        var bulk = await client.SendAsync(Post($"/api/migration/runs/{runId}/ai-restructure", new { }));
-        Assert.Equal(HttpStatusCode.BadRequest, bulk.StatusCode);
-
-        var accept = await client.SendAsync(Post($"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure/accept", new { }));
-        Assert.Equal(HttpStatusCode.BadRequest, accept.StatusCode);
-
-        var revert = await client.SendAsync(Post($"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure/revert", new { }));
-        Assert.Equal(HttpStatusCode.BadRequest, revert.StatusCode);
-
-        var candidate = await client.GetAsync($"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure/candidate.rdl");
-        Assert.Equal(HttpStatusCode.NotFound, candidate.StatusCode);
     }
 
     [Fact]
-    public async Task ARestructureOfAReportFromAnotherRunIsNotFound()
+    public async Task CrystalCredentialsStatusAndRecoverUnlockAllConfiguredModels()
     {
         using var factory = new BoldMigrateApiFactory();
         using var client = factory.CreateClient(new() { HandleCookies = false });
-        var (_, reportId) = await SeedConvertedReportAsync(factory, client, "WordUpload");
-        var (otherRunId, _) = await SeedConvertedReportAsync(factory, client, "PowerPointUpload");
+        var (runId, failedId) = await SeedConvertedReportAsync(
+            factory, client, "CrystalUpload",
+            conversionRate: 0.0,
+            state: BoldMigrate.Core.Enums.ReportState.Blocked,
+            bucket: BoldMigrate.Core.Enums.ReportBucket.Blocked,
+            blockReasonCode: "CR-NO-RDL");
 
-        var res = await client.SendAsync(Post($"/api/migration/runs/{otherRunId}/reports/{reportId}/ai-restructure", new { }));
-        Assert.Equal(HttpStatusCode.NotFound, res.StatusCode);
+        // Configure OpenAI (non-Anthropic) and save its key in vault.
+        var saveKey = await client.SendAsync(Post("/api/migration/ai/credentials", new
+        {
+            providerId = "openai",
+            apiKey = "sk-test-openai-unlocked-1234567890"
+        }));
+        Assert.Equal(HttpStatusCode.OK, saveKey.StatusCode);
+
+        var currentSettings = await client.GetFromJsonAsync<Dictionary<string, JsonElement>>("/api/settings");
+        var settingsPayload = currentSettings!.ToDictionary(kv => kv.Key, kv => (object?)kv.Value);
+        settingsPayload["Ai.Visual.Provider"] = "openai";
+        settingsPayload["Ai.Visual.Model"] = "gpt-4o";
+        var put = new HttpRequestMessage(HttpMethod.Put, "/api/settings") { Content = JsonContent.Create(settingsPayload) };
+        put.Headers.Add("Cookie", $"{SecurityMiddleware.CsrfCookieName}={Csrf}");
+        put.Headers.Add(SecurityMiddleware.CsrfHeaderName, Csrf);
+        put.Headers.Add("Origin", "http://localhost");
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(put)).StatusCode);
+
+        var credStatus = await client.GetAsync($"/api/migration/runs/{runId}/crystal/credentials/status");
+        Assert.Equal(HttpStatusCode.OK, credStatus.StatusCode);
+        using (var cDoc = JsonDocument.Parse(await credStatus.Content.ReadAsStringAsync()))
+        {
+            Assert.True(cDoc.RootElement.GetProperty("hasAiKey").GetBoolean());
+            Assert.Equal("openai", cDoc.RootElement.GetProperty("aiProvider").GetString());
+            Assert.Equal("gpt-4o", cDoc.RootElement.GetProperty("aiModel").GetString());
+        }
+
+        var recoverStatus = await client.GetAsync($"/api/migration/runs/{runId}/crystal/ai-recover");
+        Assert.Equal(HttpStatusCode.OK, recoverStatus.StatusCode);
+        using (var rDoc = JsonDocument.Parse(await recoverStatus.Content.ReadAsStringAsync()))
+        {
+            Assert.True(rDoc.RootElement.GetProperty("configured").GetBoolean());
+            Assert.Equal("openai", rDoc.RootElement.GetProperty("provider").GetString());
+            Assert.Equal("gpt-4o", rDoc.RootElement.GetProperty("model").GetString());
+            Assert.Single(rDoc.RootElement.GetProperty("recoverable").EnumerateArray());
+            Assert.Equal(failedId, rDoc.RootElement.GetProperty("recoverable")[0].GetProperty("reportId").GetGuid());
+        }
     }
 
     [Fact]
-    public async Task ACrossSiteRestructureWithoutTheCsrfHeaderIsRefused()
+    public async Task CrossSiteCrystalAiRecoverWithoutCsrfHeaderIsRefused()
     {
         using var factory = new BoldMigrateApiFactory();
         using var client = factory.CreateClient(new() { HandleCookies = false });
-        var (runId, reportId) = await SeedConvertedReportAsync(factory, client, "CrystalUpload");
+        var (runId, _) = await SeedConvertedReportAsync(factory, client, "CrystalUpload");
 
-        foreach (var url in new[]
+        var req = new HttpRequestMessage(HttpMethod.Post, $"/api/migration/runs/{runId}/crystal/ai-recover")
         {
-            $"/api/migration/runs/{runId}/ai-restructure",
-            $"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure",
-            $"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure/accept",
-            $"/api/migration/runs/{runId}/reports/{reportId}/ai-restructure/revert"
-        })
-        {
-            var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(new { }) };
-            req.Headers.Add("Origin", "https://evil.example");
-            req.Headers.Add("Sec-Fetch-Site", "cross-site");
+            Content = JsonContent.Create(new { })
+        };
+        req.Headers.Add("Origin", "https://evil.example");
+        req.Headers.Add("Sec-Fetch-Site", "cross-site");
 
-            var res = await client.SendAsync(req);
-            Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
-        }
+        var res = await client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
     }
 }

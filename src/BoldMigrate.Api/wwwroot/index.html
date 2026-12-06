@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 
 <head>
@@ -488,7 +488,7 @@
                 <div class="ds-alert-pill" style="margin-top:12px;">
                   <div style="min-width:0;flex:1;">
                     <strong style="font-size:12.5px;display:block;">Datasets, Data Sources &amp; Folder Layout</strong>
-                    <span style="font-size:11.5px;color:var(--br-text-muted);">Auto-detected alongside reports; optional folder &amp; auth overrides in Settings.</span>
+                    <span style="font-size:11.5px;color:var(--br-text-muted);">Auto-detected inside this folder or sibling Datasources / Datasets folders; optional overrides in Settings.</span>
                   </div>
                   <div style="display:flex;gap:6px;flex-shrink:0;">
                     <button type="button" class="btn-ghost btn-sm" onclick="prefillLocalFolderDemo()">Sample Paths</button>
@@ -603,7 +603,7 @@
               <button type="button" class="btn" id="btn-crystal-convert" style="display:none;">Convert &amp; Assess .RPT →</button>
               <button type="button" class="btn" id="btn-powerpoint-convert" style="display:none;">Convert &amp; Assess .PPTX →</button>
               <button type="button" class="btn" id="btn-word-convert" style="display:none;">Convert &amp; Assess .DOCX →</button>
-              <button type="button" class="btn" id="btn-start-lf" style="display:none;" onclick="executeLocalFolderMigration()">Scan &amp; Publish Folder →</button>
+              <button type="button" class="btn" id="btn-start-lf" style="display:none;" onclick="scanAndAssessLocalFolder()">Scan &amp; Assess Folder →</button>
             </div>
           </div>
         </div>
@@ -724,19 +724,20 @@
             </div>
           </div>
 
-          <!-- AI restructure of converted RDL below 100%: on demand, every result is a candidate until accepted -->
-          <div class="crystal-fidelity-card" id="assess-ai-restructure-card" style="display:none;">
+          <!-- Crystal AI recovery for failed / missed reports (open to all Settings AI models) -->
+          <div class="crystal-fidelity-card" id="assess-crystal-ai-card" style="display:none;">
             <div class="crystal-fidelity-head">
               <span style="min-width:0;">
-                <strong class="detail-row-title">AI restructure</strong>
-                <span class="detail-row-sub" id="assess-ai-restructure-status">Checking which reports have constructs that did not map exactly…</span>
+                <strong class="detail-row-title">AI recovery for failed &amp; missed Crystal reports</strong>
+                <span class="detail-row-sub" id="assess-crystal-ai-status">Checking for failed or incomplete Crystal conversions…</span>
               </span>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <button type="button" class="btn2 btn-sm" id="btn-toggle-ai-restructure-body" aria-expanded="false" onclick="toggleAiRestructureBody()">Results ▾</button>
-                <button type="button" class="btn btn-sm" id="btn-ai-restructure-bulk" onclick="runAiRestructureBelowFull()" disabled>AI-restructure reports</button>
+                <button type="button" class="btn2 btn-sm" id="btn-crystal-ai-configure" style="display:none;" onclick="openSettingsModal('ai')">Configure AI Provider →</button>
+                <button type="button" class="btn2 btn-sm" id="btn-toggle-crystal-ai-body" aria-expanded="false" onclick="toggleCrystalAiRecoverBody()">Reports ▾</button>
+                <button type="button" class="btn btn-sm" id="btn-crystal-ai-recover-bulk" onclick="runCrystalAiRecovery()" disabled>Resolve Failed / Missed with AI</button>
               </div>
             </div>
-            <div id="assess-ai-restructure-body" style="display:none;margin-top:10px;"></div>
+            <div id="assess-crystal-ai-body" style="display:none;margin-top:10px;"></div>
           </div>
         </div>
 
@@ -1199,22 +1200,15 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--br-text);cursor:pointer;">
               <input type="checkbox" id="crystal-ai-enabled">
-              <span>Opt-in AI Formula &amp; Layout Repair</span>
+              <span>Auto-resolve failed or missed Crystal conversions with AI</span>
             </label>
-            <span class="pill" id="crystal-ai-status-pill">Disabled</span>
+            <span class="pill" id="crystal-ai-status-pill">No Key</span>
           </div>
-          <div style="font-size:11.5px;color:var(--br-text-muted);margin-top:4px;">
-            Disclosure: When enabled, report extraction XML, generated RDL, and page-1 snapshots are sent to Anthropic's Claude API to repair unmapped formulas/layouts. Leave unchecked for 100% local conversion.
+          <div style="font-size:11.5px;color:var(--br-text-muted);margin-top:6px;">
+            Uses your active AI provider from <strong>Settings &rarr; AI</strong> (OpenAI, Anthropic Claude, Google Gemini, or Azure OpenAI) to fix failed/missed formulas, expressions, and properties. Designer images are never sent to AI. You can also leave this unchecked and recover only failed/missed reports in Step&nbsp;2.
           </div>
-          <div id="crystal-ai-key-wrap" style="margin-top:8px;">
-            <label class="f" style="margin:0 0 6px;">
-              Anthropic API Key (write-only)
-              <input type="password" id="crystal-ai-key" class="mono" autocomplete="new-password" placeholder="sk-ant-... (optional)">
-            </label>
-            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--br-text-muted);cursor:pointer;">
-              <input type="checkbox" id="crystal-clear-ai-key">
-              <span>Clear stored Anthropic API key on save</span>
-            </label>
+          <div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn2 btn-sm" onclick="openSettingsModal('ai')">Configure AI Provider &amp; Key &rarr;</button>
           </div>
         </div>
       </div>
@@ -1392,14 +1386,14 @@
           </div>
         </div>
 
-        <!-- Tab: AI Review (bring-your-own-key vision verdict) -->
+        <!-- Tab: AI Review (bring-your-own-key SSRS Viewer match & Crystal failure recovery) -->
         <div id="stab-ai" style="display:none;">
           <p class="sub" style="margin:0 0 12px;">
-            A vision model looks at the source render and the Bold Reports render side by side and says
-            whether they are the same report &mdash; the judgement a raw pixel diff cannot make, because a
-            four-pixel shift and a wrong total look alike to it.
-            Reviews run <strong>on demand only</strong>, from a report's compare view. Nothing is sent
-            anywhere during a migration run, and validation never waits on, or fails because of, AI.
+            Configure any AI provider (OpenAI, Anthropic Claude, Google Gemini, or Azure OpenAI) for the
+            two on-demand AI workflows: <strong>1) SSRS Viewer Match</strong> (compares the two SSRS &amp; Bold
+            Reports Viewer renders side-by-side and reports whether they match), and <strong>2) Crystal
+            Failed / Missed Recovery</strong> (repairs failed or incomplete Crystal conversions and re-runs
+            conversion). No other AI calls or Crystal designer image comparisons run anywhere in the app.
           </p>
 
           <div class="grid">
@@ -1701,10 +1695,9 @@
           <button type="button" class="chip active" id="cmp-mode-swipe" onclick="setCompareMode('swipe')">Swipe</button>
           <button type="button" class="chip" id="cmp-mode-side" onclick="setCompareMode('side')">Side by side</button>
           <button type="button" class="chip" id="cmp-mode-diff" onclick="setCompareMode('diff')" title="An unaligned pixel difference: useful for spotting where something moved, not a verdict">Pixel diff (raw)</button>
-          <span class="cmp-divider-v" aria-hidden="true"></span>
-          <span class="cmp-tab-group">AI</span>
-          <button type="button" class="chip" id="cmp-mode-ai" onclick="setCompareMode('ai')" title="On demand: how similar the two renders are, and any data missing from the Bold Reports render">Review</button>
-          <button type="button" class="chip cmp-converted-only" id="cmp-mode-restructure" onclick="setCompareMode('restructure')" style="display:none;" title="Ask AI for targeted RDL edits that close this report's conversion gaps. Nothing changes until you accept.">Restructure</button>
+          <span class="cmp-divider-v cmp-ssrs-only" aria-hidden="true"></span>
+          <span class="cmp-tab-group cmp-ssrs-only">AI</span>
+          <button type="button" class="chip cmp-ssrs-only" id="cmp-mode-ai" onclick="setCompareMode('ai')" title="On demand: compare the source SSRS Viewer image and Bold Reports Viewer image to say whether they match">Viewer match</button>
           <span class="cmp-divider-v cmp-ssrs-only" aria-hidden="true"></span>
           <span class="cmp-tab-group cmp-ssrs-only">Data</span>
           <button type="button" class="chip cmp-ssrs-only" id="cmp-mode-data" onclick="setCompareMode('data')">Data diff</button>
@@ -1753,14 +1746,7 @@
         <div id="cmp-pane-ai" style="display:none;">
           <div id="cmp-ai-body" role="status" aria-live="polite">
             <div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">
-              Select <strong>AI Review</strong> to ask a vision model whether these are the same report.
-            </div>
-          </div>
-        </div>
-        <div id="cmp-pane-restructure" style="display:none;">
-          <div id="cmp-restructure-body" role="status" aria-live="polite">
-            <div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">
-              Select <strong>AI Restructure</strong> to see or request AI edits for this report's RDL.
+              Select <strong>Viewer match</strong> to ask an AI model whether the source SSRS Viewer render and migrated Bold Reports Viewer render match.
             </div>
           </div>
         </div>

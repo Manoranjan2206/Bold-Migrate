@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using BoldMigrate.Core.Interfaces;
 using BoldMigrate.Engine.Preview;
@@ -41,9 +42,14 @@ public class StagedReportRenderer : IStagedReportRenderer
                 return null;
             }
 
-            var writer = new BoldReports.Writer.ReportWriter();
-            writer.ReportingServer = server;
-            writer.ReportPath = reportPath;
+            var writer = new BoldReports.Writer.ReportWriter
+            {
+                ReportingServer = server,
+                // Matches LocalReportViewerController: ReportWriter ignores ReportingServer and emits an empty stream unless a ReportServerUrl is set.
+                ReportServerUrl = StagedReportServer.PlaceholderServerUrl,
+                ReportServerCredential = new NetworkCredential("staged", "staged"),
+                ReportPath = reportPath
+            };
 
             if (parameters is { Count: > 0 })
             {

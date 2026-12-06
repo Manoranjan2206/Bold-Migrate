@@ -128,6 +128,15 @@ function hydrateConnectionFields() {
   setSourceEntryMode(effectiveMode, document.getElementById(`choice-${effectiveMode}`));
 
   // Reflect real connection state instead of the optimistic markup defaults.
+  const folderScanned = effectiveMode === "folder"
+    && !!currentRun.sourceFolderPath
+    && ["Discovered", "Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"].includes(currentRun.status);
+  const lfStatusPill = document.getElementById("lf-status-pill");
+  if (lfStatusPill) {
+    lfStatusPill.className = folderScanned ? "pill ok" : "pill";
+    lfStatusPill.textContent = folderScanned ? describeRunStatus(currentRun.status) : "Ready";
+  }
+
   const ssrsConnected = !!currentRun.sourceServerUrl &&
     ["Connected", "Fetching", "Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"]
       .includes(currentRun.status);
@@ -151,12 +160,16 @@ function hydrateConnectionFields() {
   if (hasCatalog && discoveryTitle && discoveryDesc) {
     discoveryTitle.textContent = isConvertedRun()
       ? `${getModeDisplayLabel(getRunEntryMode(currentRun))} Batch Ready (${currentRun.status})`
-      : `Active Estate Discovered (${currentRun.status})`;
+      : currentRun.sourceKind === "LocalRdlFolder"
+        ? `Local .RDL Folder Scanned (${describeRunStatus(currentRun.status)})`
+        : `Active Estate Discovered (${currentRun.status})`;
     discoveryDesc.textContent = isConvertedRun()
       ? (currentRun.sourceFolderPath
         ? `Converted from ${currentRun.sourceFolderPath}`
         : `Uploaded ${getConvertedSourceExtLabel()} batch staged and converted.`)
-      : (currentRun.sourceServerUrl ? `Synced from ${currentRun.sourceServerUrl}` : "Catalog staged and ready for assessment.");
+      : currentRun.sourceKind === "LocalRdlFolder"
+        ? `Scanned from ${currentRun.sourceFolderPath || "local folder"}`
+        : (currentRun.sourceServerUrl ? `Synced from ${currentRun.sourceServerUrl}` : "Catalog staged and ready for assessment.");
   }
 }
 
@@ -212,8 +225,12 @@ function syncConnectionBridgeUI(ssrsConnected, destConnected) {
         ssrsPill.className = "pill";
       }
     } else if (folderMode || scanMode) {
-      ssrsPill.textContent = "Local files";
-      ssrsPill.className = "pill";
+      const folderReady = folderMode
+        && currentRun?.sourceKind === "LocalRdlFolder"
+        && !!currentRun?.sourceFolderPath
+        && ["Discovered", "Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"].includes(currentRun?.status);
+      ssrsPill.textContent = folderReady ? "Scanned" : "Local files";
+      ssrsPill.className = folderReady ? "pill ok" : "pill";
     } else {
       ssrsPill.textContent = ssrsConnected ? `Connected · ${currentRun?.sourceVersion || "SSRS"}`.trim() : "Not connected";
       ssrsPill.className = ssrsConnected ? "pill ok" : "pill";
@@ -330,10 +347,10 @@ function setSourceEntryMode(mode, cardEl) {
 
   const targetNote = document.getElementById("s1-target-mode-note");
   if (targetNote) {
-    if (mode === "crystal" || isOfficeMode) {
-      targetNote.textContent = "Optional during conversion and assessment; required before publishing in Step 3.";
-    } else if (mode === "folder") {
-      targetNote.textContent = "Used immediately when publishing your scanned local .rdl / .rsds / .rsd folder.";
+    if (mode === "crystal" || isOfficeMode || mode === "folder") {
+      targetNote.textContent = mode === "folder"
+        ? "Optional during folder scan and assessment; required before publishing in Step 3."
+        : "Optional during conversion and assessment; required before publishing in Step 3.";
     } else {
       targetNote.textContent = "Required for publishing & server validation in Step 3; reused across source modes.";
     }
@@ -346,7 +363,7 @@ function setSourceEntryMode(mode, cardEl) {
     } else if (isOfficeMode) {
       footerNote.textContent = "Read-only source intake — uploaded documents are never modified.";
     } else if (mode === "folder") {
-      footerNote.textContent = "Scans local export directories and publishes to Bold Reports.";
+      footerNote.textContent = "Read-only folder scan — original .rdl, .rsds, and .rsd files are never modified.";
     } else {
       footerNote.textContent = "Read-only source access — source SSRS server is never modified.";
     }
@@ -1036,6 +1053,8 @@ function resetLocalRunState() {
   embeddedDataSourcesCache = [];
   selectedValidationReportId = null;
   latestValidation = null;
+  latestPollCache = null;
+  valRenderVersion = Date.now();
   // These were previously left behind on "New Run", so a fresh run could still show the old
   // run's validation selection, paused flag and loaded-state.
   selectedReportsInitialized = false;
@@ -1052,12 +1071,37 @@ function resetLocalRunState() {
   if (convLog) convLog.textContent = "Waiting for conversion logs...";
   const lfCard = document.getElementById("lf-results-card");
   if (lfCard) lfCard.style.display = "none";
+  const lfPill = document.getElementById("lf-status-pill");
+  if (lfPill) {
+    lfPill.className = "pill";
+    lfPill.textContent = "Ready";
+  }
+  const discBanner = document.getElementById("discovery-status-banner");
+  if (discBanner) discBanner.style.display = "none";
+  const step1Next = document.getElementById("btn-step1-next");
+  if (step1Next) step1Next.style.display = "none";
+  const uploadedTbody = document.getElementById("server-uploaded-reports-tbody");
+  if (uploadedTbody) uploadedTbody.innerHTML = "";
+  const migLogBox = document.getElementById("migration-live-log-box");
+  if (migLogBox) migLogBox.textContent = "";
   if (typeof resetFidelityState === "function") resetFidelityState();
   if (typeof resetCrystalCompareCaches === "function") resetCrystalCompareCaches();
   isPaused = false;
   if (typeof valPollInterval !== "undefined" && valPollInterval) {
     clearInterval(valPollInterval);
     valPollInterval = null;
+  }
+
+  // Clear Step 2 DOM immediately so an already-open or quick-clicked Step 2 view
+  // never shows rows or counters from the previous SSRS/Crystal run while refreshing.
+  if (typeof applyValidationSummary === "function") {
+    applyValidationSummary({ total: 0, passed: 0, failed: 0, needsManualCheck: 0, dataSourceOffline: 0, reports: [] });
+  }
+  if (typeof renderReportLibrary === "function") renderReportLibrary();
+  if (typeof renderAssessmentTiles === "function") renderAssessmentTiles();
+  if (typeof updateSelectedCountUI === "function") updateSelectedCountUI();
+  if (typeof updateJourneyBadges === "function") {
+    updateJourneyBadges({ status: currentRun?.status || "Draft", reportsTotal: 0, reportsValidated: 0, reportsUploaded: 0, itemsTotal: 0 });
   }
 }
 
@@ -1656,10 +1700,11 @@ async function refreshCrystalCredStatus() {
       dbPill.innerText = dbOk ? "Configured" : "None stored";
     }
 
-    const aiOk = !!(s.anthropicKeyConfigured ?? s.hasAnthropicKey ?? s.aiKeyConfigured);
+    const aiOk = !!(s.aiKeyConfigured ?? s.hasAiKey ?? s.anthropicKeyConfigured ?? s.hasAnthropicKey);
+    const providerLabel = s.aiProviderName ? `${s.aiProviderName}${s.aiModel ? ` (${s.aiModel})` : ""}` : "Settings -> AI";
     if (aiPill) {
-      aiPill.className = aiOk ? "pill ok" : "pill";
-      aiPill.innerText = aiOk ? "Key Configured" : "No Key";
+      aiPill.className = aiOk ? "pill ok" : "pill warn";
+      aiPill.innerText = aiOk ? `${providerLabel} · Key Ready` : "No Key in Settings -> AI";
     }
     syncCrystalSetupSummaryStrip();
   } catch { }
@@ -1668,8 +1713,6 @@ async function refreshCrystalCredStatus() {
 function buildCrystalCredentialPayload() {
   const licenseKey = (document.getElementById("crystal-license-key")?.value || "").trim() || null;
   const isOfflineKey = !!document.getElementById("crystal-license-offline")?.checked;
-  const anthropicApiKey = (document.getElementById("crystal-ai-key")?.value || "").trim() || null;
-  const clearAnthropicKey = !!document.getElementById("crystal-clear-ai-key")?.checked;
   const clearDatabaseLogons = !!document.getElementById("crystal-clear-db-logons")?.checked;
 
   let databaseLogonsJson = null;
@@ -1703,18 +1746,18 @@ function buildCrystalCredentialPayload() {
     licenseKey,
     isOfflineKey,
     databaseLogonsJson,
-    anthropicApiKey,
-    clearAnthropicKey,
+    anthropicApiKey: null,
+    clearAnthropicKey: false,
     clearDatabaseLogons
   };
 }
 
 function clearCrystalSensitiveInputs() {
-  ["crystal-license-key", "crystal-db-logons", "crystal-db-pass", "crystal-ai-key"].forEach(id => {
+  ["crystal-license-key", "crystal-db-logons", "crystal-db-pass"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = "";
   });
-  ["crystal-clear-ai-key", "crystal-clear-db-logons"].forEach(id => {
+  ["crystal-clear-db-logons"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.checked = false;
   });

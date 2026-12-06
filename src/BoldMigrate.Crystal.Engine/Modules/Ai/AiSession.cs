@@ -102,9 +102,34 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Ai
             ProcessRunner.Run run;
             try
             {
-                // The key goes into this process's environment only (never on the command line or into a file).
+                // Keys & provider config go into child process environment only (never CLI args or files).
+                var env = new Dictionary<string, string>();
+                if (!string.IsNullOrWhiteSpace(settings.AiProvider))
+                {
+                    env["AI_PROVIDER"] = settings.AiProvider;
+                }
+                if (!string.IsNullOrWhiteSpace(settings.AiKey))
+                {
+                    env["AI_API_KEY"] = settings.AiKey;
+                    if (string.IsNullOrWhiteSpace(settings.AiProvider) || string.Equals(settings.AiProvider, "anthropic", StringComparison.OrdinalIgnoreCase))
+                    {
+                        env[KeyStore.AiVariable] = settings.AiKey;
+                    }
+                }
+                if (!string.IsNullOrWhiteSpace(settings.AiModel))
+                {
+                    env["AI_MODEL"] = settings.AiModel;
+                }
+                if (!string.IsNullOrWhiteSpace(settings.AiEndpoint))
+                {
+                    env["AI_ENDPOINT"] = settings.AiEndpoint;
+                }
+                if (!string.IsNullOrWhiteSpace(settings.AiDeployment))
+                {
+                    env["AI_DEPLOYMENT"] = settings.AiDeployment;
+                }
                 run = ProcessRunner.Start(settings.AiAssistant, task + " " + ProcessRunner.Quote(requestFile) + " " + ProcessRunner.Quote(responseFile), settings.AiSeconds,
-                    environment: new Dictionary<string, string> { [KeyStore.AiVariable] = settings.AiKey });
+                    environment: env);
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
             {
@@ -205,7 +230,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Ai
         /// </summary>
         public string Propose(JobResult basis, DesignModel crystal, int attempt, string folder, out string summary)
         {
-            string rdlFolder = Path.GetDirectoryName(basis.RdlFiles[0]);
+            string rdlFolder = basis.RdlFiles.Count > 0 ? Path.GetDirectoryName(basis.RdlFiles[0]) : Path.Combine(_reportFolder, "4-rdl");
             Ledger ledger = Ledger.Load(Path.Combine(rdlFolder, _name + ".mapping.csv"));
             List<AiFix> failed = _fixes.Values.Where(f => f.Failed).ToList();
             failed.ForEach(f => _fixes.Remove(f.Id));
@@ -251,7 +276,9 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Ai
                 ["customFunctions"] = CustomFunctions(ledger),
                 ["items"] = items,
                 ["differences"] = differences.Select(c => new Dictionary<string, object> { ["section"] = c.Band, ["item"] = c.Item, ["attribute"] = c.Attribute, ["crystal"] = c.Crystal, ["rdl"] = c.Rdl }).ToList(),
-                ["designItems"] = names.Take(MaxItems).Select(n => ItemInfo(n, crystal, basis.RdlFiles[0])).ToList(),
+                ["designItems"] = basis.RdlFiles.Count > 0
+                    ? names.Take(MaxItems).Select(n => ItemInfo(n, crystal, basis.RdlFiles[0])).ToList()
+                    : new List<Dictionary<string, object>>(),
                 ["problems"] = problems,
                 ["earlierFixes"] = failed.Where(f => f.Kind == "item" || f.Kind == "edit").Select(f => f.Kind == "item"
                     ? new Dictionary<string, object> { ["kind"] = "fix", ["report"] = f.Report, ["item"] = f.Item, ["path"] = f.Path, ["value"] = f.Value, ["result"] = f.Outcome }
@@ -592,7 +619,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Ai
                     Add("Bold Reports viewer", "the viewer did not render the report");
                 }
             }
-            if (result.DesignImageScore >= 0 && !result.DesignImagePass)
+            if (_settings.AiImages && result.DesignImageScore >= 0 && !result.DesignImagePass)
             {
                 Add("design drawings (Crystal and RDL, items only)", "the drawings are " + JobResult.Percent(result.DesignImageScore) + " alike (at least " +
                     (_settings.DesignImageMatch * 100).ToString("0.#", CultureInfo.InvariantCulture) + "% needed). In the difference image red is what only the Crystal design has and " +
@@ -603,6 +630,13 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Ai
             {
                 Add(blocker.StartsWith("preview differs", StringComparison.Ordinal) || blocker.StartsWith("Bold has", StringComparison.Ordinal)
                     ? "preview comparison (the first page of each preview is in the images)" : "conversion", blocker);
+            }
+            if (result.RdlFiles.Count == 0)
+            {
+                foreach (string reason in result.Reasons)
+                {
+                    Add("conversion failure (no RDL written)", reason);
+                }
             }
             return problems;
         }
@@ -818,7 +852,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Ai
             return documents;
         }
 
-        /// <summary>The snapshots: Crystal's design and first preview page (the same in every attempt), then the RDL's.</summary>
+        /// <summary>Crystal designer images are never sent to AI for comparison; only preview pages if AiImages is opted in.</summary>
         static List<Dictionary<string, object>> Images(JobResult basis)
         {
             var images = new List<Dictionary<string, object>>();
@@ -829,18 +863,11 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Ai
                     images.Add(new Dictionary<string, object> { ["file"] = file, ["title"] = title, ["stable"] = stable });
                 }
             }
-            Add(basis.CrystalDesign, "the Crystal design (sections and objects, drawn by the converter)", true);
             Add(basis.CrystalPages.FirstOrDefault(), "the Crystal preview, page 1", true);
-            Add(basis.RdlDesign, "the RDL design, drawn the same way as the Crystal design", false);
-            Add(basis.DesignerPng, "Bold Reports' designer with the current RDL", false);
             Add(basis.BoldPages.FirstOrDefault(), "the Bold Reports preview of the current RDL, page 1", false);
             if (!basis.PreviewPass)
             {
                 Add(basis.PreviewDiffs.FirstOrDefault(), "the difference of the first preview pages (red: only in Crystal, blue: only in Bold Reports)", false);
-            }
-            if (!basis.DesignImagePass || (basis.Design?.Unexplained ?? 0) > 0)
-            {
-                Add(basis.DesignDiff, "the difference of the design drawings, items only (red: only in Crystal, blue: only in the RDL)", false);
             }
             return images;
         }
