@@ -172,7 +172,10 @@ async function refreshMigrationState(knownPoll) {
     const logs = await Api.getLiveLog(currentRun.id);
     if (logs && logs.length > 0) {
       const logBox = document.getElementById("migration-live-log-box");
-      logBox.innerHTML = logs.map(l => {
+      // Cap at the last 40 lines, as the Crystal and Office log panes already do. This one
+      // rebuilt every line of the whole log through innerHTML every 2 seconds, so a long run
+      // re-parsed thousands of lines twice a second.
+      logBox.innerHTML = logs.slice(-40).map(l => {
         if (typeof l === 'string') return `<div class="log-line">${escapeHtml(l)}</div>`;
         const timeStr = l.timestamp ? new Date(l.timestamp).toLocaleTimeString() : "";
         const lvl = (l.level || "INFO").toUpperCase();
@@ -183,7 +186,7 @@ async function refreshMigrationState(knownPoll) {
         const code = l.eventCode ? `[${escapeHtml(l.eventCode)}] ` : "";
         const msg = l.message || "";
         return `<div class="log-line">
-          <span class="log-ts">[${timeStr}]</span> 
+          <span class="log-ts">[${escapeHtml(timeStr)}]</span>
           <span class="log-lvl${lvlClass}">[${escapeHtml(lvl)}]</span> 
           <span class="log-code">${code}</span>
           <span class="log-msg">${escapeHtml(msg)}</span>

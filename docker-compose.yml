@@ -13,6 +13,10 @@ services:
     environment:
       - ASPNETCORE_URLS=http://+:8080
       - ASPNETCORE_ENVIRONMENT=Production
+      # Declares that the port above is published to 127.0.0.1 only, so the app may run without
+      # BoldMigrate__ApiAccessToken. Remove this (and set a token) if you change the ports mapping
+      # to expose the container on a routable address.
+      - BOLDMIGRATE_ALLOW_UNAUTHENTICATED_CONTAINER=true
       - BoldMigrate__StagingRootPath=/app/staging
       - BoldMigrate__DatabasePath=/app/data/boldmigrate.db
       - BoldMigrate__LogsPath=/app/logs

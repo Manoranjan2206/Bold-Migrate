@@ -364,6 +364,9 @@ async function startOfficeConversion(mode) {
       }
     );
 
+    // Run switched while we were waiting — this result is not about the run now on screen.
+    if (result.abandoned) return;
+
     await refreshOfficeConversionProgress(result.poll);
 
     if (result.timedOut) {

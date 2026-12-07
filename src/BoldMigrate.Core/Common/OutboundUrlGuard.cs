@@ -62,10 +62,27 @@ public static class OutboundUrlGuard
             return Result.Deny("Cloud instance metadata endpoints are not valid report servers and are blocked.");
         }
 
-        if (IPAddress.TryParse(host, out var ip) && IsLinkLocal(ip))
+        if (IPAddress.TryParse(host, out var ip))
         {
-            return Result.Deny(
-                "Link-local addresses (including cloud instance metadata at 169.254.169.254) are blocked.");
+            if (IsMetadataAddress(ip))
+            {
+                return Result.Deny(
+                    "Link-local addresses (including cloud instance metadata at 169.254.169.254) are blocked.");
+            }
+        }
+        else
+        {
+            // A DNS name that resolves to the metadata address (169.254.169.254.nip.io and the like)
+            // would otherwise walk straight past the literal-IP check above. Resolution failure is
+            // left to the caller: a name that does not resolve cannot be connected to either.
+            foreach (var resolved in ResolveQuietly(host))
+            {
+                if (IsMetadataAddress(resolved))
+                {
+                    return Result.Deny(
+                        $"Host '{host}' resolves to a blocked address ({resolved}).");
+                }
+            }
         }
 
         if (allowedHosts is { Count: > 0 })
@@ -81,6 +98,45 @@ public static class OutboundUrlGuard
         }
 
         return Result.Ok;
+    }
+
+    /// <summary>
+    /// Resolves a host name, swallowing every failure. A name that cannot be resolved is not a
+    /// bypass: the outbound request would not reach anything either.
+    /// </summary>
+    private static IPAddress[] ResolveQuietly(string host)
+    {
+        try
+        {
+            return System.Net.Dns.GetHostAddresses(host);
+        }
+        catch (System.Net.Sockets.SocketException)
+        {
+            return [];
+        }
+        catch (ArgumentException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Link-local, plus the fixed metadata addresses of clouds that do not use 169.254.</summary>
+    private static bool IsMetadataAddress(IPAddress ip)
+    {
+        if (IsLinkLocal(ip)) return true;
+
+        // Alibaba Cloud instance metadata, and the AWS IPv6 IMDS endpoint. Both are single
+        // addresses, so blocking them cannot catch a legitimate report server the way blocking
+        // the surrounding ranges (100.64.0.0/10 CGNAT, fd00::/8 ULA) would.
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var bytes = ip.GetAddressBytes();
+            if (bytes[0] == 100 && bytes[1] == 100 && bytes[2] == 100 && bytes[3] == 200) return true;
+        }
+
+        if (ip.IsIPv4MappedToIPv6) return IsMetadataAddress(ip.MapToIPv4());
+
+        return IPAddress.TryParse("fd00:ec2::254", out var awsV6) && ip.Equals(awsV6);
     }
 
     private static bool IsLinkLocal(IPAddress ip)

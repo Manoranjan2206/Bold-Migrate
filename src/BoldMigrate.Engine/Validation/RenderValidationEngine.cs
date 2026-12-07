@@ -68,6 +68,14 @@ public class ReportValidationCardDto
 
 public class RenderValidationEngine
 {
+    /// <summary>
+    /// Recorded in <see cref="ValidationResult.DataAccuracy"/> when no data comparison ran at all.
+    /// ADR-006: a metric a tier did not measure is absent, never a passing or failing number — the
+    /// same sentinel the conversion tiers use for <c>DesignImageScore</c>. It is deliberately below
+    /// every threshold, so an unmeasured report cannot clear an approval gate.
+    /// </summary>
+    private const decimal NotMeasured = -1m;
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IStagingStore _staging;
     private readonly IRenderLogStore _renderLogs;
@@ -474,7 +482,7 @@ public class RenderValidationEngine
                 var valResult = new ValidationResult
                 {
                     ReportId = report.Id,
-                    DataAccuracy = 100,
+                    DataAccuracy = NotMeasured,
                     RenderStatus = "NeedsManualCheck",
                     RenderSummary = card.ErrorMessage
                 };
@@ -738,7 +746,11 @@ public class RenderValidationEngine
             var validationResult = new ValidationResult
             {
                 ReportId = report.Id,
-                DataAccuracy = isPassedOrOffline ? 100 : 0,
+                // A report whose data source was offline had zero rows compared, so its data accuracy
+                // is absent, not perfect. Recording 100 here let it clear the BulkApprove gate
+                // (DataAccuracy >= minAccuracy) on evidence nobody gathered — the exact thing
+                // ADR-006 forbids.
+                DataAccuracy = card.Status == "Passed" ? 100 : card.Status == "DataSourceOffline" ? NotMeasured : 0,
                 VisualSimilarity = card.VisualSimilarity,
                 LayoutShifts = layoutDrift,
                 RenderStatus = card.Status,
@@ -779,10 +791,26 @@ public class RenderValidationEngine
             cards.Add(card);
         });
 
-        await Task.WhenAll(tasks);
+        // Cleanup must be in a finally: a single throwing report task used to leave the headless
+        // Chromium process and the Playwright node driver running for the life of the host, so
+        // every failed or cancelled validation run leaked a browser tree.
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        finally
+        {
+            try
+            {
+                if (browser != null) await browser.CloseAsync();
+            }
+            catch (Exception closeEx)
+            {
+                _logger.LogWarning(closeEx, "Closing the Playwright browser failed; disposing anyway.");
+            }
 
-        if (browser != null) await browser.CloseAsync();
-        playwright?.Dispose();
+            playwright?.Dispose();
+        }
 
         summary.Reports = cards.OrderBy(c => c.Path).ToList();
         summary.Passed = summary.Reports.Count(r => r.Status == "Passed");
@@ -821,7 +849,7 @@ public class RenderValidationEngine
             var valResult = new ValidationResult
             {
                 ReportId = report.Id,
-                DataAccuracy = 100,
+                DataAccuracy = NotMeasured,
                 RenderStatus = "Skipped",
                 RenderSummary = "Validation skipped by user request; approved for upload."
             };

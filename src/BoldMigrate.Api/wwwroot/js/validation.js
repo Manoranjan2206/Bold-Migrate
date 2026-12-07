@@ -277,6 +277,9 @@ async function startAutomatedRenderValidation(selectedOnly = true, explicitIds =
     let consecutiveErrors = 0;
     let pollInFlight = false;
     let sawValidating = false;
+    // Thumbnails are cache-busted with valRenderVersion. Bumping it every tick made the library
+    // re-download every full-size PNG twice a second; bump it only when a report actually finishes.
+    let lastRenderedDone = -1;
     const batchRunId = currentRun.id;
 
     valPollInterval = setInterval(async () => {
@@ -293,7 +296,6 @@ async function startAutomatedRenderValidation(selectedOnly = true, explicitIds =
       pollInFlight = true;
       attempts++;
       try {
-        valRenderVersion = Date.now();
         const [poll] = await Promise.all([
           Api.pollState(batchRunId),
           loadValidationSummary()
@@ -316,6 +318,11 @@ async function startAutomatedRenderValidation(selectedOnly = true, explicitIds =
               || (r.durationMs != null && r.durationMs !== prev.dur)
               || (sawValidating && poll?.status !== "Validating");
           }).length;
+          if (done !== lastRenderedDone) {
+            lastRenderedDone = done;
+            valRenderVersion = Date.now();
+          }
+
           const notDone = Math.max(0, subset.length - done);
           const pct = subset.length > 0 ? Math.min(99, Math.max(10, Math.round((done / subset.length) * 100))) : 50;
 
@@ -468,6 +475,10 @@ async function approveReportValidation() {
     showToast("Report validation approved.");
     closeRdlDiffModal();
     await refreshLibraryState();
+  } catch (err) {
+    // Without this the sign-off could fail with nothing on screen: the modal stayed open and the
+    // operator had no way to tell the approval had not been recorded.
+    showToast("Could not record the approval: " + (err?.message || err), true);
   } finally {
     endActivity("approve-report");
   }
@@ -481,6 +492,8 @@ async function flagReportReview() {
     showToast("Report flagged for Report Designer review.");
     closeRdlDiffModal();
     await refreshLibraryState();
+  } catch (err) {
+    showToast("Could not flag the report: " + (err?.message || err), true);
   } finally {
     endActivity("flag-report");
   }
