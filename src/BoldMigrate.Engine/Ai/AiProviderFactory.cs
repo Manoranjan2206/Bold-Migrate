@@ -157,10 +157,15 @@ public sealed class AiProviderFactory
     /// What a Claude installation on this machine offers, or null when the scan is switched off.
     /// Never returns a key to a caller that only wants to describe the state.
     /// </summary>
-    public LocalClaudeKeyLocator.LocalClaudeScan? ScanLocalClaude(bool forceRefresh = false)
+    /// <param name="allowHelperCommand">
+    /// Whether this caller may run the operator's own <c>apiKeyHelper</c> command. A read-only
+    /// description of the state must pass false: running a command is a side effect, and the
+    /// endpoints that describe state are reachable by GET, which carries no CSRF check.
+    /// </param>
+    public LocalClaudeKeyLocator.LocalClaudeScan? ScanLocalClaude(bool forceRefresh = false, bool allowHelperCommand = true)
     {
         if (_localClaude == null || !_settings.AiAllowLocalClaudeKey) return null;
-        return _localClaude.Scan(_settings.AiAllowLocalClaudeHelper, forceRefresh);
+        return _localClaude.Scan(_settings.AiAllowLocalClaudeHelper && allowHelperCommand, forceRefresh);
     }
 
     /// <summary>

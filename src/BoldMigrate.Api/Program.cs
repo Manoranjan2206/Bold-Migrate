@@ -461,11 +461,30 @@ app.Lifetime.ApplicationStarted.Register(() =>
     var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("BoldMigrate.Startup");
     var detail = string.Join(", ", exposed);
 
+    // In a container the bind is 0.0.0.0 by design and the app cannot see how the host published
+    // the port, so it cannot tell "compose published this on 127.0.0.1" from "docker run -p 8080:8080
+    // handed the whole network unauthenticated control". That judgement has to be declared by whoever
+    // runs it: the shipped docker-compose.yml sets this, a careless -p does not.
     if (inContainer)
     {
-        logger.LogWarning(
-            "Bold Reports Migrate is listening on non-loopback address(es) [{Addresses}] with no BoldReportsMigrate:ApiAccessToken set. " +
-            "Ensure the container port is published to 127.0.0.1 only, or set a token.", detail);
+        var acknowledged = string.Equals(
+            Environment.GetEnvironmentVariable("BOLDMIGRATE_ALLOW_UNAUTHENTICATED_CONTAINER"),
+            "true", StringComparison.OrdinalIgnoreCase);
+
+        if (acknowledged)
+        {
+            logger.LogWarning(
+                "Bold Reports Migrate is listening on non-loopback address(es) [{Addresses}] with no BoldReportsMigrate:ApiAccessToken set, " +
+                "and BOLDMIGRATE_ALLOW_UNAUTHENTICATED_CONTAINER=true. The published port MUST be bound to 127.0.0.1 " +
+                "or sit behind an authenticating proxy; anyone who can reach it has full control of this migration host.", detail);
+            return;
+        }
+
+        logger.LogCritical(
+            "Refusing to run: Bold Reports Migrate is listening on non-loopback address(es) [{Addresses}] in a container " +
+            "with no BoldReportsMigrate:ApiAccessToken set. Set BoldMigrate__ApiAccessToken, or — if the port is published " +
+            "to 127.0.0.1 only — set BOLDMIGRATE_ALLOW_UNAUTHENTICATED_CONTAINER=true to declare that.", detail);
+        app.Lifetime.StopApplication();
         return;
     }
 

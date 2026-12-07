@@ -2131,6 +2131,10 @@ async function startCrystalDiscoveryAndConversion() {
       }
     );
 
+    // The operator switched run while this was waiting: the conversion we were watching is not
+    // this run's, so say nothing about it rather than claiming it finished.
+    if (result.abandoned) return;
+
     await refreshCrystalConversionProgress(result.poll);
 
     if (result.timedOut) {

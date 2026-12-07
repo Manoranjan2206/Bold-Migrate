@@ -80,7 +80,7 @@ public class AiController : ControllerBase
     [HttpPost("detect-local-key")]
     public IActionResult DetectLocalKey()
     {
-        var local = DescribeLocalClaude(forceRefresh: true);
+        var local = DescribeLocalClaude(forceRefresh: true, allowHelperCommand: true);
 
         return Ok(new
         {
@@ -96,9 +96,13 @@ public class AiController : ControllerBase
     /// What this machine offers, with no secret in it. "detail" is a path or a command name the
     /// operator can act on; the key itself never leaves the process.
     /// </summary>
-    private object DescribeLocalClaude(bool forceRefresh = false)
+    /// <param name="allowHelperCommand">
+    /// Only the POST may run the operator's apiKeyHelper. The GET is reachable cross-origin without
+    /// a CSRF check, so describing the state must never start a process.
+    /// </param>
+    private object DescribeLocalClaude(bool forceRefresh = false, bool allowHelperCommand = false)
     {
-        var scan = _providers.ScanLocalClaude(forceRefresh);
+        var scan = _providers.ScanLocalClaude(forceRefresh, allowHelperCommand);
 
         return new
         {

@@ -1035,13 +1035,32 @@ function toggleSidebar() {}
 function applySidebarState() {}
 
 
+// Guards for the main poller: without them a slow pollState (large estate, slow SSRS) let requests
+// stack without bound, a failing server was retried twice a second forever, and a backgrounded tab
+// kept polling the migration host all day.
+let pollInFlight = false;
+let pollFailures = 0;
+
 function startPoller() {
   if (pollTimer) clearInterval(pollTimer);
+  pollInFlight = false;
+  pollFailures = 0;
   pollTimer = setInterval(async () => {
     if (!currentRun) return;
+    if (pollInFlight) return;
+    if (document.hidden) return;
+
+    // Back off after consecutive failures: 2s, then 4s, 8s... capped at ~32s, by skipping ticks.
+    if (pollFailures > 0) {
+      const skipTicks = Math.min(16, Math.pow(2, pollFailures - 1));
+      if ((Date.now() / 2000 | 0) % (skipTicks + 1) !== 0) return;
+    }
+
     const runId = currentRun.id;
+    pollInFlight = true;
     try {
       const poll = await Api.pollState(runId);
+      pollFailures = 0;
       if (!currentRun || currentRun.id !== runId) return;
       if (poll) {
         if (currentRun && poll.status) currentRun.status = poll.status;
@@ -1061,7 +1080,12 @@ function startPoller() {
           refreshMigrationState(poll);
         }
       }
-    } catch { }
+    } catch (err) {
+      pollFailures = Math.min(pollFailures + 1, 5);
+      console.warn("Run poll failed (" + pollFailures + " in a row); backing off.", err);
+    } finally {
+      pollInFlight = false;
+    }
   }, 2000);
 }
 
@@ -1388,19 +1412,30 @@ function showToast(msg, isError = false) {
 async function pollUntil(isDone, { intervalMs = 600, timeoutMs = 120000, onTick = null } = {}) {
   if (!currentRun) return { ok: false, timedOut: false, poll: null };
 
+  // Bind the run once. Re-reading currentRun each tick meant that switching workflow during a
+  // conversion retargeted this loop at the NEW run, saw it idle, and reported the OLD conversion
+  // as finished — with a success toast and a jump to the next step.
+  const runId = currentRun.id;
   const deadline = Date.now() + timeoutMs;
   let last = null;
 
   while (Date.now() < deadline) {
     await new Promise(r => setTimeout(r, intervalMs));
 
+    if (!currentRun || currentRun.id !== runId) {
+      return { ok: false, timedOut: false, abandoned: true, poll: last };
+    }
+
     try {
-      last = await Api.pollState(currentRun.id);
+      last = await Api.pollState(runId);
     } catch {
       continue; // transient; keep trying until the deadline
     }
 
     if (!last) continue;
+    if (!currentRun || currentRun.id !== runId) {
+      return { ok: false, timedOut: false, abandoned: true, poll: last };
+    }
     updateJourneyBadges(last);
     if (onTick) {
       try { onTick(last, Math.min(1, 1 - (deadline - Date.now()) / timeoutMs)); } catch { }

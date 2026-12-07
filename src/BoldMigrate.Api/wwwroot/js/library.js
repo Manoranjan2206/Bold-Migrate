@@ -614,7 +614,7 @@ function renderReportLibrary() {
     const safeId = escapeHtml(m.r.id);
     const evidence = m.valRecord.screenshotIsFailureEvidence === true;
     const thumbCell = m.thumbUrl
-      ? `<img src="${escapeHtml(m.thumbUrl)}?t=${valRenderVersion}" data-thumb="row" alt="${evidence ? "Error snapshot for " : "Preview of "}${escapeHtml(m.r.name)}" data-val-action="zoom" data-report-id="${safeId}" style="width:64px;height:40px;object-fit:cover;object-position:top;border-radius:6px;border:1px solid ${evidence ? "var(--br-danger-border)" : "var(--br-border)"};cursor:pointer;display:block;" title="${evidence ? "Viewer output when render failed — click to expand" : "Click to expand preview"}">`
+      ? `<img src="${escapeHtml(m.thumbUrl)}?t=${valRenderVersion}" loading="lazy" data-thumb="row" alt="${evidence ? "Error snapshot for " : "Preview of "}${escapeHtml(m.r.name)}" data-val-action="zoom" data-report-id="${safeId}" style="width:64px;height:40px;object-fit:cover;object-position:top;border-radius:6px;border:1px solid ${evidence ? "var(--br-danger-border)" : "var(--br-border)"};cursor:pointer;display:block;" title="${evidence ? "Viewer output when render failed — click to expand" : "Click to expand preview"}">`
       : `<span class="thumb-empty">No preview</span>`;
 
     return `

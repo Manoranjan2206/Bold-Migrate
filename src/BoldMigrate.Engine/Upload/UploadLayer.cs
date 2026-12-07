@@ -35,6 +35,17 @@ public class DestinationClient : IDisposable
     public DestinationClient(string serverUrl, string? initialToken = null, HttpMessageHandler? handlerOverride = null)
     {
         var resolved = BoldMigrate.Core.Common.HostResolver.Resolve(serverUrl.TrimEnd('/'));
+
+        // The destination URL is operator-supplied on several endpoints, and AuthenticateAsync POSTs
+        // the Bold Reports password to it. Guarding here rather than at each call site means no new
+        // call site can forget it. No host allowlist: AllowedSourceHosts governs the SOURCE server,
+        // and the destination is a Bold Reports site the operator legitimately chooses.
+        var guard = BoldMigrate.Core.Common.OutboundUrlGuard.Check(resolved);
+        if (!guard.Allowed)
+        {
+            throw new ArgumentException(guard.Reason ?? "The destination server URL was rejected.", nameof(serverUrl));
+        }
+
         var tenant = "site1";
         if (Uri.TryCreate(resolved, UriKind.Absolute, out var uri))
         {
@@ -987,6 +998,14 @@ public class DestinationClient : IDisposable
         };
 
         var list = new List<DestinationItemInfo>();
+
+        // "The server answered with an empty catalog" and "no candidate URL answered at all" used to
+        // be the same empty list. Callers act on that list as fact — conflict resolution reads it as
+        // "no conflict" and the delete tool reads it as "nothing to delete, so forget every upload" —
+        // so an unreachable destination must fail loudly instead of looking empty.
+        var answered = false;
+        Exception? lastFailure = null;
+
         foreach (var url in urls)
         {
             try
@@ -1002,6 +1021,7 @@ public class DestinationClient : IDisposable
                     using var doc = await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
                     if (doc.RootElement.ValueKind == JsonValueKind.Array)
                     {
+                        answered = true;
                         foreach (var el in doc.RootElement.EnumerateArray())
                         {
                             var id = el.TryGetProperty("Id", out var idProp) ? idProp.GetString() : null;
@@ -1024,8 +1044,20 @@ public class DestinationClient : IDisposable
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                lastFailure = ex;
+            }
         }
+
+        if (!answered)
+        {
+            throw new HttpRequestException(
+                $"Could not list {itemType} items on the Bold Reports server at {_serverUrl}: no endpoint answered."
+                + (lastFailure != null ? $" Last error: {lastFailure.Message}" : string.Empty),
+                lastFailure);
+        }
+
         return list;
     }
 
