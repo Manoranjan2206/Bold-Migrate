@@ -55,16 +55,32 @@ public sealed class AiVisualValidator
     public async Task<AiVisualVerdict?> GetCachedAsync(Guid reportId, CancellationToken ct) =>
         await _store.GetAiVisualVerdictAsync(reportId, ct);
 
-    public async Task<Outcome> JudgeAsync(MigrationRun run, CatalogItem report, CancellationToken ct)
+    public async Task<bool> HasRenderPairAsync(
+        MigrationRun run,
+        CatalogItem report,
+        CancellationToken ct,
+        string? pairId = null)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(report);
+        var (sourcePath, migratedPath, _, _, _) = await ResolveImagePathsAsync(run, report, ct, pairId);
+        return sourcePath != null && migratedPath != null;
+    }
+
+    public async Task<Outcome> JudgeAsync(
+        MigrationRun run,
+        CatalogItem report,
+        CancellationToken ct,
+        string? pairId = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(report);
 
-        if (run.SourceKind.IsConverted())
+        if (run.SourceKind.IsOffice() && !await HasRenderPairAsync(run, report, ct, pairId))
         {
             return new Outcome(
                 false,
-                "AI visual comparison is only for SSRS Viewer renders (source SSRS vs migrated Bold Reports Viewer).",
+                "AI visual comparison requires both a source render and a Bold Reports render. Word and PowerPoint sources do not produce a source server render.",
                 null,
                 null);
         }
@@ -88,12 +104,14 @@ public sealed class AiVisualValidator
                 null);
         }
 
-        var images = await ResolveImagesAsync(run, report, ct);
+        var images = await ResolveImagesAsync(run, report, ct, pairId);
         if (images == null)
         {
             return new Outcome(
                 false,
-                "Both renders are needed before a report can be reviewed. Run validation for this report, or prove it, so the source and Bold Reports snapshots exist.",
+                run.SourceKind.IsCrystal()
+                    ? "Both a Crystal render (Preview or Design PNG) and a Bold Reports render are needed for AI visual comparison. Run Step 2 visual verification or Crystal Full/Essential evidence conversion first."
+                    : "Both renders are needed before a report can be reviewed. Run validation for this report, or prove it, so the source and Bold Reports snapshots exist.",
                 null,
                 null);
         }
@@ -196,8 +214,8 @@ public sealed class AiVisualValidator
     {
         var attachments = new List<AiVisionImage>
         {
-            new() { Label = AiVisualPrompt.SourceLabel(run.SourceKind), MediaType = "image/png", Data = images.Source },
-            new() { Label = AiVisualPrompt.MigratedLabel, MediaType = "image/png", Data = images.Migrated }
+            new() { Label = AiVisualPrompt.SourceLabel(run.SourceKind, images.IsDesignPair), MediaType = "image/png", Data = images.Source },
+            new() { Label = AiVisualPrompt.MigratedLabelFor(images.IsDesignPair), MediaType = "image/png", Data = images.Migrated }
         };
 
         if (images.Diff != null)
@@ -217,7 +235,7 @@ public sealed class AiVisualValidator
         {
             Model = model,
             SystemPrompt = AiVisualPrompt.System(),
-            UserText = AiVisualPrompt.Context(report, run.SourceKind, validation, facts, findings, images.DiffAttached),
+            UserText = AiVisualPrompt.Context(report, run.SourceKind, validation, facts, findings, images.DiffAttached, images.IsDesignPair),
             Images = attachments,
             // The missing-data inventory lists items one by one; 2048 cut it short on dense reports.
             MaxOutputTokens = 4096
@@ -247,25 +265,121 @@ public sealed class AiVisualValidator
         bool DiffAttached,
         (int Width, int Height)? SourceSize,
         (int Width, int Height)? MigratedSize,
-        VisualSimilarityScore? Score);
+        VisualSimilarityScore? Score,
+        bool IsDesignPair = false);
+
+    private async Task<(string? SourcePath, string? MigratedPath, string? DiffPath, string? GeneratedDiffPath, bool IsDesignPair)>
+        ResolveImagePathsAsync(MigrationRun run, CatalogItem report, CancellationToken ct, string? pairId = null)
+    {
+        var runDir = _staging.GetRunStagingPath(run.Id);
+        var stagingRoot = Path.GetFullPath(runDir);
+        var stagingPrefix = stagingRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var screenshots = Path.Combine(runDir, "screenshots");
+
+        string? SafeArtifactPath(IReadOnlyList<ConversionArtifact> arts, params string[] kinds)
+        {
+            foreach (var kind in kinds)
+            {
+                var art = arts.FirstOrDefault(a => string.Equals(a.Kind, kind, StringComparison.OrdinalIgnoreCase));
+                if (art == null || string.IsNullOrWhiteSpace(art.RelativePath)) continue;
+                var full = Path.GetFullPath(Path.Combine(stagingRoot, art.RelativePath.Replace('/', Path.DirectorySeparatorChar)));
+                if (full.StartsWith(stagingPrefix, StringComparison.OrdinalIgnoreCase) && File.Exists(full))
+                    return full;
+            }
+            return null;
+        }
+
+        var screenshotMigrated = Path.Combine(screenshots, $"{report.Id}.png");
+        var screenshotSource = Path.Combine(screenshots, $"{report.Id}-source.png");
+        var screenshotDiff = Path.Combine(screenshots, $"{report.Id}-diff.png");
+
+        if (run.SourceKind.IsCrystal())
+        {
+            var arts = await _store.GetConversionArtifactsByReportAsync(report.Id, ct);
+            var normalizedPair = (pairId ?? string.Empty).Trim().ToLowerInvariant();
+
+            if (normalizedPair is "bold-designer" or "crystal-design")
+            {
+                var cDes = SafeArtifactPath(arts, "CrystalDesignPng");
+                var bDes = normalizedPair == "crystal-design"
+                    ? SafeArtifactPath(arts, "RdlDesignPng", "BoldDesignerPng")
+                    : SafeArtifactPath(arts, "BoldDesignerPng", "RdlDesignPng");
+                var desDiff = SafeArtifactPath(arts, "DesignDiffPng");
+                if (cDes != null && bDes != null)
+                {
+                    var genDiff = desDiff ?? Path.Combine(screenshots, $"{report.Id}-design-diff.png");
+                    return (cDes, bDes, desDiff, genDiff, true);
+                }
+            }
+
+            if (normalizedPair == "crystal-preview")
+            {
+                var cPrev = SafeArtifactPath(arts, "CrystalPreviewPng");
+                var bPrev = SafeArtifactPath(arts, "BoldPreviewPng")
+                    ?? (File.Exists(screenshotMigrated) ? screenshotMigrated : null);
+                var prevDiff = SafeArtifactPath(arts, "PreviewDiffPng")
+                    ?? (File.Exists(screenshotDiff) ? screenshotDiff : null);
+                if (cPrev != null && bPrev != null)
+                {
+                    var genDiff = prevDiff ?? Path.Combine(screenshots, $"{report.Id}-preview-diff.png");
+                    return (cPrev, bPrev, prevDiff, genDiff, false);
+                }
+            }
+
+            // Default or "playwright" for Crystal: prefer captured screenshots if both exist, else preview/design artifacts.
+            if (File.Exists(screenshotSource) && File.Exists(screenshotMigrated))
+                return (screenshotSource, screenshotMigrated, File.Exists(screenshotDiff) ? screenshotDiff : null, screenshotDiff, false);
+
+            var fallbackCPrev = SafeArtifactPath(arts, "CrystalPreviewPng");
+            var fallbackBPrev = SafeArtifactPath(arts, "BoldPreviewPng")
+                ?? (File.Exists(screenshotMigrated) ? screenshotMigrated : null);
+            if (fallbackCPrev != null && fallbackBPrev != null)
+            {
+                var prevDiff = SafeArtifactPath(arts, "PreviewDiffPng");
+                return (fallbackCPrev, fallbackBPrev, prevDiff, prevDiff ?? screenshotDiff, false);
+            }
+
+            var fallbackCDes = SafeArtifactPath(arts, "CrystalDesignPng");
+            var fallbackBDes = SafeArtifactPath(arts, "BoldDesignerPng", "RdlDesignPng");
+            if (fallbackCDes != null && fallbackBDes != null)
+            {
+                var desDiff = SafeArtifactPath(arts, "DesignDiffPng");
+                return (fallbackCDes, fallbackBDes, desDiff, desDiff ?? Path.Combine(screenshots, $"{report.Id}-design-diff.png"), true);
+            }
+
+            return (null, null, null, null, false);
+        }
+
+        if (File.Exists(screenshotSource) && File.Exists(screenshotMigrated))
+            return (screenshotSource, screenshotMigrated, File.Exists(screenshotDiff) ? screenshotDiff : null, screenshotDiff, false);
+
+        return (null, null, null, null, false);
+    }
 
     /// <summary>
     /// Loads and downsizes the pair of renders, plus the deterministic diff. Returns null when
     /// either render is missing: asking a model to judge one image produces a confident answer
     /// about nothing.
     /// </summary>
-    private async Task<ResolvedImages?> ResolveImagesAsync(MigrationRun run, CatalogItem report, CancellationToken ct)
+    private async Task<ResolvedImages?> ResolveImagesAsync(
+        MigrationRun run,
+        CatalogItem report,
+        CancellationToken ct,
+        string? pairId = null)
     {
-        if (run.SourceKind.IsConverted()) return null;
+        var (sourcePath, migratedPath, existingDiffPath, diffWritePath, isDesignPair) =
+            await ResolveImagePathsAsync(run, report, ct, pairId);
 
-        var runDir = _staging.GetRunStagingPath(run.Id);
-        var screenshots = Path.Combine(runDir, "screenshots");
+        if (sourcePath == null || migratedPath == null || !File.Exists(sourcePath) || !File.Exists(migratedPath))
+            return null;
 
-        var migratedPath = Path.Combine(screenshots, $"{report.Id}.png");
-        var sourcePath = Path.Combine(screenshots, $"{report.Id}-source.png");
-        var diffPath = Path.Combine(screenshots, $"{report.Id}-diff.png");
+        if (!string.IsNullOrEmpty(diffWritePath))
+        {
+            var diffDir = Path.GetDirectoryName(diffWritePath);
+            if (!string.IsNullOrEmpty(diffDir)) Directory.CreateDirectory(diffDir);
+        }
 
-        if (!File.Exists(sourcePath) || !File.Exists(migratedPath)) return null;
+        var diffPath = existingDiffPath ?? diffWritePath;
 
         var score = VisualSimilarityScorer.Score(
             sourcePath,
@@ -285,7 +399,7 @@ public sealed class AiVisualValidator
         }
 
         byte[]? diff = null;
-        if (File.Exists(diffPath))
+        if (!string.IsNullOrEmpty(diffPath) && File.Exists(diffPath))
         {
             var prepared = AiImagePreparer.Prepare(await File.ReadAllBytesAsync(diffPath, ct), edge);
             // Over budget: the diff is the first thing dropped. It is a navigation aid, where the
@@ -300,7 +414,8 @@ public sealed class AiVisualValidator
             diff != null,
             Size(source),
             Size(migrated),
-            score);
+            score,
+            isDesignPair);
 
         static (int Width, int Height)? Size(AiImagePreparer.Prepared prepared) =>
             prepared.Width > 0 ? (prepared.Width, prepared.Height) : null;

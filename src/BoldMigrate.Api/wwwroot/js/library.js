@@ -135,7 +135,6 @@ function bindStep2AssessControls() {
     if (kpi && kpi.dataset.filter) setLibraryFilter(kpi.dataset.filter);
   });
 
-  document.getElementById("btn-assess-quick-publish")?.addEventListener("click", startMigrationWithSelected);
   document.getElementById("btn-crystal-ai-configure")?.addEventListener("click", () => {
     if (typeof openSettingsModal === "function") openSettingsModal("ai");
   });

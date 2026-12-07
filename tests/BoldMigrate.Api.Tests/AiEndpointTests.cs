@@ -340,12 +340,12 @@ public class AiEndpointTests
     }
 
     [Fact]
-    public async Task VisualVerdictRefusesConvertedRunsAndAppliesOnlyToSsrsViewerRenders()
+    public async Task VisualVerdictRefusesOfficeRunsWithoutSourceRender()
     {
         using var factory = new BoldMigrateApiFactory();
         using var client = factory.CreateClient(new() { HandleCookies = false });
 
-        foreach (var kind in new[] { "CrystalUpload", "WordUpload", "PowerPointUpload" })
+        foreach (var kind in new[] { "WordUpload", "PowerPointUpload" })
         {
             var (runId, reportId) = await SeedConvertedReportAsync(factory, client, kind);
 
@@ -353,13 +353,104 @@ public class AiEndpointTests
             Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
             using var getDoc = JsonDocument.Parse(await getRes.Content.ReadAsStringAsync());
             Assert.False(getDoc.RootElement.GetProperty("available").GetBoolean());
-            Assert.Contains("SSRS Viewer", getDoc.RootElement.GetProperty("reason").GetString()!, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("source render", getDoc.RootElement.GetProperty("reason").GetString()!, StringComparison.OrdinalIgnoreCase);
 
             var postRes = await client.SendAsync(Post($"/api/migration/runs/{runId}/reports/{reportId}/ai-visual-verdict", new { refresh = true }));
             Assert.Equal(HttpStatusCode.OK, postRes.StatusCode);
             using var postDoc = JsonDocument.Parse(await postRes.Content.ReadAsStringAsync());
             Assert.False(postDoc.RootElement.GetProperty("available").GetBoolean());
-            Assert.Contains("SSRS Viewer", postDoc.RootElement.GetProperty("reason").GetString()!, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("source render", postDoc.RootElement.GetProperty("reason").GetString()!, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task VisualVerdictSupportsCrystalWhenBothRendersExist()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+        var (runId, reportId) = await SeedConvertedReportAsync(factory, client, "CrystalUpload");
+
+        // 1. Before renders are captured, GET reports that both Crystal and Bold Reports renders are needed.
+        var missingRes = await client.GetAsync($"/api/migration/runs/{runId}/reports/{reportId}/ai-visual-verdict");
+        Assert.Equal(HttpStatusCode.OK, missingRes.StatusCode);
+        using (var missingDoc = JsonDocument.Parse(await missingRes.Content.ReadAsStringAsync()))
+        {
+            Assert.False(missingDoc.RootElement.GetProperty("available").GetBoolean());
+            Assert.False(missingDoc.RootElement.GetProperty("hasImages").GetBoolean());
+            Assert.Contains("Crystal render", missingDoc.RootElement.GetProperty("reason").GetString()!, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // 2. Seed CrystalPreviewPng + BoldPreviewPng (and CrystalDesignPng + BoldDesignerPng) artifacts on disk.
+        var tinyPng = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2Z0AAAAASUVORK5CYII=");
+        using (var scope = factory.Services.CreateScope())
+        {
+            var staging = scope.ServiceProvider.GetRequiredService<BoldMigrate.Core.Interfaces.IStagingStore>();
+            var store = scope.ServiceProvider.GetRequiredService<BoldMigrate.Core.Interfaces.IMigrationStore>();
+            var runDir = staging.GetRunStagingPath(runId);
+            var crystalDir = System.IO.Path.Combine(runDir, "crystal", reportId.ToString("N"));
+            System.IO.Directory.CreateDirectory(crystalDir);
+
+            await System.IO.File.WriteAllBytesAsync(System.IO.Path.Combine(crystalDir, "2-crystal-preview.png"), tinyPng);
+            await System.IO.File.WriteAllBytesAsync(System.IO.Path.Combine(crystalDir, "8-bold-preview.png"), tinyPng);
+            await System.IO.File.WriteAllBytesAsync(System.IO.Path.Combine(crystalDir, "1-crystal-design.png"), tinyPng);
+            await System.IO.File.WriteAllBytesAsync(System.IO.Path.Combine(crystalDir, "7-bold-designer.png"), tinyPng);
+
+            await store.AddConversionArtifactsAsync(
+            [
+                new BoldMigrate.Core.Models.ConversionArtifact
+                {
+                    Id = Guid.NewGuid(), RunId = runId, CatalogItemId = reportId,
+                    Kind = "CrystalPreviewPng",
+                    RelativePath = $"crystal/{reportId:N}/2-crystal-preview.png",
+                    SizeBytes = tinyPng.Length
+                },
+                new BoldMigrate.Core.Models.ConversionArtifact
+                {
+                    Id = Guid.NewGuid(), RunId = runId, CatalogItemId = reportId,
+                    Kind = "BoldPreviewPng",
+                    RelativePath = $"crystal/{reportId:N}/8-bold-preview.png",
+                    SizeBytes = tinyPng.Length
+                },
+                new BoldMigrate.Core.Models.ConversionArtifact
+                {
+                    Id = Guid.NewGuid(), RunId = runId, CatalogItemId = reportId,
+                    Kind = "CrystalDesignPng",
+                    RelativePath = $"crystal/{reportId:N}/1-crystal-design.png",
+                    SizeBytes = tinyPng.Length
+                },
+                new BoldMigrate.Core.Models.ConversionArtifact
+                {
+                    Id = Guid.NewGuid(), RunId = runId, CatalogItemId = reportId,
+                    Kind = "BoldDesignerPng",
+                    RelativePath = $"crystal/{reportId:N}/7-bold-designer.png",
+                    SizeBytes = tinyPng.Length
+                }
+            ]);
+        }
+
+        // 3. With both preview renders present (and design pair selectable), GET detects hasImages=true and prompts for AI key (AI-001).
+        foreach (var pair in new[] { "crystal-preview", "bold-designer" })
+        {
+            var readyRes = await client.GetAsync($"/api/migration/runs/{runId}/reports/{reportId}/ai-visual-verdict?pairId={pair}");
+            Assert.Equal(HttpStatusCode.OK, readyRes.StatusCode);
+            using var readyDoc = JsonDocument.Parse(await readyRes.Content.ReadAsStringAsync());
+            Assert.False(readyDoc.RootElement.GetProperty("available").GetBoolean());
+            Assert.True(readyDoc.RootElement.GetProperty("hasImages").GetBoolean());
+            Assert.False(readyDoc.RootElement.GetProperty("configured").GetBoolean());
+            Assert.Equal(ErrorCatalogue.Ai001, readyDoc.RootElement.GetProperty("errorCode").GetString());
+        }
+
+        // 4. POST without an AI key reaches provider check and cleanly reports AI-001 rather than rejecting Crystal.
+        var postNoKey = await client.SendAsync(Post(
+            $"/api/migration/runs/{runId}/reports/{reportId}/ai-visual-verdict",
+            new { refresh = true, pairId = "crystal-preview" }));
+        Assert.Equal(HttpStatusCode.OK, postNoKey.StatusCode);
+        using (var postDoc = JsonDocument.Parse(await postNoKey.Content.ReadAsStringAsync()))
+        {
+            Assert.False(postDoc.RootElement.GetProperty("available").GetBoolean());
+            Assert.False(postDoc.RootElement.GetProperty("configured").GetBoolean());
+            Assert.Equal(ErrorCatalogue.Ai001, postDoc.RootElement.GetProperty("errorCode").GetString());
         }
     }
 

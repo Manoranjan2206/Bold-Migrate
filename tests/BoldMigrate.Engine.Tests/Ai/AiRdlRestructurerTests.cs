@@ -333,9 +333,20 @@ public sealed class AiRdlRestructurerTests : IDisposable
     }
 
     [Fact]
-    public async Task VisualValidatorRefusesCrystalDesignPairEvenWhenDesignImagesExist()
+    public async Task VisualValidatorJudgesCrystalDesignAndPreviewPairsWhenImagesExist()
     {
-        using var h = Build(new ProviderStub("{}"));
+        var verdictReply = new JsonObject
+        {
+            ["content"] = new JsonArray(new JsonObject
+            {
+                ["type"] = "tool_use",
+                ["name"] = AiVerdictSchema.ToolName,
+                ["input"] = JsonNode.Parse("""{"verdict":"MinorDifferences","confidence":0.9,"similarityScore":94,"layoutOnly":true,"summary":"Shifted slightly.","recommendedAction":"accept","differences":[]}""")
+            }),
+            ["usage"] = new JsonObject { ["input_tokens"] = 1200, ["output_tokens"] = 120 }
+        }.ToJsonString();
+
+        using var h = Build(new ProviderStub(verdictReply));
         var (run, report) = await SeedAsync(h, SourceKind.CrystalUpload);
 
         using var scope = h.Services.CreateScope();
@@ -354,23 +365,35 @@ public sealed class AiRdlRestructurerTests : IDisposable
             return encoded.ToArray();
         }
         var pngBytes = CreatePng();
-        var crystalRel = Path.Combine("work", report.Id.ToString("N"), "1-crystal-design.png");
-        var boldRel = Path.Combine("work", report.Id.ToString("N"), "7-bold-designer.png");
-        await File.WriteAllBytesAsync(Path.Combine(runDir, crystalRel), pngBytes);
-        await File.WriteAllBytesAsync(Path.Combine(runDir, boldRel), pngBytes);
+        var crystalDesignRel = Path.Combine("work", report.Id.ToString("N"), "1-crystal-design.png");
+        var boldDesignerRel = Path.Combine("work", report.Id.ToString("N"), "7-bold-designer.png");
+        var crystalPreviewRel = Path.Combine("work", report.Id.ToString("N"), "2-crystal-preview.png");
+        var boldPreviewRel = Path.Combine("work", report.Id.ToString("N"), "8-bold-preview.png");
+        await File.WriteAllBytesAsync(Path.Combine(runDir, crystalDesignRel), pngBytes);
+        await File.WriteAllBytesAsync(Path.Combine(runDir, boldDesignerRel), pngBytes);
+        await File.WriteAllBytesAsync(Path.Combine(runDir, crystalPreviewRel), pngBytes);
+        await File.WriteAllBytesAsync(Path.Combine(runDir, boldPreviewRel), pngBytes);
 
         await store.AddConversionArtifactsAsync(
         [
-            new ConversionArtifact { Id = Guid.NewGuid(), RunId = run.Id, CatalogItemId = report.Id, Kind = "CrystalDesignPng", RelativePath = crystalRel.Replace('\\', '/'), SizeBytes = pngBytes.Length },
-            new ConversionArtifact { Id = Guid.NewGuid(), RunId = run.Id, CatalogItemId = report.Id, Kind = "BoldDesignerPng", RelativePath = boldRel.Replace('\\', '/'), SizeBytes = pngBytes.Length }
+            new ConversionArtifact { Id = Guid.NewGuid(), RunId = run.Id, CatalogItemId = report.Id, Kind = "CrystalDesignPng", RelativePath = crystalDesignRel.Replace('\\', '/'), SizeBytes = pngBytes.Length },
+            new ConversionArtifact { Id = Guid.NewGuid(), RunId = run.Id, CatalogItemId = report.Id, Kind = "BoldDesignerPng", RelativePath = boldDesignerRel.Replace('\\', '/'), SizeBytes = pngBytes.Length },
+            new ConversionArtifact { Id = Guid.NewGuid(), RunId = run.Id, CatalogItemId = report.Id, Kind = "CrystalPreviewPng", RelativePath = crystalPreviewRel.Replace('\\', '/'), SizeBytes = pngBytes.Length },
+            new ConversionArtifact { Id = Guid.NewGuid(), RunId = run.Id, CatalogItemId = report.Id, Kind = "BoldPreviewPng", RelativePath = boldPreviewRel.Replace('\\', '/'), SizeBytes = pngBytes.Length }
         ]);
 
         var validator = scope.ServiceProvider.GetRequiredService<AiVisualValidator>();
-        var outcome = await validator.JudgeAsync(run, report, CancellationToken.None);
 
-        Assert.False(outcome.Available);
-        Assert.Null(outcome.Verdict);
-        Assert.Contains("SSRS Viewer", outcome.Reason!, StringComparison.OrdinalIgnoreCase);
+        var designOutcome = await validator.JudgeAsync(run, report, CancellationToken.None, "bold-designer");
+        Assert.True(designOutcome.Available);
+        Assert.NotNull(designOutcome.Verdict);
+        Assert.Equal("MinorDifferences", designOutcome.Verdict!.Verdict);
+        Assert.Contains("design structure from SAP Crystal Reports", h.Provider.LastBody!, StringComparison.Ordinal);
+
+        var previewOutcome = await validator.JudgeAsync(run, report, CancellationToken.None, "crystal-preview");
+        Assert.True(previewOutcome.Available);
+        Assert.NotNull(previewOutcome.Verdict);
+        Assert.Contains("SAP Crystal Reports rendered it", h.Provider.LastBody!, StringComparison.Ordinal);
     }
 }
 

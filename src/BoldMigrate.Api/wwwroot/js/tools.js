@@ -1,11 +1,5 @@
 // Bold Reports Migrate — Standalone Tools, Settings & Landing Scanner
 
-function toggleLfAuth() {
-  const mode = document.getElementById("lf-auth-mode").value;
-  document.getElementById("lf-creds-box").style.display = mode === "creds" ? "grid" : "none";
-  document.getElementById("lf-token-box").style.display = mode === "token" ? "block" : "none";
-}
-
 // Fills the folder fields with the conventional SSRS export layout so the shape of the
 // expected input is obvious. These are examples, not paths that exist on this machine.
 // =============================================================================
@@ -29,6 +23,7 @@ let localFolderQueuedFiles = [];
 let localFolderSelectedLabel = "";
 let folderBrowserCurrentPath = "";
 let folderBrowserParentPath = null;
+let folderBrowserTargetInputId = "lf-report-folder";
 
 function openSettingsModal(tab = "tuning") {
   const overlay = document.getElementById("modal-settings-utilities");
@@ -115,18 +110,6 @@ function bindStudioModalControls() {
   });
   document.getElementById("btn-studio-scanner-sample")?.addEventListener("click", runStudioScannerSample);
 
-  const landDrop = document.getElementById("landing-dropzone");
-  const landInput = document.getElementById("landing-file-input");
-  document.getElementById("btn-landing-pick-file")?.addEventListener("click", (ev) => {
-    ev.stopPropagation();
-    landInput?.click();
-  });
-  landDrop?.addEventListener("click", (ev) => {
-    if (ev.target.closest("button, a")) return;
-    landInput?.click();
-  });
-  landInput?.addEventListener("change", handleLandingFileScan);
-
   // Step 1 Local .RDL Folder Picker, Drag-Drop Queue & Server Folder Browser
   bindLocalFolderPickerControls();
 
@@ -135,7 +118,14 @@ function bindStudioModalControls() {
     closeSettingsModal();
     if (typeof selectMigrationType === "function") selectMigrationType("folder", true);
   });
-  document.getElementById("lf-auth-mode")?.addEventListener("change", toggleLfAuth);
+  document.getElementById("btn-studio-lf-ds-browse")?.addEventListener("click", () => {
+    const startPath = (document.getElementById("lf-ds-folder")?.value || "").trim();
+    openLocalFolderBrowserModal(startPath, "lf-ds-folder");
+  });
+  document.getElementById("btn-studio-lf-dset-browse")?.addEventListener("click", () => {
+    const startPath = (document.getElementById("lf-dset-folder")?.value || "").trim();
+    openLocalFolderBrowserModal(startPath, "lf-dset-folder");
+  });
   document.getElementById("btn-remap-open-drawer")?.addEventListener("click", () => {
     closeSettingsModal();
     if (typeof openDataSourcesDrawer === "function") openDataSourcesDrawer();
@@ -414,7 +404,11 @@ function bindLocalFolderPickerControls() {
 
   document.getElementById("btn-lf-browse-disk")?.addEventListener("click", () => {
     const startPath = (document.getElementById("lf-report-folder")?.value || "").trim();
-    openLocalFolderBrowserModal(startPath);
+    openLocalFolderBrowserModal(startPath, "lf-report-folder");
+  });
+  document.getElementById("btn-crystal-browse-disk")?.addEventListener("click", () => {
+    const startPath = (document.getElementById("crystal-folder-path")?.value || "").trim();
+    openLocalFolderBrowserModal(startPath, "crystal-folder-path");
   });
   document.getElementById("btn-folder-browser-close")?.addEventListener("click", closeLocalFolderBrowserModal);
   document.getElementById("btn-folder-browser-cancel")?.addEventListener("click", closeLocalFolderBrowserModal);
@@ -430,7 +424,7 @@ function bindLocalFolderPickerControls() {
   });
   document.getElementById("btn-folder-browser-select")?.addEventListener("click", () => {
     if (!folderBrowserCurrentPath) return;
-    const inp = document.getElementById("lf-report-folder");
+    const inp = document.getElementById(folderBrowserTargetInputId || "lf-report-folder");
     if (inp) inp.value = folderBrowserCurrentPath;
     closeLocalFolderBrowserModal();
     showToast(`Selected folder: ${folderBrowserCurrentPath}`);
@@ -441,7 +435,8 @@ function bindLocalFolderPickerControls() {
   });
 }
 
-function openLocalFolderBrowserModal(initialPath = "") {
+function openLocalFolderBrowserModal(initialPath = "", targetInputId = "lf-report-folder") {
+  folderBrowserTargetInputId = targetInputId || "lf-report-folder";
   const modal = document.getElementById("modal-folder-browser");
   if (!modal) return;
   modal.style.display = "flex";
@@ -599,14 +594,15 @@ document.addEventListener("keydown", (event) => {
 
 function prefillLocalFolderDemo() {
   setLocalFolderInputMode("path");
-  const root = (document.getElementById("lf-report-folder").value || "").trim();
+  const repEl = document.getElementById("lf-report-folder");
+  const dsEl = document.getElementById("lf-ds-folder");
+  const dsetEl = document.getElementById("lf-dset-folder");
+  const root = (repEl?.value || "").trim();
   const base = root ? root.replace(/[\\/]+(Reports)?[\\/]*$/i, "") : "C:\\SSRS_Export";
 
-  document.getElementById("lf-report-folder").value = `${base}\\Reports`;
-  document.getElementById("lf-ds-folder").value = `${base}\\Datasources`;
-  document.getElementById("lf-dset-folder").value = `${base}\\Datasets`;
-  document.getElementById("lf-backup-folder").value = `${base}\\Backup`;
-  document.getElementById("lf-log-folder").value = `${base}\\logs`;
+  if (repEl) repEl.value = `${base}\\Reports`;
+  if (dsEl) dsEl.value = `${base}\\Datasources`;
+  if (dsetEl) dsetEl.value = `${base}\\Datasets`;
   showToast(`Filled the standard export layout under ${base}. Edit the paths to match your export.`);
 }
 
@@ -707,107 +703,6 @@ async function scanAndAssessLocalFolder() {
     showToast("Local folder scan error: " + (err?.message || "Unknown error"));
   }
 }
-
-async function executeLocalFolderMigration() {
-  if (!validateRequiredInput("lf-report-folder", "Enter the root export folder containing .rdl files.")) return;
-  if (!validateRequiredInput("conn-dest-url", "Enter your Target Bold Reports Server URL on the right.")) return;
-
-  const sharedUrl = (document.getElementById("conn-dest-url")?.value || "").trim();
-  const sharedMode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
-  const sharedUser = (document.getElementById("conn-dest-email")?.value || "").trim();
-  const sharedPass = document.getElementById("conn-dest-pass")?.value || "";
-  const sharedToken = (document.getElementById("conn-dest-token")?.value || "").trim();
-
-  const lfAuthMode = document.getElementById("lf-auth-mode")?.value || "creds";
-  const lfUser = (document.getElementById("lf-user")?.value || "").trim();
-  const lfPass = document.getElementById("lf-pass")?.value || "";
-  const lfToken = (document.getElementById("lf-token")?.value || "").trim();
-
-  const useOverrideCreds = (lfAuthMode === "creds" && (lfUser || lfPass)) || (lfAuthMode === "token" && lfToken);
-  const username = useOverrideCreds
-    ? (lfAuthMode === "creds" ? lfUser : null)
-    : (sharedMode === "credentials" ? sharedUser : null);
-  const password = useOverrideCreds
-    ? (lfAuthMode === "creds" ? lfPass : null)
-    : (sharedMode === "credentials" ? sharedPass : null);
-  const bearerToken = useOverrideCreds
-    ? (lfAuthMode === "token" ? lfToken : null)
-    : (sharedMode === "token" ? sharedToken : null);
-
-  const request = {
-    serverUrl: sharedUrl,
-    tenantId: document.getElementById("lf-tenant-id").value,
-    username,
-    password,
-    bearerToken,
-    reportFolder: document.getElementById("lf-report-folder").value,
-    dataSourceFolder: document.getElementById("lf-ds-folder").value,
-    dataSetFolder: document.getElementById("lf-dset-folder").value,
-    backupFolder: document.getElementById("lf-backup-folder").value,
-    logFolder: document.getElementById("lf-log-folder").value,
-    targetDataSourceName: document.getElementById("lf-target-ds").value,
-    exportStructuredLayout: document.getElementById("lf-export-layout").checked
-  };
-
-  const resultsCard = document.getElementById("lf-results-card");
-  resultsCard.style.display = "block";
-  document.getElementById("lf-status-summary").innerText = "Executing migration engine: scanning folders, resolving categories, and uploading...";
-
-  const logBox = document.getElementById("lf-log-box");
-  logBox.innerText = "Starting engine...\n";
-
-  const logTimer = setInterval(async () => {
-    const logs = await Api.getLocalFolderLogs();
-    if (logs && logs.length > 0) {
-      logBox.innerHTML = logs.map(l => {
-        if (typeof l === 'string') return `<div class="log-line">${escapeHtml(l)}</div>`;
-        const timeStr = l.timestamp ? new Date(l.timestamp).toLocaleTimeString() : "";
-        return `<div class="log-line"><span class="log-ts">[${timeStr}]</span> ${escapeHtml(l.message || JSON.stringify(l))}</div>`;
-      }).join("");
-      logBox.scrollTop = logBox.scrollHeight;
-    }
-  }, 1000);
-
-  await withButtonProgress("btn-start-lf", "Migrating Folders...", "Executing Local Folder Migration", async () => {
-    try {
-      const res = await Api.runLocalFolderMigration(request);
-      clearInterval(logTimer);
-
-      document.getElementById("lf-status-summary").innerText = res.message;
-      const lfPill = document.getElementById("lf-status-pill");
-      if (lfPill) {
-        lfPill.className = res.success === false ? "pill warn" : "pill ok";
-        lfPill.innerText = `${res.migratedReports || 0} / ${res.totalReports || 0} Uploaded`;
-      }
-      document.getElementById("lf-rep-stat").innerText = `${res.migratedReports} / ${res.totalReports}`;
-      document.getElementById("lf-ds-stat").innerText = `${res.migratedDataSources} / ${res.totalDataSources}`;
-      document.getElementById("lf-dset-stat").innerText = `${res.migratedDataSets} / ${res.totalDataSets}`;
-
-      if (res.logs && res.logs.length > 0) {
-        logBox.innerHTML = res.logs.map(l => {
-          if (typeof l === 'string') return `<div class="log-line">${escapeHtml(l)}</div>`;
-          const timeStr = l.timestamp ? new Date(l.timestamp).toLocaleTimeString() : "";
-          return `<div class="log-line"><span class="log-ts">[${timeStr}]</span> ${escapeHtml(l.message || JSON.stringify(l))}</div>`;
-        }).join("");
-        logBox.scrollTop = logBox.scrollHeight;
-      }
-
-      const linksDiv = document.getElementById("lf-download-links");
-      linksDiv.innerHTML = `
-        <span class="pill ok" style="padding:6px 12px;">Migration Completed</span>
-        ${res.resultCsvPath ? `<span class="pill" style="background:var(--br-surface-hover);border:1px solid var(--br-border-strong);">CSV Summary: ${escapeHtml(res.resultCsvPath)}</span>` : ""}
-        ${res.summaryMarkdownPath ? `<span class="pill" style="background:var(--br-surface-hover);border:1px solid var(--br-border-strong);">Markdown Summary: ${escapeHtml(res.summaryMarkdownPath)}</span>` : ""}
-      `;
-
-      showToast("Local folder migration completed successfully.");
-    } catch (err) {
-      clearInterval(logTimer);
-      document.getElementById("lf-status-summary").innerText = `Migration failed: ${err.message}`;
-      showToast(`Error: ${err.message}`);
-    }
-  }, "Scanning local .rdl/.rsds/.rsd folders and uploading to Bold Reports...");
-}
-
 
 async function loadSettingsView() {
   try {
@@ -920,43 +815,6 @@ async function saveSettings() {
       showToast("Save failed: " + err.message, true);
     }
   });
-}
-
-async function handleLandingFileScan(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-
-  const resultsDiv = document.getElementById("landing-scan-results");
-  resultsDiv.style.display = "block";
-  resultsDiv.innerHTML = `<div class="card" style="padding:16px;"><span class="bm-spin"></span><strong>Analyzing ${escapeHtml(file.name)}...</strong></div>`;
-  beginActivity("landing-scan", "Scanning RDL File", `Analyzing ${file.name}...`, null);
-
-  try {
-    const formData = new FormData();
-    formData.append("file", file);
-    const data = await Api.scanFile(formData);
-
-    let badgeClass = "pill ok";
-    if (data.bucket === "NeedsReview") badgeClass = "pill warn";
-    if (data.bucket === "Blocked") badgeClass = "pill fail";
-
-    resultsDiv.innerHTML = `
-      <div class="card" style="padding:16px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div>
-            <strong>${escapeHtml(data.fileName)}</strong>
-            <span style="color:var(--br-text-muted);font-size:12px;margin-left:8px;">Schema: ${escapeHtml(data.schemaVersion)}</span>
-          </div>
-          <span class="${badgeClass}">${escapeHtml(data.bucket)}</span>
-        </div>
-        <p style="margin:8px 0 0;font-size:13px;color:var(--br-text-secondary);">${escapeHtml(data.message)}</p>
-      </div>
-    `;
-  } catch (err) {
-    resultsDiv.innerHTML = `<div class="card" style="padding:16px;color:var(--br-danger);">Scan failed: ${escapeHtml(err.message)}</div>`;
-  } finally {
-    endActivity("landing-scan");
-  }
 }
 
 // -----------------------------------------------------------------------------

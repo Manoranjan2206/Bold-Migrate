@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bold Reports Migrate — Report Migration &amp; Conversion Studio</title>
+  <link rel="icon" type="image/svg+xml" href="/img/bold-migrate-icon.svg?v=7.3">
   <script>
     (function () {
       try {
@@ -16,8 +17,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/css/tokens.css?v=7.2">
-  <link rel="stylesheet" href="/css/app.css?v=7.2">
+  <link rel="stylesheet" href="/css/tokens.css?v=7.3">
+  <link rel="stylesheet" href="/css/app.css?v=7.3">
   <!-- Bold Reports Designer Dependencies Styles -->
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/codemirror.min.css" rel="stylesheet" integrity="sha384-T6md2jYuokZmxpt4u/OxutZZs2NFnA/5oVdjrDkapBl/HHH3NfxhUMbFxEv5NTlh" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/addon/hint/show-hint.min.css" rel="stylesheet" integrity="sha384-v0iorViqQ20Pln37W34iDndUvqACK4iV/c59VYgs+n5WOAHoWSLULs41ILqFDLED" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -480,7 +481,10 @@
               <div id="crystal-input-folder" style="display:none;margin-bottom:12px;">
                 <label class="f" style="margin-bottom:8px;">
                   Local Folder Containing .RPT Files
-                  <input type="text" id="crystal-folder-path" class="mono" placeholder="C:\CrystalReports\Finance">
+                  <span style="display:flex;gap:8px;align-items:center;margin-top:5px;">
+                    <input type="text" id="crystal-folder-path" class="mono" placeholder="C:\CrystalReports\Finance" style="flex:1;min-width:0;margin-top:0;">
+                    <button type="button" class="btn2 btn-sm" id="btn-crystal-browse-disk" style="flex-shrink:0;white-space:nowrap;">Browse Folder…</button>
+                  </span>
                 </label>
                 <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;color:var(--br-text-secondary);cursor:pointer;">
                   <input type="checkbox" id="crystal-folder-recursive" checked>
@@ -730,19 +734,6 @@
             <div class="log" id="office-live-log-box" style="display:none;max-height:170px;margin-top:10px;">Waiting for conversion logs...</div>
           </div>
 
-          <!-- Legacy Local Folder Results Card (hidden unless triggered) -->
-          <div class="card" id="lf-results-card" style="display:none;">
-            <h2>Local Folder Publish Status</h2>
-            <div id="lf-status-summary" style="margin-bottom:12px;font-weight:600;font-size:13px;color:var(--br-info-text);"></div>
-            <div class="tiles" style="margin-bottom:12px;">
-              <div class="tile"><div class="n" id="lf-rep-stat">0 / 0</div><div class="l">Reports Uploaded</div></div>
-              <div class="tile"><div class="n" id="lf-ds-stat">0 / 0</div><div class="l">Data Sources Uploaded</div></div>
-              <div class="tile"><div class="n" id="lf-dset-stat">0 / 0</div><div class="l">Datasets Uploaded</div></div>
-            </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;" id="lf-download-links"></div>
-            <div class="log" id="lf-log-box" style="max-height:200px;"></div>
-          </div>
-
           <!-- Primary CTA Footer -->
           <div class="s1-footer" id="s1-action-footer">
             <span style="font-size:12px;color:var(--br-text-muted);" id="s1-footer-note">
@@ -756,22 +747,6 @@
               <button type="button" class="btn" id="btn-word-convert" style="display:none;">Convert to RDL &amp; Assess →</button>
               <button type="button" class="btn" id="btn-start-lf" style="display:none;">Scan &amp; Assess Folder →</button>
             </div>
-          </div>
-        </div>
-
-        <!-- Inline Quick Scan Fallback Pane (kept for direct legacy callers) -->
-        <div id="src-mode-scan" style="display:none;">
-          <div class="card">
-            <div class="land-drop" id="landing-dropzone">
-              <input type="file" id="landing-file-input" style="display:none;" accept=".rdl,.rdlc,.xml">
-              <strong style="font-size:14.5px;display:block;">Drop a single .rdl file here or click to run compatibility checks</strong>
-              <p class="sub" style="margin-top:6px;">Checks RDL schema version, custom assemblies, embedded code, and syntax blockers.</p>
-              <div style="display:flex;justify-content:center;gap:10px;margin-top:14px;">
-                <button type="button" class="btn2 btn-sm" id="btn-landing-pick-file">Choose .RDL File</button>
-                <a href="/scanner.html" target="_blank" rel="noopener noreferrer" class="btn-ghost btn-sm">Open Offline Scanner ↗</a>
-              </div>
-            </div>
-            <div id="landing-scan-results" style="margin-top:14px;display:none;"></div>
           </div>
         </div>
       </div>
@@ -850,7 +825,6 @@
               <span class="assess-summary-main" id="assess-summary-main">Loading assessment &amp; verification status…</span>
               <span class="assess-summary-sub" id="assess-summary-sub"></span>
             </div>
-            <button type="button" class="btn-ghost btn-sm" id="btn-assess-quick-publish" style="color:var(--br-cobalt-text);">Next: Continue to Publish →</button>
           </div>
         </div>
 
@@ -1579,40 +1553,27 @@
             <div id="stab-local-folder" class="studio-pane-card" style="display:none;">
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
                 <div>
-                  <h2 style="margin-bottom:3px;">Local .RDL Folder Importer &amp; Path Overrides</h2>
-                  <p class="sub" style="margin:0;">Configure optional DataSource / Dataset subfolders or jump directly into the unified 3-step Local Folder workflow.</p>
+                  <h2 style="margin-bottom:3px;">Local .RDL Folder DataSource &amp; Dataset Overrides</h2>
+                  <p class="sub" style="margin:0;">Optional subfolder paths used when discovering a Local <code>.RDL</code> Folder on Step 1 when <code>.rsds</code> or <code>.rsd</code> files live outside the root export folder.</p>
                 </div>
                 <button type="button" class="btn-cobalt btn-sm" id="btn-studio-open-folder-flow">Open in Step 1 Intake →</button>
               </div>
 
               <div class="row2">
-                <label class="f">DataSource Folder (*.rsds / *.rds)<input type="text" id="lf-ds-folder" class="mono" placeholder="Auto-detected or C:\SSRS_Export\Datasources"></label>
-                <label class="f">DataSet Folder (*.rsd)<input type="text" id="lf-dset-folder" class="mono" placeholder="Auto-detected or C:\SSRS_Export\Datasets"></label>
-                <label class="f">Backup Folder<input type="text" id="lf-backup-folder" class="mono" placeholder="C:\SSRS_Backup"></label>
-                <label class="f">Logs &amp; Outputs Folder<input type="text" id="lf-log-folder" class="mono" placeholder="C:\SSRS_Migration_Logs"></label>
-                <label class="f">Tenant / Site ID<input type="text" id="lf-tenant-id" placeholder="e.g. site1"></label>
-                <label class="f">Fallback Shared DataSource Name<input type="text" id="lf-target-ds" placeholder="Optional fallback DS name"></label>
-              </div>
-
-              <div class="row2">
-                <label class="f">Local Folder Target Auth Method
-                  <select id="lf-auth-mode">
-                    <option value="creds">Username &amp; Password</option>
-                    <option value="token">Bearer JWT Token</option>
-                  </select>
+                <label class="f">DataSource Folder (*.rsds / *.rds)
+                  <span style="display:flex;gap:8px;align-items:center;margin-top:5px;">
+                    <input type="text" id="lf-ds-folder" class="mono" placeholder="Auto-detected or C:\SSRS_Export\Datasources" style="flex:1;min-width:0;margin-top:0;">
+                    <button type="button" class="btn2 btn-sm" id="btn-studio-lf-ds-browse" style="flex-shrink:0;white-space:nowrap;">Browse…</button>
+                  </span>
                 </label>
-                <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer;margin-top:16px;">
-                  <input type="checkbox" id="lf-export-layout" checked>
-                  <span>Create structured Export layout (Reports / Datasets / Datasources / logs)</span>
+                <label class="f">DataSet Folder (*.rsd)
+                  <span style="display:flex;gap:8px;align-items:center;margin-top:5px;">
+                    <input type="text" id="lf-dset-folder" class="mono" placeholder="Auto-detected or C:\SSRS_Export\Datasets" style="flex:1;min-width:0;margin-top:0;">
+                    <button type="button" class="btn2 btn-sm" id="btn-studio-lf-dset-browse" style="flex-shrink:0;white-space:nowrap;">Browse…</button>
+                  </span>
                 </label>
               </div>
-              <div id="lf-creds-box" class="row2">
-                <label class="f">Target Username / Email<input type="text" id="lf-user" placeholder="admin@example.com" autocomplete="username"></label>
-                <label class="f">Target Password<input type="password" id="lf-pass" placeholder="••••••••" autocomplete="current-password"></label>
-              </div>
-              <div id="lf-token-box" style="display:none;">
-                <label class="f">Target Bearer Token (JWT)<input type="password" id="lf-token" placeholder="eyJhbGciOi..."></label>
-              </div>
+              <p class="sub" style="margin:10px 0 0;font-size:12px;">Target Bold Reports credentials and URL are configured directly in Step 1 or Step 3 for every migration workflow.</p>
             </div>
 
             <!-- Pane 4: Data Sources & Bulk Host / DB Remap -->
@@ -2103,18 +2064,16 @@
           <span class="cmp-tab-group">Visual</span>
           <button type="button" class="chip active" id="cmp-mode-swipe" data-cmp-mode="swipe">Swipe Slider</button>
           <button type="button" class="chip" id="cmp-mode-side" data-cmp-mode="side">Side-by-Side</button>
-          <button type="button" class="chip" id="cmp-mode-diff" data-cmp-mode="diff" title="Unaligned pixel diff; use Viewer Match (AI) on SSRS runs for content judgement">Pixel Diff</button>
+          <button type="button" class="chip" id="cmp-mode-diff" data-cmp-mode="diff" title="Unaligned pixel diff; use Render Match (AI) for semantic content judgement">Pixel Diff</button>
 
-          <span class="cmp-divider-v cmp-ssrs-only" aria-hidden="true"></span>
-          <span class="cmp-divider-v cmp-crystal-only" style="display:none;" aria-hidden="true"></span>
-          <span class="cmp-tab-group cmp-ssrs-only">AI &amp; Fix</span>
-          <span class="cmp-tab-group cmp-crystal-only" style="display:none;">AI &amp; Fix</span>
-          <button type="button" class="chip cmp-ssrs-only" id="cmp-mode-ai" data-cmp-mode="ai" title="On demand: compare source SSRS Viewer render and Bold Reports Viewer render">Viewer Match (AI)</button>
+          <span class="cmp-divider-v cmp-ai-visual" aria-hidden="true"></span>
+          <span class="cmp-tab-group cmp-ai-visual">AI &amp; Fix</span>
+          <button type="button" class="chip cmp-ai-visual" id="cmp-mode-ai" data-cmp-mode="ai" title="On demand: compare Source / Crystal render and Bold Reports render with AI">Render Match (AI)</button>
           <button type="button" class="chip cmp-crystal-only" id="cmp-mode-crystal-ai" data-cmp-mode="crystal-ai" style="display:none;" title="On demand: repair failed or missed Crystal conversions using Settings -> AI">Crystal AI Recovery</button>
 
           <span class="cmp-divider-v" aria-hidden="true"></span>
           <span class="cmp-tab-group">Inspection</span>
-          <button type="button" class="chip cmp-crystal-only" id="cmp-mode-fidelity" data-cmp-mode="fidelity" style="display:none;">Fidelity Ledger</button>
+          <button type="button" class="chip cmp-converted-only" id="cmp-mode-fidelity" data-cmp-mode="fidelity" style="display:none;">Fidelity Ledger</button>
           <button type="button" class="chip" id="cmp-mode-xml" data-cmp-mode="xml">RDL XML Diff</button>
           <button type="button" class="chip cmp-ssrs-only" id="cmp-mode-data" data-cmp-mode="data">Data Diff</button>
           <button type="button" class="chip cmp-crystal-only" id="cmp-mode-crystal-design" data-cmp-mode="crystal-design" style="display:none;">Design Proof</button>
@@ -2174,23 +2133,23 @@
           <div class="cmp-studio-split">
             <div class="card" style="padding:14px;">
               <div class="cmp-zoom-toolbar" style="margin-bottom:10px;">
-                <span style="font-size:12.5px;font-weight:700;color:var(--br-text);">SSRS Source vs Bold Reports Viewer</span>
-                <span class="pill info" style="font-size:11px;">On-Demand SSRS Viewer Check</span>
+                <span style="font-size:12.5px;font-weight:700;color:var(--br-text);" id="cmp-ai-panel-title">Source vs Bold Reports Render</span>
+                <span class="pill info" style="font-size:11px;" id="cmp-ai-panel-badge">On-Demand AI Visual Check</span>
               </div>
               <div class="cmp-side-grid" id="cmp-ai-preview-grid">
                 <div class="cmp-stage bm-render-mat" style="padding:8px;max-height:48vh;">
-                  <span class="cmp-label-badge">Source (SSRS Viewer)</span>
-                  <img id="cmp-ai-before-img" src="" alt="Source SSRS Render" style="width:100%;height:auto;display:block;border-radius:4px;">
+                  <span class="cmp-label-badge" id="cmp-ai-left-label">Source Render</span>
+                  <img id="cmp-ai-before-img" src="" alt="Source or Crystal Render" style="width:100%;height:auto;display:block;border-radius:4px;">
                 </div>
                 <div class="cmp-stage bm-render-mat" style="padding:8px;max-height:48vh;">
-                  <span class="cmp-label-badge">Migrated (Bold Reports)</span>
+                  <span class="cmp-label-badge" id="cmp-ai-right-label">Migrated (Bold Reports)</span>
                   <img id="cmp-ai-after-img" src="" alt="Bold Reports Render" style="width:100%;height:auto;display:block;border-radius:4px;">
                 </div>
               </div>
             </div>
             <div id="cmp-ai-body" role="status" aria-live="polite">
               <div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">
-                Select <strong>Viewer Match (AI)</strong> to evaluate whether the SSRS Viewer render and Bold Reports Viewer render match.
+                Select <strong>Render Match (AI)</strong> to evaluate whether the Source / Crystal render and Bold Reports render match.
               </div>
             </div>
           </div>
@@ -2333,18 +2292,18 @@
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-viewer.min.js"></script>
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-designer.min.js"></script>
 
-  <script src="/js/api.js?v=7.2"></script>
-  <script src="/js/scanner.js?v=7.2"></script>
-  <script src="/js/app.js?v=7.2"></script>
-  <script src="/js/modals.js?v=7.2"></script>
-  <script src="/js/connections.js?v=7.2"></script>
-  <script src="/js/office.js?v=7.2"></script>
-  <script src="/js/library.js?v=7.2"></script>
-  <script src="/js/validation.js?v=7.2"></script>
-  <script src="/js/migration.js?v=7.2"></script>
-  <script src="/js/tools.js?v=7.2"></script>
-  <script src="/js/ai.js?v=7.2"></script>
-  <script src="/js/bolddelete.js?v=7.2"></script>
+  <script src="/js/api.js?v=7.3"></script>
+  <script src="/js/scanner.js?v=7.3"></script>
+  <script src="/js/app.js?v=7.3"></script>
+  <script src="/js/modals.js?v=7.3"></script>
+  <script src="/js/connections.js?v=7.3"></script>
+  <script src="/js/office.js?v=7.3"></script>
+  <script src="/js/library.js?v=7.3"></script>
+  <script src="/js/validation.js?v=7.3"></script>
+  <script src="/js/migration.js?v=7.3"></script>
+  <script src="/js/tools.js?v=7.3"></script>
+  <script src="/js/ai.js?v=7.3"></script>
+  <script src="/js/bolddelete.js?v=7.3"></script>
 </body>
 
 </html>

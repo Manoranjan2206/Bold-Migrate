@@ -54,12 +54,11 @@ function bindStep1StudioControls() {
   });
 
   document.getElementById("btn-lf-sample-paths")?.addEventListener("click", () => {
-    const inp = document.getElementById("lf-report-folder");
-    if (inp && !inp.value.trim()) {
-      inp.value = "C:\\SSRS_Export\\Reports";
+    if (typeof prefillLocalFolderDemo === "function") {
+      prefillLocalFolderDemo();
+    } else if (typeof setLocalFolderInputMode === "function") {
+      setLocalFolderInputMode("path");
     }
-    inp?.focus();
-    showToast("Sample path applied. Update to your local export folder containing .rdl/.rsds/.rsd files.");
   });
 
   document.getElementById("btn-toggle-target-accordion")?.addEventListener("click", () => {
@@ -401,19 +400,16 @@ function setModeScopedCardVisible(id, visible) {
 
 function setSourceEntryMode(mode, cardEl) {
   currentSourceEntryMode = mode;
-  const isScan = mode === "scan";
 
   const wsGrid = document.getElementById("s1-workspace-grid");
-  const scanPane = document.getElementById("src-mode-scan");
   const rail = document.getElementById("milestone-rail");
   const pipeBar = document.getElementById("s1-pipeline-bar");
   const modeBadge = document.getElementById("s1-active-mode-badge");
   const modeTitle = document.getElementById("s1-active-mode-title");
 
-  if (wsGrid) wsGrid.style.display = isScan ? "none" : "block";
-  if (scanPane) scanPane.style.display = isScan ? "block" : "none";
-  if (rail && sourceModeSelected) rail.style.display = isScan ? "none" : "inline-flex";
-  if (pipeBar && sourceModeSelected) pipeBar.style.display = isScan ? "none" : "grid";
+  if (wsGrid) wsGrid.style.display = "block";
+  if (rail && sourceModeSelected) rail.style.display = "inline-flex";
+  if (pipeBar && sourceModeSelected) pipeBar.style.display = "grid";
 
   const metaByMode = {
     live:       { badge: "Live server",       cls: "pill", title: "SSRS / PBIRS Server" },
@@ -441,7 +437,6 @@ function setSourceEntryMode(mode, cardEl) {
   // The Office card shares that failure mode, so it is scoped the same way.
   setModeScopedCardVisible("crystal-convert-progress-card", mode === "crystal");
   setModeScopedCardVisible("office-convert-progress-card", mode === "powerpoint" || mode === "word");
-  setModeScopedCardVisible("lf-results-card", mode === "folder");
 
   ["live", "folder", "crystal", "powerpoint", "word", "scan"].forEach(m => {
     const card = document.getElementById(`choice-${m}`);
@@ -1196,8 +1191,6 @@ function resetLocalRunState() {
   if (convCard) convCard.style.display = "none";
   const convLog = document.getElementById("crystal-live-log-box");
   if (convLog) convLog.textContent = "Waiting for conversion logs...";
-  const lfCard = document.getElementById("lf-results-card");
-  if (lfCard) lfCard.style.display = "none";
   const lfPill = document.getElementById("lf-status-pill");
   if (lfPill) {
     lfPill.className = "pill";

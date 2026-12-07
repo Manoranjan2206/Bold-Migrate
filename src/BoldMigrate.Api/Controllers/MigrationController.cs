@@ -2748,33 +2748,51 @@ public class MigrationController : ControllerBase
     /// The cached AI verdict for a report, or a reason there isn't one. Never calls a provider.
     /// </summary>
     [HttpGet("runs/{id:guid}/reports/{reportId:guid}/ai-visual-verdict")]
-    public async Task<IActionResult> GetAiVisualVerdict(Guid id, Guid reportId, CancellationToken ct = default)
+    public async Task<IActionResult> GetAiVisualVerdict(
+        Guid id, Guid reportId, [FromQuery] string? pairId = null, CancellationToken ct = default)
     {
         var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
         if (failure != null) return failure;
 
-        if (run!.SourceKind.IsConverted())
+        var ready = _aiVisual.Resolve();
+        if (run!.SourceKind.IsOffice() && !await _aiVisualValidator.HasRenderPairAsync(run, report!, ct, pairId))
         {
             return Ok(new
             {
                 available = false,
-                configured = _aiVisual.Resolve().Ok,
+                configured = ready.Ok,
+                hasImages = false,
                 errorCode = (string?)null,
-                reason = "AI visual comparison is only for SSRS Viewer renders (source SSRS vs migrated Bold Reports Viewer)."
+                reason = "AI visual comparison requires both a source render and a Bold Reports render. Word and PowerPoint sources do not produce a source server render."
             });
         }
 
         var verdict = await _store.GetAiVisualVerdictAsync(reportId, ct);
         if (verdict == null)
         {
-            var ready = _aiVisual.Resolve();
+            var hasImages = await _aiVisualValidator.HasRenderPairAsync(run, report!, ct, pairId);
+            if (!hasImages && run.SourceKind.IsCrystal())
+            {
+                return Ok(new
+                {
+                    available = false,
+                    configured = ready.Ok,
+                    hasImages = false,
+                    errorCode = (string?)null,
+                    reason = "Both a Crystal render (Preview or Design PNG) and a Bold Reports render are needed for AI visual comparison. Run Step 2 visual verification or Crystal Full/Essential evidence conversion first."
+                });
+            }
+
             return Ok(new
             {
                 available = false,
                 configured = ready.Ok,
+                hasImages,
                 errorCode = ready.ErrorCode,
                 reason = ready.Ok
-                    ? "This report has not been reviewed yet."
+                    ? (hasImages
+                        ? "This report has not been reviewed yet."
+                        : "Capture both source and Bold Reports screenshots in Step 2 first.")
                     : ready.ErrorMessage
             });
         }
@@ -2799,7 +2817,7 @@ public class MigrationController : ControllerBase
             if (cached is { Status: "Ok" }) return Ok(BuildAiVerdictDto(cached));
         }
 
-        var outcome = await _aiVisualValidator.JudgeAsync(run!, report!, ct);
+        var outcome = await _aiVisualValidator.JudgeAsync(run!, report!, ct, req?.PairId);
 
         if (!outcome.Available)
         {
@@ -3853,7 +3871,7 @@ public record CrystalCredentialsRequest(
 public record OfficeConvertRequest(List<Guid>? ReportIds = null);
 
 /// <summary><c>Refresh</c> forces a new call even when a good verdict is already cached.</summary>
-public record AiVisualVerdictRequest(bool Refresh = false);
+public record AiVisualVerdictRequest(bool Refresh = false, string? PairId = null);
 
 public record CrystalAiRecoverRequest(Guid[]? ReportIds = null);
 public record CrystalDiscoverFolderRequest(string FolderPath, bool Recursive = true, List<string>? DataFolders = null);

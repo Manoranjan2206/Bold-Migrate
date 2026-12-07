@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bold Reports Migrate — Tool Studio Workflow &amp; Supported Features Guide</title>
+  <link rel="icon" type="image/svg+xml" href="/img/bold-migrate-icon.svg?v=7.3">
   <script>
     (function () {
       try {
@@ -13,8 +14,8 @@
       } catch (e) { }
     })();
   </script>
-  <link rel="stylesheet" href="/css/tokens.css?v=7.0">
-  <link rel="stylesheet" href="/css/theme.css?v=7.0">
+  <link rel="stylesheet" href="/css/tokens.css?v=7.3">
+  <link rel="stylesheet" href="/css/theme.css?v=7.3">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -884,7 +885,7 @@
         <p class="screen-sub">Deep visual, structural, and data comparison modal with grouped tabs and one-click approval/flagging.</p>
         <ul class="bullet-list">
           <li><strong>Visual Comparison Tabs:</strong> <em>Swipe Slider</em>, <em>Side-by-Side</em>, and <em>Pixel Diff</em> (with <code>Fit</code> / <code>100%</code> zoom, Reference PNG upload, and Crystal image-pair switching).</li>
-          <li><strong>AI &amp; Fix Tabs:</strong> <em>Viewer Match (AI)</em> on SSRS Viewer renders (layout/content similarity + missing data inventory) and <em>Crystal AI Recovery</em> on Crystal runs.</li>
+          <li><strong>AI &amp; Fix Tabs:</strong> <em>Render Match (AI)</em> on SSRS Viewer and Crystal preview/design renders whenever both renders exist (layout/content similarity + missing data inventory), and <em>Crystal AI Recovery</em> on Crystal runs.</li>
           <li><strong>Inspection Tabs:</strong> <em>Fidelity Ledger</em> (converted runs), <em>RDL XML Diff</em>, <em>Data Diff</em> (SSRS/RDL), plus Crystal <em>Design Proof</em>, <em>Preview Pages</em>, and <em>Evidence</em>.</li>
           <li><strong>Embedded Viewer &amp; Designer (15.1.17):</strong> Open directly from header/footer with <em>Live / Staged DB</em> or <em>Sample Data (No DB)</em> preview and JSON/CSV row export.</li>
         </ul>
@@ -1185,7 +1186,7 @@ POST /api/migration/runs/{id}/office/upload?sourceKind=... | office/convert</div
             <span class="step-chip">6-KPI Filter Row</span>
             <span class="step-chip">Data Sources Drawer</span>
             <span class="step-chip">Crystal AI Recovery</span>
-            <span class="step-chip">Viewer Match (AI)</span>
+            <span class="step-chip">Render Match (AI)</span>
           </div>
         </div>
         <div class="step-content-grid">
@@ -1193,7 +1194,7 @@ POST /api/migration/runs/{id}/office/upload?sourceKind=... | office/convert</div
             <ul class="bullet-list">
               <li><strong>Assessment &amp; Link Audit:</strong> Classifies against 18 <code>CF-*</code>/<code>CR-*</code> rules, upgrades RDL 2008/2010 → 2016, verifies <code>DataSourceReference</code>/<code>SharedDataSetReference</code>/<code>Subreport</code> links &amp; cycles with XML rebinding, and shows Construct Fidelity rollups + <code>Export Pack ▾</code> on converted runs.</li>
               <li><strong>Playwright &amp; Local Staged Preview (15.1.17):</strong> Runs headless Chromium validation, opens reports in the embedded Viewer (with <em>Sample Data (No DB)</em> + JSON/CSV export) or Designer (marking edits <code>LocalEditPendingUpload</code>).</li>
-              <li><strong>Screen 4 Compare &amp; AI:</strong> <em>Swipe Slider</em>, <em>Side-by-Side</em>, <em>Pixel Diff</em> (<code>Fit</code> / <code>100%</code> zoom), <em>RDL XML Diff</em>, <em>Data Diff</em>, <em>Fidelity Ledger</em>, Crystal <em>Design Proof / Preview Pages / Evidence</em>, on-demand SSRS <em>Viewer Match (AI)</em>, and <em>Crystal AI Recovery</em>.</li>
+              <li><strong>Screen 4 Compare &amp; AI:</strong> <em>Swipe Slider</em>, <em>Side-by-Side</em>, <em>Pixel Diff</em> (<code>Fit</code> / <code>100%</code> zoom), <em>RDL XML Diff</em>, <em>Data Diff</em>, <em>Fidelity Ledger</em>, Crystal <em>Design Proof / Preview Pages / Evidence</em>, on-demand SSRS &amp; Crystal <em>Render Match (AI)</em> (when both renders are available), and <em>Crystal AI Recovery</em>.</li>
             </ul>
           </div>
           <div class="step-side-card">
@@ -1310,7 +1311,7 @@ GET  /api/diagnostics/runs/{id}/support-bundle</div>
             <td><strong>BYOK AI Review &amp; Recovery</strong></td>
             <td>
               • 4 providers: <em>Anthropic Claude</em> (<code>claude-sonnet-5-5</code> + local key scan), <em>OpenAI</em> (<code>gpt-4o</code>), <em>Google Gemini</em> (<code>gemini-3.8-flash</code> via <code>x-goog-api-key</code> header), <em>Azure OpenAI</em> (HTTPS)<br>
-              • On-demand SSRS <em>Viewer Match (AI)</em> &amp; multi-provider <em>Crystal AI Recovery</em>
+              • On-demand SSRS &amp; Crystal <em>Render Match (AI)</em> + multi-provider <em>Crystal AI Recovery</em>
             </td>
             <td><span class="badge-ok">On-Demand</span></td>
             <td>Keys live strictly in <code>ICredentialStore</code>; Azure endpoints checked by <code>OutboundUrlGuard</code>; AI never alters validation results.</td>

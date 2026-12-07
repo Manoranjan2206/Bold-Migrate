@@ -67,12 +67,12 @@ async function refreshMigrationState(knownPoll) {
   const convertedRun = isConvertedRun();
   const conversionExports = document.getElementById("crystal-publish-exports");
   if (conversionExports) {
-    conversionExports.style.display = convertedRun ? "flex" : "none";
+    conversionExports.style.display = convertedRun ? "grid" : "none";
   }
   const shimWrap = document.getElementById("cutover-ssrs-shim-wrap");
   const deltaBtn = document.getElementById("btn-delta-sync");
   const cutoverTitle = document.getElementById("cutover-strip-title");
-  if (shimWrap) shimWrap.style.display = convertedRun ? "none" : "inline-block";
+  if (shimWrap) shimWrap.style.display = convertedRun ? "none" : "flex";
   if (deltaBtn) deltaBtn.style.display = convertedRun ? "none" : "inline-flex";
   if (cutoverTitle) {
     cutoverTitle.textContent = convertedRun

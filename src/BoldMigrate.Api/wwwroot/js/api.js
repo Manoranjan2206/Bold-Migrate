@@ -219,19 +219,20 @@ const Api = {
     return data;
   },
 
-  async getAiVisualVerdict(runId, reportId) {
-    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-visual-verdict`);
+  async getAiVisualVerdict(runId, reportId, pairId = null) {
+    const qs = pairId ? `?pairId=${encodeURIComponent(pairId)}` : "";
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-visual-verdict${qs}`);
     const data = await res.json().catch(() => null);
     // A 404 carries its own reason, which is more useful than a status code.
     if (!res.ok && !data) throw new Error(`Could not load the AI verdict (HTTP ${res.status})`);
     return data;
   },
 
-  async runAiVisualVerdict(runId, reportId, refresh = false) {
+  async runAiVisualVerdict(runId, reportId, refresh = false, pairId = null) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-visual-verdict`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh })
+      body: JSON.stringify({ refresh, pairId: pairId || null })
     });
     const data = await res.json().catch(() => null);
     if (!res.ok && !data) throw new Error(`The review could not run (HTTP ${res.status})`);

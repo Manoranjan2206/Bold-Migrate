@@ -1007,7 +1007,8 @@ function renderCompareLayerBar() {
   const pills = document.getElementById("cmp-layer-pills");
   if (!bar || !pills) return;
 
-  const isVisualTab = ["swipe", "side", "diff"].includes(document.querySelector("#cmp-mode-chips .chip.active")?.id?.replace("cmp-mode-", "") || "swipe");
+  const mode = document.querySelector("#cmp-mode-chips .chip.active")?.id?.replace("cmp-mode-", "") || "swipe";
+  const isVisualTab = ["swipe", "side", "diff", "ai"].includes(mode);
   if (!isVisualTab || !isCrystalRun() || __cmpVisualPairs.length === 0) {
     bar.style.display = "none";
     return;
@@ -1019,6 +1020,33 @@ function renderCompareLayerBar() {
   ).join("");
 }
 
+function syncAiComparePreview() {
+  const pair = __cmpVisualPairs.find(p => p.id === __cmpActivePairId) || __cmpVisualPairs[0] || null;
+  const crystal = typeof isCrystalRun === "function" && isCrystalRun();
+  const titleEl = document.getElementById("cmp-ai-panel-title");
+  const badgeEl = document.getElementById("cmp-ai-panel-badge");
+  const leftEl = document.getElementById("cmp-ai-left-label");
+  const rightEl = document.getElementById("cmp-ai-right-label");
+  const bImg = document.getElementById("cmp-ai-before-img");
+  const aImg = document.getElementById("cmp-ai-after-img");
+
+  const leftLabel = pair?.leftLabel || (crystal ? "Crystal Render (.RPT)" : "Source (SSRS Viewer)");
+  const rightLabel = pair?.rightLabel || "Migrated (Bold Reports)";
+  if (titleEl) titleEl.textContent = `${leftLabel} vs ${rightLabel}`;
+  if (badgeEl) badgeEl.textContent = pair?.label || (crystal ? "Crystal AI Check" : "SSRS Viewer Check");
+  if (leftEl) leftEl.textContent = leftLabel;
+  if (rightEl) rightEl.textContent = rightLabel;
+
+  if (bImg) {
+    if (__cmpBeforeSrc) bImg.src = __cmpBeforeSrc;
+    else bImg.removeAttribute("src");
+  }
+  if (aImg) {
+    if (__cmpAfterSrc) aImg.src = __cmpAfterSrc;
+    else aImg.removeAttribute("src");
+  }
+}
+
 function selectCompareVisualPair(pairId) {
   const pair = __cmpVisualPairs.find(p => p.id === pairId) || __cmpVisualPairs[0];
   if (!pair) return;
@@ -1027,8 +1055,12 @@ function selectCompareVisualPair(pairId) {
   __cmpAfterSrc = pair.afterSrc || "";
   setComparePairLabels(pair.leftLabel, pair.rightLabel);
   renderCompareLayerBar();
-  if (__cmpBeforeSrc && __cmpAfterSrc) {
+  syncAiComparePreview();
+  if (__cmpAfterSrc) {
     loadCompareImages(__cmpBeforeSrc, __cmpAfterSrc, pair.id !== "playwright");
+  }
+  if (activeCompareMode() === "ai") {
+    loadAiVisualVerdict(false);
   }
 }
 
@@ -1147,20 +1179,26 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
         });
       }
     } catch { }
-  } else if (r.screenshotUrl && !officeRun) {
+  } else if (r.screenshotUrl) {
     __cmpVisualPairs.push({
       id: "playwright",
-      label: "Browser Render",
-      leftLabel: "Source (SSRS)",
+      label: "Rendered Preview",
+      leftLabel: officeRun ? "Reference PNG (Optional)" : "Source (SSRS)",
       rightLabel: "Migrated (Bold Reports)",
-      beforeSrc: `/api/migration/runs/${currentRun.id}/screenshots/${reportId}/source.png${refreshSource ? `?refresh=true&t=${Date.now()}` : `?t=${valRenderVersion}`}`,
+      beforeSrc: officeRun ? "" : `/api/migration/runs/${currentRun.id}/screenshots/${reportId}/source.png${refreshSource ? `?refresh=true&t=${Date.now()}` : `?t=${valRenderVersion}`}`,
       afterSrc: `${r.screenshotUrl}?t=${valRenderVersion}`
     });
   }
 
+  const hasRenderPairForAi = __cmpVisualPairs.some(p => p.beforeSrc && p.afterSrc);
+  const showVisualAi = crystalRun || !officeRun || hasRenderPairForAi;
+  document.querySelectorAll("#modal-visual-compare .cmp-ai-visual").forEach(el => {
+    el.style.display = showVisualAi ? "inline-flex" : "none";
+  });
+
   const defaultMode = initialMode
     || (__cmpVisualPairs.length > 0
-      ? (crystalRun && !crystalHasPreviewPair && crystalHasDesignerPair ? "crystal-design" : "swipe")
+      ? (crystalRun && !crystalHasPreviewPair && crystalHasDesignerPair ? "crystal-design" : (officeRun ? "side" : "swipe"))
       : (officeRun ? "fidelity" : "crystal-design"));
 
   if (__cmpVisualPairs.length > 0) {
@@ -1169,8 +1207,9 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
     __cmpAfterSrc = "";
     __cmpBeforeSrc = "";
     __cmpActivePairId = "";
-    setComparePairLabels("Source", "Migrated (Bold Reports)");
+    setComparePairLabels(crystalRun ? "Crystal Render" : "Source", "Migrated (Bold Reports)");
     renderCompareLayerBar();
+    syncAiComparePreview();
     const afterImg = document.getElementById("cmp-after-img");
     const beforeImg = document.getElementById("cmp-before-img");
     const sideAfter = document.getElementById("cmp-side-after");
@@ -1183,7 +1222,11 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
     if (sideBefore) sideBefore.removeAttribute("src");
     if (noticeEl) {
       noticeEl.style.display = "block";
-      noticeEl.innerHTML = "No side-by-side preview images captured for this report yet. See the <strong>Design</strong>, <strong>Preview pages</strong>, <strong>Fidelity ledger</strong> and <strong>Evidence</strong> tabs under Conversion.";
+      noticeEl.innerHTML = crystalRun
+        ? "No side-by-side preview images captured for this report yet. Inspect <strong>Crystal AI Recovery</strong>, <strong>Fidelity Ledger</strong>, or <strong>Evidence</strong>, or run Step 2 visual verification."
+        : (officeRun
+          ? "No Playwright preview captured for this report yet. Run <strong>Validate</strong> on Step 2 to capture a Bold Reports preview, or inspect <strong>Fidelity Ledger</strong> and <strong>RDL XML Diff</strong>."
+          : "Run Step 2 visual verification to capture a Bold Reports snapshot for side-by-side comparison.");
     }
     if (pillEl) {
       if (libRec?.conversionVerdict) {
@@ -1400,16 +1443,7 @@ function setCompareMode(mode) {
   }
 
   if (mode === "ai") {
-    const bImg = document.getElementById("cmp-ai-before-img");
-    const aImg = document.getElementById("cmp-ai-after-img");
-    if (bImg) {
-      if (__cmpBeforeSrc) bImg.src = __cmpBeforeSrc;
-      else bImg.removeAttribute("src");
-    }
-    if (aImg) {
-      if (__cmpAfterSrc) aImg.src = __cmpAfterSrc;
-      else aImg.removeAttribute("src");
-    }
+    syncAiComparePreview();
     loadAiVisualVerdict();
   } else if (mode === "crystal-ai") loadCompareCrystalAiPanel();
   else if (mode === "xml") loadCompareXmlDiff();
@@ -1425,17 +1459,11 @@ function setCompareMode(mode) {
 async function loadAiVisualVerdict(force = false) {
   const host = document.getElementById("cmp-ai-body");
   if (!host || !currentRun || !__cmpActiveReportId) return;
-  if (typeof isConvertedRun === "function" && isConvertedRun()) {
-    host.innerHTML = buildAiNotice(
-      "Viewer Match (AI) applies to SSRS Viewer renders only.",
-      "For Crystal, Word, or PowerPoint runs, inspect the Fidelity Ledger or run Crystal AI Recovery.",
-      false
-    );
-    return;
-  }
-  if (host.dataset.loadedFor === __cmpActiveReportId && !force) return;
+  const cacheKey = `${__cmpActiveReportId}:${__cmpActivePairId || "default"}`;
+  if (host.dataset.loadedFor === cacheKey && !force) return;
 
   const reportId = __cmpActiveReportId;
+  const pairId = __cmpActivePairId || null;
 
   host.innerHTML = force
     ? '<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">'
@@ -1445,8 +1473,8 @@ async function loadAiVisualVerdict(force = false) {
   let data;
   try {
     data = force
-      ? await Api.runAiVisualVerdict(currentRun.id, reportId, true)
-      : await Api.getAiVisualVerdict(currentRun.id, reportId);
+      ? await Api.runAiVisualVerdict(currentRun.id, reportId, true, pairId)
+      : await Api.getAiVisualVerdict(currentRun.id, reportId, pairId);
   } catch (err) {
     host.innerHTML = buildAiNotice("Could not reach the review service.", err?.message || "Unknown error", true);
     return;
@@ -1455,7 +1483,7 @@ async function loadAiVisualVerdict(force = false) {
   // Guard against a slow response landing after the operator moved to another report.
   if (__cmpActiveReportId !== reportId) return;
 
-  host.dataset.loadedFor = reportId;
+  host.dataset.loadedFor = `${reportId}:${__cmpActivePairId || "default"}`;
   host.innerHTML = buildAiVerdictHtml(data);
 }
 
@@ -1479,6 +1507,12 @@ function aiReviewButton(label) {
 
 function buildAiVerdictHtml(d) {
   if (!d || d.available === false) {
+    if (d && d.hasImages === false) {
+      return buildAiNotice(
+        "Both renders are required.",
+        d.reason || "Capture or convert both renders before running AI visual comparison.",
+        false);
+    }
     if (d && d.configured === false) {
       return buildAiNotice(
         "No AI provider is configured.",
@@ -1860,6 +1894,21 @@ function loadCompareImages(beforeSrc, afterSrc, isCustomRef = false) {
   };
 
   afterImg.src = afterSrc;
+  if (!beforeSrc) {
+    beforeImg.removeAttribute("src");
+    beforeImg.style.opacity = "0";
+    if (sideBefore) sideBefore.removeAttribute("src");
+    if (pillEl) {
+      pillEl.className = "pill ok";
+      pillEl.innerText = "Preview ready";
+    }
+    if (noticeEl) {
+      noticeEl.dataset.snapshotMissing = "1";
+      noticeEl.innerHTML = "This source type does not produce an automatic server render. Upload a <strong>Reference PNG</strong> above to run the swipe slider and pixel-diff overlay against the Bold Reports preview.";
+      noticeEl.style.display = COMPARE_IMAGE_MODES.includes(activeCompareMode()) ? "block" : "none";
+    }
+    return;
+  }
   beforeImg.src = beforeSrc;
 }
 
