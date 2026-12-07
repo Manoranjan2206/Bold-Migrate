@@ -16,7 +16,51 @@ function aiSelectedProviderId() {
   return document.getElementById("setting-ai-provider")?.value || "anthropic";
 }
 
+function bindAiSettingsControls() {
+  if (document.body.dataset.aiControlsBound === "1") return;
+  document.body.dataset.aiControlsBound = "1";
+
+  document.getElementById("ai-provider-cards")?.addEventListener("click", (ev) => {
+    const card = ev.target.closest(".ai-provider-card[data-ai-provider]");
+    if (!card) return;
+    const sel = document.getElementById("setting-ai-provider");
+    if (sel) sel.value = card.dataset.aiProvider;
+    onAiProviderChange();
+  });
+
+  document.getElementById("setting-ai-provider")?.addEventListener("change", onAiProviderChange);
+  document.getElementById("btn-ai-test-key")?.addEventListener("click", testAiKey);
+  document.getElementById("btn-ai-save")?.addEventListener("click", saveAiSettings);
+
+  document.getElementById("setting-ai-status")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-ai-action='detect-local']");
+    if (btn) detectLocalClaudeKey();
+  });
+}
+
+document.addEventListener("DOMContentLoaded", bindAiSettingsControls);
+
+function syncAiProviderCards() {
+  const selectedId = aiSelectedProviderId();
+  document.querySelectorAll("#ai-provider-cards .ai-provider-card[data-ai-provider]").forEach(card => {
+    const pid = card.dataset.aiProvider;
+    card.classList.toggle("active", pid === selectedId);
+    const badge = card.querySelector("[data-ai-card-badge]");
+    const p = aiProvider(pid);
+    if (badge) {
+      if (p?.hasKey) {
+        badge.className = "pill ok";
+        badge.textContent = "Key Ready";
+      } else {
+        badge.className = "pill";
+        badge.textContent = "Not Set";
+      }
+    }
+  });
+}
+
 async function loadAiSettings() {
+  bindAiSettingsControls();
   try {
     const data = await Api.getAiProviders();
     AiProvidersCache = Array.isArray(data?.providers) ? data.providers : [];
@@ -73,6 +117,7 @@ function onAiProviderChange() {
   const hint = document.getElementById("setting-ai-key-hint");
   if (hint) hint.textContent = p?.keyHint ? p.keyHint + "." : "";
 
+  syncAiProviderCards();
   renderAiStatus();
 }
 
@@ -134,7 +179,7 @@ function buildLocalClaudeHtml(p) {
     + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
     + '<span class="' + pillClass + '">' + escapeHtml(pillText) + "</span>"
     + '<strong style="font-size:12.5px;">Key from a local Claude install</strong>'
-    + '<button type="button" class="btn2 btn-sm" id="btn-ai-detect-local" onclick="detectLocalClaudeKey()">Scan this machine</button>'
+    + '<button type="button" class="btn2 btn-sm" id="btn-ai-detect-local" data-ai-action="detect-local">Scan this machine</button>'
     + "</div>";
 
   if (detected && local?.detail) {

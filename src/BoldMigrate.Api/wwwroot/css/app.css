@@ -1,18 +1,8 @@
 /* ==========================================================================
-   Bold Reports Migrate — stylesheet manifest
-   app.css was one 2,200-line file. It is now four, and this is the entry
-   point every page already links, so nothing had to be re-pointed:
-     tokens.css      the design tokens (linked separately, before this file)
-     base.css        shell, milestone rail, typography, layout grids
-     components.css  buttons, inputs, tiles, tables, modals, drawers, logs
-     studio.css      responsive rules, toasts, focus, Crystal views, tooltips
-     theme.css       the dark palette and the motion added for the refresh
-   @import keeps the cascade in exactly the order the single file had. The
-   version query is bumped with index.html's, so an edit is never served from a
-   browser's cache of the old file.
+   Bold Reports Tool Studio — Stylesheet Manifest
    ========================================================================== */
 
-@import url("base.css?v=6.5");
-@import url("components.css?v=6.5");
-@import url("studio.css?v=6.5");
-@import url("theme.css?v=6.5");
+@import url("base.css?v=7.0");
+@import url("components.css?v=7.0");
+@import url("studio.css?v=7.0");
+@import url("theme.css?v=7.0");

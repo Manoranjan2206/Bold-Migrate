@@ -394,6 +394,28 @@ const Api = {
     return data;
   },
 
+  async uploadLocalFolderFiles(runId, formData) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/local-folder/upload`, {
+      method: "POST",
+      body: formData
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.message || `Local folder upload failed (HTTP ${res.status})`);
+    }
+    return data;
+  },
+
+  async browseLocalFolders(path = "") {
+    const query = path ? `?path=${encodeURIComponent(path)}` : "";
+    const res = await this.request(`${this.baseUrl}/local-folder/browse${query}`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.message || `Could not browse folders (HTTP ${res.status})`);
+    }
+    return data;
+  },
+
   async runLocalFolderMigration(request) {
     const res = await this.request(`${this.baseUrl}/local-folder`, {
       method: "POST",
@@ -744,5 +766,44 @@ const Api = {
       throw new Error(`Unsupported export kind: ${exportKind}`);
     }
     return `${this.baseUrl}/runs/${runId}/exports/${exportKind}`;
+  },
+
+  async getHealthStatus() {
+    const res = await this.request("/health");
+    const contentType = res.headers.get("content-type") || "";
+    const text = await res.text();
+    let parsed = null;
+    if (contentType.includes("json") || text.trim().startsWith("{")) {
+      try { parsed = JSON.parse(text); } catch { }
+    }
+    return {
+      ok: res.ok,
+      statusCode: res.status,
+      status: parsed?.status || parsed?.Status || text.trim() || (res.ok ? "Healthy" : "Unhealthy"),
+      details: parsed
+    };
+  },
+
+  async getExpressionSamples() {
+    const res = await this.request(`${this.baseUrl}/expression/samples`);
+    if (!res.ok) throw new Error(`Failed to load expression samples (HTTP ${res.status}).`);
+    return await res.json();
+  },
+
+  async evaluateExpression(payload) {
+    const res = await this.request(`${this.baseUrl}/expression/evaluate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Expression evaluation failed (HTTP ${res.status}).`);
+    return data;
+  },
+
+  getComplianceReportUrl(runId, format = "txt") {
+    return format === "html"
+      ? `/api/diagnostics/runs/${runId}/report-pdf?format=html`
+      : `/api/diagnostics/runs/${runId}/report-pdf`;
   }
 };

@@ -165,12 +165,16 @@ async function selectMigrationType(mode, focusTab = true) {
   sourceModeSelected = true;
   const chooser = document.getElementById("s1-mode-chooser");
   const activeShell = document.getElementById("s1-active-shell");
+  const subheader = document.getElementById("studio-subheader");
+  const viewport = document.getElementById("main-viewport");
   const rail = document.getElementById("milestone-rail");
   const pipeBar = document.getElementById("s1-pipeline-bar");
 
   if (chooser) chooser.style.display = "none";
   if (activeShell) activeShell.style.display = "block";
-  if (rail) rail.style.display = mode === "scan" ? "none" : "grid";
+  if (subheader) subheader.style.display = "block";
+  if (viewport) viewport.classList.remove("is-home");
+  if (rail) rail.style.display = mode === "scan" ? "none" : "inline-flex";
   if (pipeBar) pipeBar.style.display = mode === "scan" ? "none" : "grid";
 
   if (typeof setSourceEntryMode === "function") {
@@ -201,13 +205,17 @@ function showMigrationModeChooser(poll = null) {
   sourceModeSelected = false;
   const chooser = document.getElementById("s1-mode-chooser");
   const activeShell = document.getElementById("s1-active-shell");
+  const subheader = document.getElementById("studio-subheader");
+  const viewport = document.getElementById("main-viewport");
   const rail = document.getElementById("milestone-rail");
 
   if (chooser) {
     chooser.style.display = "block";
-    chooser.querySelectorAll(".choice-card.selected").forEach(c => c.classList.remove("selected"));
+    chooser.querySelectorAll(".choice-card.selected, .hub-card.selected").forEach(c => c.classList.remove("selected"));
   }
   if (activeShell) activeShell.style.display = "none";
+  if (subheader) subheader.style.display = "none";
+  if (viewport) viewport.classList.add("is-home");
   if (rail) rail.style.display = "none";
 
   const resumeBanner = document.getElementById("s1-resume-banner");
@@ -345,10 +353,185 @@ document.addEventListener("DOMContentLoaded", async () => {
   initSidebarState();
   renderSteppers();
   watchStatTiles();
+  bindStudioChrome();
   bindDynamicActionDelegation();
   if (typeof bindModalAccessibility === "function") bindModalAccessibility();
   await initApp();
 });
+
+let studioHubCat = "all";
+
+function filterToolHub() {
+  const grid = document.getElementById("tools-hub-grid");
+  if (!grid) return;
+  const searchEl = document.getElementById("tool-hub-search");
+  const query = (searchEl?.value || "").trim().toLowerCase();
+  const cards = grid.querySelectorAll(".hub-card");
+  let visible = 0;
+  cards.forEach(card => {
+    const cat = (card.dataset.hubCat || "").toLowerCase();
+    const tags = (card.dataset.keywords || card.dataset.hubSearch || "").toLowerCase();
+    const text = (card.textContent || "").toLowerCase();
+    const catOk = studioHubCat === "all" || cat === studioHubCat;
+    const textOk = !query || tags.includes(query) || text.includes(query);
+    const show = catOk && textOk;
+    card.style.display = show ? "flex" : "none";
+    if (show) visible++;
+  });
+  const emptyEl = document.getElementById("tool-hub-empty");
+  if (emptyEl) emptyEl.style.display = visible === 0 ? "block" : "none";
+}
+
+function openDataSourcesOrRemap() {
+  if (hasActiveRunProgress(currentRun, latestPollCache) && typeof openDataSourcesDrawer === "function") {
+    openDataSourcesDrawer();
+    return;
+  }
+  if (typeof openSettingsModal === "function") {
+    openSettingsModal("remap");
+  }
+}
+
+function launchStudioTool(tool) {
+  if (!tool) return;
+  if (["crystal", "word", "powerpoint", "live", "folder"].includes(tool)) {
+    selectMigrationType(tool, true);
+    return;
+  }
+  if (tool === "scanner") {
+    if (typeof openSettingsModal === "function") openSettingsModal("scanner");
+    return;
+  }
+  if (tool === "datasources") {
+    openDataSourcesOrRemap();
+    return;
+  }
+  if (["cleanup", "tuning", "crystal-settings", "ai", "rules", "diagnostics"].includes(tool)) {
+    const target = tool === "crystal-settings" ? "crystal" : tool;
+    if (typeof openSettingsModal === "function") openSettingsModal(target);
+  }
+}
+
+function closeTopbarMenus() {
+  const megaMenu = document.getElementById("topbar-all-tools-menu");
+  const megaBtn = document.getElementById("btn-all-tools");
+  if (megaMenu) megaMenu.classList.remove("open");
+  if (megaBtn) megaBtn.setAttribute("aria-expanded", "false");
+
+  const swMenu = document.getElementById("switch-source-menu");
+  const swBtn = document.getElementById("btn-switch-source");
+  if (swMenu) swMenu.classList.remove("open");
+  if (swBtn) swBtn.setAttribute("aria-expanded", "false");
+}
+
+function bindStudioChrome() {
+  if (document.body.dataset.studioChromeBound) return;
+  document.body.dataset.studioChromeBound = "1";
+
+  document.getElementById("btn-brand-home")?.addEventListener("click", () => {
+    closeTopbarMenus();
+    showMigrationModeChooser(latestPollCache);
+    switchTab("connections");
+  });
+
+  document.getElementById("btn-subheader-home")?.addEventListener("click", () => {
+    closeTopbarMenus();
+    showMigrationModeChooser(latestPollCache);
+    switchTab("connections");
+  });
+
+  const megaBtn = document.getElementById("btn-all-tools");
+  const megaMenu = document.getElementById("topbar-all-tools-menu");
+  megaBtn?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const opening = !megaMenu?.classList.contains("open");
+    closeTopbarMenus();
+    if (opening && megaMenu) {
+      megaMenu.classList.add("open");
+      megaBtn.setAttribute("aria-expanded", "true");
+    }
+  });
+
+  const swBtn = document.getElementById("btn-switch-source");
+  const swMenu = document.getElementById("switch-source-menu");
+  swBtn?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const opening = !swMenu?.classList.contains("open");
+    closeTopbarMenus();
+    if (opening && swMenu) {
+      swMenu.classList.add("open");
+      swBtn.setAttribute("aria-expanded", "true");
+    }
+  });
+
+  document.addEventListener("click", (ev) => {
+    const launchEl = ev.target.closest("[data-studio-launch]");
+    if (launchEl) {
+      closeTopbarMenus();
+      launchStudioTool(launchEl.dataset.studioLaunch);
+      return;
+    }
+    const switchEl = ev.target.closest("[data-switch-source]");
+    if (switchEl) {
+      closeTopbarMenus();
+      selectMigrationType(switchEl.dataset.switchSource, true);
+      return;
+    }
+    const openSetEl = ev.target.closest("[data-open-settings]");
+    if (openSetEl && typeof openSettingsModal === "function") {
+      closeTopbarMenus();
+      openSettingsModal(openSetEl.dataset.openSettings || "tuning");
+      return;
+    }
+    const stepEl = ev.target.closest("[data-step-nav]");
+    if (stepEl) {
+      closeTopbarMenus();
+      switchTab(stepEl.dataset.stepNav);
+      return;
+    }
+    if (!ev.target.closest("#topbar-all-tools") && !ev.target.closest("#switch-source-menu") && !ev.target.closest("#btn-switch-source")) {
+      closeTopbarMenus();
+    }
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeTopbarMenus();
+  });
+
+  document.getElementById("topbar-active-run-pill")?.addEventListener("click", () => {
+    if (hasActiveRunProgress(currentRun, latestPollCache)) {
+      resumeConfiguredRun();
+    } else {
+      document.getElementById("tool-hub-search")?.focus();
+    }
+  });
+
+  document.getElementById("btn-nav-ai-keys")?.addEventListener("click", () => {
+    if (typeof openSettingsModal === "function") openSettingsModal("ai");
+  });
+  document.getElementById("btn-nav-rules")?.addEventListener("click", () => {
+    if (typeof openSettingsModal === "function") openSettingsModal("rules");
+  });
+  document.getElementById("btn-theme-toggle")?.addEventListener("click", toggleTheme);
+  document.getElementById("btn-open-settings")?.addEventListener("click", () => {
+    if (typeof openSettingsModal === "function") openSettingsModal("tuning");
+  });
+  document.getElementById("btn-fresh-run")?.addEventListener("click", startFreshRun);
+
+  document.getElementById("btn-resume-fresh")?.addEventListener("click", startFreshRun);
+  document.getElementById("btn-resume-continue")?.addEventListener("click", resumeConfiguredRun);
+
+  document.getElementById("tool-hub-search")?.addEventListener("input", filterToolHub);
+  document.getElementById("tool-hub-filters")?.addEventListener("click", (ev) => {
+    const pill = ev.target.closest(".hub-filter-pill[data-hub-cat]");
+    if (!pill) return;
+    studioHubCat = pill.dataset.hubCat || "all";
+    document.querySelectorAll("#tool-hub-filters .hub-filter-pill").forEach(btn => {
+      btn.classList.toggle("active", btn === pill);
+    });
+    filterToolHub();
+  });
+}
 
 function bindDynamicActionDelegation() {
   const resolveAssessReport = (id) => {
@@ -669,13 +852,19 @@ function switchTab(tabName) {
   }
 
   currentTab = resolvedTab;
+  const subheader = document.getElementById("studio-subheader");
+  const viewport = document.getElementById("main-viewport");
+  const rail = document.getElementById("milestone-rail");
+
   if (resolvedTab !== "connections") {
     sourceModeSelected = true;
-    const rail = document.getElementById("milestone-rail");
-    if (rail) rail.style.display = "grid";
+    if (subheader) subheader.style.display = "block";
+    if (viewport) viewport.classList.remove("is-home");
+    if (rail) rail.style.display = "inline-flex";
   } else {
-    const rail = document.getElementById("milestone-rail");
-    if (rail) rail.style.display = (sourceModeSelected && currentSourceEntryMode !== "scan") ? "grid" : "none";
+    if (subheader) subheader.style.display = sourceModeSelected ? "block" : "none";
+    if (viewport) viewport.classList.toggle("is-home", !sourceModeSelected);
+    if (rail) rail.style.display = (sourceModeSelected && currentSourceEntryMode !== "scan") ? "inline-flex" : "none";
   }
 
   updateMilestoneProgression(resolvedTab);

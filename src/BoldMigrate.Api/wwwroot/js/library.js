@@ -95,8 +95,85 @@ function bindFidelityCardActions() {
 /// table came from Api.getReports(), so a failed getReports left the tiles reading "9 reports,
 /// 100% ready" above a table saying "No reports found. Connect your SSRS server in Step 1".
 /// Both now derive from one fetch, so they cannot disagree.
+function bindStep2AssessControls() {
+  if (document.body.dataset.step2AssessBound === "1") return;
+  document.body.dataset.step2AssessBound = "1";
+
+  document.getElementById("btn-assess-ds-drawer")?.addEventListener("click", () => {
+    if (typeof openDataSourcesDrawer === "function") openDataSourcesDrawer();
+  });
+  document.getElementById("btn-verify-links")?.addEventListener("click", runDependencyVerification);
+  document.getElementById("btn-recheck-estate")?.addEventListener("click", recheckEstate);
+  document.getElementById("btn-prove-selected")?.addEventListener("click", proveSelectedReports);
+  document.getElementById("btn-run-render-validation")?.addEventListener("click", () => {
+    if (typeof startSmartRenderValidation === "function") startSmartRenderValidation();
+  });
+
+  const exportBtn = document.getElementById("btn-assess-export-pack");
+  const exportMenu = document.getElementById("assess-export-menu");
+  if (exportBtn && exportMenu) {
+    exportBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const opening = !exportMenu.classList.contains("open");
+      document.querySelectorAll(".bm-menu.open").forEach(m => m.classList.remove("open"));
+      exportMenu.classList.toggle("open", opening);
+      exportBtn.setAttribute("aria-expanded", String(opening));
+    });
+    exportMenu.addEventListener("click", (ev) => {
+      const item = ev.target.closest("[data-crystal-export]");
+      if (!item) return;
+      exportMenu.classList.remove("open");
+      exportBtn.setAttribute("aria-expanded", "false");
+      if (typeof downloadCrystalExport === "function") {
+        downloadCrystalExport(item.dataset.crystalExport);
+      }
+    });
+  }
+
+  document.getElementById("library-filter-chips")?.addEventListener("click", (ev) => {
+    const kpi = ev.target.closest(".kpi[data-filter]");
+    if (kpi && kpi.dataset.filter) setLibraryFilter(kpi.dataset.filter);
+  });
+
+  document.getElementById("btn-assess-quick-publish")?.addEventListener("click", startMigrationWithSelected);
+  document.getElementById("btn-crystal-ai-configure")?.addEventListener("click", () => {
+    if (typeof openSettingsModal === "function") openSettingsModal("ai");
+  });
+  document.getElementById("btn-toggle-crystal-ai-body")?.addEventListener("click", toggleCrystalAiRecoverBody);
+  document.getElementById("btn-crystal-ai-recover-bulk")?.addEventListener("click", () => runCrystalAiRecovery());
+
+  document.getElementById("library-search")?.addEventListener("input", filterReportLibrary);
+  document.getElementById("val-status-filter")?.addEventListener("change", (ev) => {
+    if (typeof filterValidationCards === "function") filterValidationCards(ev.target.value);
+  });
+  document.getElementById("btn-select-clean")?.addEventListener("click", selectAllCleanAndAutoFix);
+  document.getElementById("btn-bulk-approve")?.addEventListener("click", () => {
+    if (typeof bulkApproveQueue === "function") bulkApproveQueue();
+  });
+  document.getElementById("btn-reset-validation")?.addEventListener("click", () => {
+    if (typeof resetValidationResults === "function") resetValidationResults();
+  });
+  document.getElementById("val-view-details-btn")?.addEventListener("click", () => {
+    if (typeof setValidationViewMode === "function") setValidationViewMode("details");
+  });
+  document.getElementById("val-view-cards-btn")?.addEventListener("click", () => {
+    if (typeof setValidationViewMode === "function") setValidationViewMode("cards");
+  });
+  document.getElementById("lib-select-all")?.addEventListener("change", (ev) => {
+    toggleSelectAllReports(!!ev.target.checked);
+  });
+  document.getElementById("btn-assess-back")?.addEventListener("click", () => switchTab("connections"));
+  document.getElementById("btn-skip-validation")?.addEventListener("click", () => {
+    if (typeof skipRenderValidationAndUpload === "function") skipRenderValidationAndUpload();
+  });
+  document.getElementById("btn-footer-migrate")?.addEventListener("click", startMigrationWithSelected);
+}
+
+document.addEventListener("DOMContentLoaded", bindStep2AssessControls);
+
 async function refreshLibraryState() {
   if (!currentRun) return;
+  bindStep2AssessControls();
   const runId = currentRun.id;
   bindFidelityCardActions();
   try {
@@ -274,6 +351,11 @@ function getFilteredReports() {
     if (currentLibFilter === "clean" && !(r.bucket === "Clean" || r.bucket === "AutoFixed")) return false;
     if (currentLibFilter === "review" && r.bucket !== "NeedsReview") return false;
     if (currentLibFilter === "blocked" && r.bucket !== "Blocked") return false;
+    if (currentLibFilter === "verified") {
+      const v = valMap.get(r.id);
+      const vst = v?.status || "NotValidated";
+      if (!(vst === "Passed" || vst === "Approved")) return false;
+    }
 
     if (typeof currentValFilter !== "undefined" && currentValFilter !== "all") {
       const v = valMap.get(r.id);
@@ -324,6 +406,9 @@ function renderReportLibrary() {
 
   const convertedRun = isConvertedRun();
   const crystalRun = isCrystalRun();
+
+  const exportWrap = document.getElementById("assess-export-wrap");
+  if (exportWrap) exportWrap.style.display = convertedRun ? "inline-block" : "none";
 
   const detailHead = document.getElementById("lib-col-detail");
   if (detailHead) detailHead.textContent = convertedRun ? "Conversion" : "Compatibility";

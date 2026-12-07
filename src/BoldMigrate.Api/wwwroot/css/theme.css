@@ -1,14 +1,7 @@
 /* ==========================================================================
-   Bold Reports Migrate — dark theme and the motion added with the refresh
-
-   Dark mode redefines token VALUES only. Every name in tokens.css stays
-   exactly as it is, because scanner.html, the workflow guide and the embedded
-   Bold Reports widgets read those names.
-
-   Three selectors, in this order:
-     1. the media query, so a machine set to dark opens dark
-     2. :root[data-theme="light"] wins over it, for someone who said light
-     3. :root[data-theme="dark"] applies it on a machine set to light
+   Bold Reports Tool Studio — Dark Theme & Motion System
+   Redefines token values only, preserving every token name for embedded
+   Bold Reports widgets, scanner.html, and workflow-guide.html.
    ========================================================================== */
 
 @media (prefers-color-scheme: dark) {
@@ -20,9 +13,15 @@
     --br-accent-text: #FFA875;
     --br-accent-soft: #2B1409;
     --br-accent-border: #5E2C14;
-    --br-accent-tint: #1F1209;
-    --br-topbar-bg: rgba(10, 15, 24, 0.92);
-    --br-brand-navy: #C8D3E4;
+    --br-accent-tint: #1E130D;
+    --br-topbar-bg: rgba(11, 17, 28, 0.92);
+    --br-brand-navy: #E2E8F0;
+
+    --br-cobalt: #3B82F6;
+    --br-cobalt-hover: #60A5FA;
+    --br-cobalt-soft: #172554;
+    --br-cobalt-border: #1E40AF;
+    --br-cobalt-text: #93C5FD;
 
     --br-primary: #33415B;
     --br-primary-hover: #3F4F6E;
@@ -31,28 +30,28 @@
     --br-primary-subtle: #1E2A3D;
     --br-primary-border: #3A4760;
 
-    --br-surface: #141C2A;
-    --br-surface-alt: #111926;
-    --br-surface-card: #151D2C;
-    --br-surface-hover: #1C2534;
+    --br-surface: #131C2B;
+    --br-surface-alt: #0F1724;
+    --br-surface-card: #131C2B;
+    --br-surface-hover: #1C273B;
     --br-background: #0B111C;
 
-    --br-navy: #080D16;
+    --br-navy: #070B12;
     --br-navy-surface: #111926;
     --br-navy-active: #1C2534;
     --br-navy-border: #273145;
 
-    --br-border: #273145;
-    --br-border-subtle: #1B2432;
-    --br-border-strong: #3A4659;
-    --br-border-focus: #FF5E1F;
+    --br-border: #243247;
+    --br-border-subtle: #1B2536;
+    --br-border-strong: #364762;
+    --br-border-focus: #3B82F6;
 
-    --br-text: #E7ECF4;
-    --br-text-secondary: #B3BECD;
-    --br-text-muted: #94A1B4;
-    --br-text-subtle: #76839A;
+    --br-text: #F1F5F9;
+    --br-text-secondary: #CBD5E1;
+    --br-text-muted: #94A3B8;
+    --br-text-subtle: #64748B;
     --br-text-inverse: #FFFFFF;
-    --br-text-on-dark: #CBD5E1;
+    --br-text-on-dark: #E2E8F0;
     --br-text-on-dark-muted: #94A3B8;
 
     --br-success: #34D399;
@@ -72,18 +71,18 @@
     --br-danger-text: #FCA5A5;
 
     --br-info: #60A5FA;
-    --br-info-bg: #0F1E33;
+    --br-info-bg: #0F2038;
     --br-info-border: #1E3A5F;
     --br-info-text: #93C5FD;
 
-    --br-log-bg: #080D16;
+    --br-log-bg: #070B12;
     --br-log-border: #1B2432;
 
-    --br-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --br-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-    --br-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45), 0 16px 36px -10px rgba(0, 0, 0, 0.6);
-    --br-shadow-lg: 0 12px 24px -6px rgba(0, 0, 0, 0.6);
-    --br-shadow-xl: 0 24px 64px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    --br-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+    --br-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+    --br-shadow-md: 0 6px 16px rgba(0, 0, 0, 0.5), 0 12px 32px -10px rgba(0, 0, 0, 0.65);
+    --br-shadow-lg: 0 12px 24px -6px rgba(0, 0, 0, 0.65);
+    --br-shadow-xl: 0 24px 64px -12px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.07);
   }
 }
 
@@ -95,9 +94,15 @@
   --br-accent-text: #FFA875;
   --br-accent-soft: #2B1409;
   --br-accent-border: #5E2C14;
-  --br-accent-tint: #1F1209;
-  --br-topbar-bg: rgba(10, 15, 24, 0.92);
-  --br-brand-navy: #C8D3E4;
+  --br-accent-tint: #1E130D;
+  --br-topbar-bg: rgba(11, 17, 28, 0.92);
+  --br-brand-navy: #E2E8F0;
+
+  --br-cobalt: #3B82F6;
+  --br-cobalt-hover: #60A5FA;
+  --br-cobalt-soft: #172554;
+  --br-cobalt-border: #1E40AF;
+  --br-cobalt-text: #93C5FD;
 
   --br-primary: #33415B;
   --br-primary-hover: #3F4F6E;
@@ -106,28 +111,28 @@
   --br-primary-subtle: #1E2A3D;
   --br-primary-border: #3A4760;
 
-  --br-surface: #141C2A;
-  --br-surface-alt: #111926;
-  --br-surface-card: #151D2C;
-  --br-surface-hover: #1C2534;
+  --br-surface: #131C2B;
+  --br-surface-alt: #0F1724;
+  --br-surface-card: #131C2B;
+  --br-surface-hover: #1C273B;
   --br-background: #0B111C;
 
-  --br-navy: #080D16;
+  --br-navy: #070B12;
   --br-navy-surface: #111926;
   --br-navy-active: #1C2534;
   --br-navy-border: #273145;
 
-  --br-border: #273145;
-  --br-border-subtle: #1B2432;
-  --br-border-strong: #3A4659;
-  --br-border-focus: #FF5E1F;
+  --br-border: #243247;
+  --br-border-subtle: #1B2536;
+  --br-border-strong: #364762;
+  --br-border-focus: #3B82F6;
 
-  --br-text: #E7ECF4;
-  --br-text-secondary: #B3BECD;
-  --br-text-muted: #94A1B4;
-  --br-text-subtle: #76839A;
+  --br-text: #F1F5F9;
+  --br-text-secondary: #CBD5E1;
+  --br-text-muted: #94A3B8;
+  --br-text-subtle: #64748B;
   --br-text-inverse: #FFFFFF;
-  --br-text-on-dark: #CBD5E1;
+  --br-text-on-dark: #E2E8F0;
   --br-text-on-dark-muted: #94A3B8;
 
   --br-success: #34D399;
@@ -147,38 +152,44 @@
   --br-danger-text: #FCA5A5;
 
   --br-info: #60A5FA;
-  --br-info-bg: #0F1E33;
+  --br-info-bg: #0F2038;
   --br-info-border: #1E3A5F;
   --br-info-text: #93C5FD;
 
-  --br-log-bg: #080D16;
+  --br-log-bg: #070B12;
   --br-log-border: #1B2432;
 
-  --br-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --br-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --br-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45), 0 16px 36px -10px rgba(0, 0, 0, 0.6);
-  --br-shadow-lg: 0 12px 24px -6px rgba(0, 0, 0, 0.6);
-  --br-shadow-xl: 0 24px 64px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --br-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --br-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --br-shadow-md: 0 6px 16px rgba(0, 0, 0, 0.5), 0 12px 32px -10px rgba(0, 0, 0, 0.65);
+  --br-shadow-lg: 0 12px 24px -6px rgba(0, 0, 0, 0.65);
+  --br-shadow-xl: 0 24px 64px -12px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.07);
 }
 
-/* A report render is a white page: on a dark surface it needs its own white
-   mat, or the preview reads as a hole punched in the UI. */
+/* White mat for report page renders in dark theme */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .bm-render-mat { background: #FFFFFF; }
+  :root:not([data-theme="light"]) .bm-brand-logo-wrap {
+    background: rgba(255, 255, 255, 0.94);
+    padding: 4px 8px;
+    border-radius: 8px;
+  }
 }
 
 :root[data-theme="dark"] .bm-render-mat { background: #FFFFFF; }
+:root[data-theme="dark"] .bm-brand-logo-wrap {
+  background: rgba(255, 255, 255, 0.94);
+  padding: 4px 8px;
+  border-radius: 8px;
+}
 
-/* Switching theme repaints every surface at once. Without this, each element's own
-   `transition: all` crossfades independently and the page appears to melt; the class
-   is removed on the next frame, so ordinary hover and focus motion is untouched. */
+/* Instant theme swap without crossfade flicker */
 :root.bm-theme-switching,
 :root.bm-theme-switching * {
   transition: none !important;
   animation-duration: 0.01ms !important;
 }
 
-/* Visible to a screen reader, not to the eye: labels for icon-only controls. */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -191,8 +202,6 @@
   border: 0;
 }
 
-/* --- Theme switch ---------------------------------------------------------
-   A real button with an aria-pressed state, not a colour-only affordance. */
 .bm-theme-toggle {
   display: inline-flex;
   align-items: center;
@@ -200,8 +209,8 @@
   width: 34px;
   height: 34px;
   border-radius: var(--br-radius-sm);
-  border: 1px solid var(--br-border-strong);
-  background: transparent;
+  border: 1px solid var(--br-border);
+  background: var(--br-surface);
   color: var(--br-text-secondary);
   cursor: pointer;
   transition: var(--br-transition);
@@ -212,18 +221,10 @@
 .bm-theme-toggle:hover {
   background: var(--br-surface-hover);
   color: var(--br-text);
-  border-color: var(--br-accent);
+  border-color: var(--br-cobalt);
 }
 
-/* ==========================================================================
-   Motion with a job
-   Each of these replaces a moment where the UI used to show nothing, or a
-   number that appeared without saying it had changed. All of them stop at the
-   bottom of this file, under prefers-reduced-motion.
-   ========================================================================== */
-
-/* Skeleton rows: the shape of the table arrives before its contents, so the
-   page does not jump when the data lands. */
+/* Skeletons, row stagger, count-up & progress rings */
 .bm-skeleton {
   display: block;
   height: 11px;
@@ -245,8 +246,6 @@
   100% { background-position: -100% 0; }
 }
 
-/* Staggered row entrance: rows arrive in reading order instead of all at once.
-   The delay is capped so a 500-report estate does not animate for 10 seconds. */
 .bm-row-in {
   animation: bm-row-in 320ms var(--br-ease-spring) both;
 }
@@ -256,7 +255,6 @@
   to { opacity: 1; transform: none; }
 }
 
-/* Count-up tiles: the number is written by JS; this only softens the last step. */
 .bm-count {
   font-variant-numeric: tabular-nums;
   transition: color 240ms var(--br-ease-spring);
@@ -264,8 +262,6 @@
 
 .bm-count-done { color: var(--br-text); }
 
-/* Progress ring: a bar says "something is happening", a ring says how much of
-   it is left and still fits beside a heading. */
 .bm-ring {
   display: inline-grid;
   place-items: center;
@@ -279,7 +275,7 @@
 .bm-ring circle { fill: none; stroke-width: 5; stroke-linecap: round; }
 .bm-ring .bm-ring-track { stroke: var(--br-border-subtle); }
 .bm-ring .bm-ring-value {
-  stroke: var(--br-accent);
+  stroke: var(--br-cobalt);
   transition: stroke-dashoffset 420ms var(--br-ease-spring);
 }
 
@@ -291,8 +287,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* An indeterminate ring: still turning, but it claims no percentage it does
-   not have. */
 .bm-ring-indeterminate .bm-ring-value {
   stroke-dasharray: 40 110;
   animation: bm-ring-spin 1.1s linear infinite;

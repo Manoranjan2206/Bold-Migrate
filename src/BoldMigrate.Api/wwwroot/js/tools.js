@@ -11,6 +11,25 @@ function toggleLfAuth() {
 // =============================================================================
 // Settings & Power Utilities Modal (4-Tab Consolidation)
 // =============================================================================
+const STUDIO_VALID_TABS = [
+  "scanner",
+  "local-folder",
+  "remap",
+  "cleanup",
+  "tuning",
+  "crystal",
+  "ai",
+  "rules",
+  "diagnostics"
+];
+
+let studioRulesCache = [];
+let localFolderInputMode = "upload";
+let localFolderQueuedFiles = [];
+let localFolderSelectedLabel = "";
+let folderBrowserCurrentPath = "";
+let folderBrowserParentPath = null;
+
 function openSettingsModal(tab = "tuning") {
   const overlay = document.getElementById("modal-settings-utilities");
   if (!overlay) return;
@@ -24,10 +43,9 @@ function closeSettingsModal() {
 }
 
 function setSettingsTab(tab = "tuning", btnEl = null) {
-  const validTabs = ["tuning", "crystal", "ai", "remap", "rules", "cleanup"];
-  const activeTab = validTabs.includes(tab) ? tab : "tuning";
+  const activeTab = STUDIO_VALID_TABS.includes(tab) ? tab : "tuning";
 
-  validTabs.forEach(t => {
+  STUDIO_VALID_TABS.forEach(t => {
     const pane = document.getElementById(`stab-${t}`);
     if (pane) pane.style.display = t === activeTab ? "block" : "none";
   });
@@ -45,7 +63,506 @@ function setSettingsTab(tab = "tuning", btnEl = null) {
     if (typeof loadAiSettings === "function") loadAiSettings();
   } else if (activeTab === "cleanup") {
     if (typeof syncBulkDeleteFromActiveRun === "function") syncBulkDeleteFromActiveRun();
+  } else if (activeTab === "diagnostics") {
+    checkStudioHealthStatus(false);
   }
+}
+
+function bindStudioModalControls() {
+  if (document.body.dataset.studioModalBound === "1") return;
+  document.body.dataset.studioModalBound = "1";
+
+  document.getElementById("btn-studio-all-tools")?.addEventListener("click", () => {
+    closeSettingsModal();
+    if (typeof showMigrationModeChooser === "function") showMigrationModeChooser(latestPollCache);
+    if (typeof switchTab === "function") switchTab("connections");
+  });
+  document.getElementById("btn-close-settings")?.addEventListener("click", closeSettingsModal);
+  document.getElementById("btn-close-settings-footer")?.addEventListener("click", closeSettingsModal);
+  document.getElementById("modal-settings-utilities")?.addEventListener("click", (ev) => {
+    if (ev.target && ev.target.id === "modal-settings-utilities") closeSettingsModal();
+  });
+
+  document.getElementById("settings-modal-tabs")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button[data-stab]");
+    if (btn) setSettingsTab(btn.dataset.stab, btn);
+  });
+
+  // Studio Quick .RDL Scanner
+  const scanDrop = document.getElementById("studio-scanner-dropzone");
+  const scanInput = document.getElementById("studio-scanner-file-input");
+  document.getElementById("btn-studio-scanner-pick")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    scanInput?.click();
+  });
+  scanDrop?.addEventListener("click", (ev) => {
+    if (ev.target.closest("button")) return;
+    scanInput?.click();
+  });
+  scanDrop?.addEventListener("dragover", (ev) => {
+    ev.preventDefault();
+    scanDrop.classList.add("dragover");
+  });
+  scanDrop?.addEventListener("dragleave", () => scanDrop.classList.remove("dragover"));
+  scanDrop?.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    scanDrop.classList.remove("dragover");
+    if (ev.dataTransfer?.files?.length) runStudioScannerFiles(ev.dataTransfer.files);
+  });
+  scanInput?.addEventListener("change", (ev) => {
+    if (ev.target.files?.length) runStudioScannerFiles(ev.target.files);
+    ev.target.value = "";
+  });
+  document.getElementById("btn-studio-scanner-sample")?.addEventListener("click", runStudioScannerSample);
+
+  const landDrop = document.getElementById("landing-dropzone");
+  const landInput = document.getElementById("landing-file-input");
+  document.getElementById("btn-landing-pick-file")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    landInput?.click();
+  });
+  landDrop?.addEventListener("click", (ev) => {
+    if (ev.target.closest("button, a")) return;
+    landInput?.click();
+  });
+  landInput?.addEventListener("change", handleLandingFileScan);
+
+  // Step 1 Local .RDL Folder Picker, Drag-Drop Queue & Server Folder Browser
+  bindLocalFolderPickerControls();
+
+  // Studio Local Folder & Remap & Settings & Rules & Diagnostics
+  document.getElementById("btn-studio-open-folder-flow")?.addEventListener("click", () => {
+    closeSettingsModal();
+    if (typeof selectMigrationType === "function") selectMigrationType("folder", true);
+  });
+  document.getElementById("lf-auth-mode")?.addEventListener("change", toggleLfAuth);
+  document.getElementById("btn-remap-open-drawer")?.addEventListener("click", () => {
+    closeSettingsModal();
+    if (typeof openDataSourcesDrawer === "function") openDataSourcesDrawer();
+  });
+  document.getElementById("btn-preview-remap")?.addEventListener("click", () => {
+    if (typeof runBulkRemap === "function") runBulkRemap(true);
+  });
+  document.getElementById("btn-apply-remap")?.addEventListener("click", () => {
+    if (typeof runBulkRemap === "function") runBulkRemap(false);
+  });
+  document.getElementById("conn-storage-mode")?.addEventListener("change", (ev) => {
+    if (typeof onCredentialStorageModeChange === "function") onCredentialStorageModeChange(ev.target.value);
+  });
+  document.getElementById("btn-save-settings")?.addEventListener("click", saveSettings);
+  document.getElementById("btn-save-crystal-settings")?.addEventListener("click", saveSettings);
+  document.getElementById("rules-search-input")?.addEventListener("input", renderStudioRulesTable);
+  document.getElementById("rules-bucket-filter")?.addEventListener("change", renderStudioRulesTable);
+
+  document.getElementById("btn-diag-check-health")?.addEventListener("click", () => checkStudioHealthStatus(true));
+  document.getElementById("btn-diag-delta-sync")?.addEventListener("click", () => {
+    if (typeof runDeltaSyncAction === "function") runDeltaSyncAction();
+  });
+  document.getElementById("btn-diag-html-report")?.addEventListener("click", () => {
+    if (typeof downloadReportPdf === "function") downloadReportPdf("html");
+  });
+  document.getElementById("btn-diag-txt-report")?.addEventListener("click", () => {
+    if (typeof downloadReportPdf === "function") downloadReportPdf("txt");
+  });
+  document.getElementById("btn-diag-support-bundle")?.addEventListener("click", () => {
+    if (typeof downloadSupportBundle === "function") downloadSupportBundle();
+  });
+}
+
+document.addEventListener("DOMContentLoaded", bindStudioModalControls);
+
+function renderStudioScannerResults(results) {
+  const host = document.getElementById("studio-scanner-results");
+  const tbody = document.getElementById("studio-scan-tbody");
+  if (!host || !tbody) return;
+
+  const setNum = (id, n) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(n);
+  };
+  setNum("studio-scan-clean", results.filter(r => r.bucket === "Clean").length);
+  setNum("studio-scan-autofixed", results.filter(r => r.bucket === "AutoFixed").length);
+  setNum("studio-scan-review", results.filter(r => r.bucket === "NeedsReview").length);
+  setNum("studio-scan-blocked", results.filter(r => r.bucket === "Blocked").length);
+
+  if (window.BoldScanner?.renderScannerTableRows) {
+    tbody.innerHTML = window.BoldScanner.renderScannerTableRows(results, true);
+  }
+  host.style.display = "block";
+}
+
+async function runStudioScannerFiles(fileList) {
+  if (!window.BoldScanner?.runScannerPipeline) return;
+  const deep = Boolean(document.getElementById("studio-scanner-deep-toggle")?.checked);
+  const results = await window.BoldScanner.runScannerPipeline(fileList, { deep });
+  renderStudioScannerResults(results);
+}
+
+async function runStudioScannerSample() {
+  if (!window.BoldScanner?.getSampleRdlXml) return;
+  const xml = window.BoldScanner.getSampleRdlXml();
+  const deep = Boolean(document.getElementById("studio-scanner-deep-toggle")?.checked);
+  if (deep && typeof File !== "undefined") {
+    const file = new File([xml], "Monthly_Financial_Summary.rdl", { type: "application/xml" });
+    await runStudioScannerFiles([file]);
+    return;
+  }
+  const parsed = window.BoldScanner.parseRdlInBrowser("Monthly_Financial_Summary.rdl", xml, xml.length);
+  renderStudioScannerResults([parsed]);
+}
+
+function setLocalFolderInputMode(mode) {
+  localFolderInputMode = mode === "path" ? "path" : "upload";
+  const uploadEl = document.getElementById("lf-input-upload");
+  const pathEl = document.getElementById("lf-input-path");
+  if (uploadEl) uploadEl.style.display = localFolderInputMode === "upload" ? "block" : "none";
+  if (pathEl) pathEl.style.display = localFolderInputMode === "path" ? "block" : "none";
+
+  document.querySelectorAll("#lf-input-pills button[data-lf-input]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.lfInput === localFolderInputMode);
+  });
+}
+
+function getLocalFileRelativePath(file) {
+  const rel = (file.webkitRelativePath || file.name || "").replace(/\\/g, "/").replace(/^\/+/, "");
+  return rel;
+}
+
+function queueLocalFolderFiles(fileList) {
+  const allowed = [".rdl", ".rsds", ".rds", ".rsd"];
+  const picked = [];
+  let ignored = 0;
+
+  Array.from(fileList || []).forEach(f => {
+    const name = f.name || "";
+    const dot = name.lastIndexOf(".");
+    const ext = dot >= 0 ? name.slice(dot).toLowerCase() : "";
+    if (!allowed.includes(ext)) {
+      ignored++;
+      return;
+    }
+    picked.push({ file: f, rel: getLocalFileRelativePath(f) });
+  });
+
+  if (picked.length === 0) {
+    showToast(
+      ignored > 0
+        ? "No .rdl, .rsds, .rds, or .rsd files found in the selected folder."
+        : "No files were selected.",
+      true
+    );
+    return;
+  }
+
+  // Strip a single common top-level directory segment (added by browser webkitdirectory) so
+  // nested category folders map identically to root folder scans.
+  const firstParts = picked.map(p => p.rel.split("/"));
+  const rootName = firstParts.every(parts => parts.length > 1 && parts[0] === firstParts[0][0])
+    ? firstParts[0][0]
+    : "";
+
+  localFolderSelectedLabel = rootName || "Selected Local Folder";
+  const existingKeys = new Set(localFolderQueuedFiles.map(x => x.rel.toLowerCase()));
+  picked.forEach(item => {
+    const normalizedRel = rootName && item.rel.startsWith(rootName + "/")
+      ? item.rel.slice(rootName.length + 1)
+      : item.rel;
+    if (!existingKeys.has(normalizedRel.toLowerCase())) {
+      existingKeys.add(normalizedRel.toLowerCase());
+      localFolderQueuedFiles.push({ file: item.file, rel: normalizedRel });
+    }
+  });
+
+  renderLocalFolderQueue();
+  if (ignored > 0) {
+    showToast(`Queued ${picked.length} migration file(s); ignored ${ignored} unrelated file(s).`);
+  }
+}
+
+function renderLocalFolderQueue() {
+  const bar = document.getElementById("lf-queued-bar");
+  const list = document.getElementById("lf-queued-list");
+  const sum = document.getElementById("lf-queued-summary");
+  const pill = document.getElementById("lf-status-pill");
+  if (!bar || !list || !sum) return;
+
+  if (localFolderQueuedFiles.length === 0) {
+    bar.style.display = "none";
+    list.style.display = "none";
+    list.innerHTML = "";
+    if (pill && pill.textContent.includes("queued")) {
+      pill.className = "pill";
+      pill.textContent = "Ready";
+    }
+    return;
+  }
+
+  const rdlCount = localFolderQueuedFiles.filter(x => x.rel.toLowerCase().endsWith(".rdl")).length;
+  const dsCount = localFolderQueuedFiles.filter(x => /\.(rsds|rds)$/i.test(x.rel)).length;
+  const dsetCount = localFolderQueuedFiles.filter(x => /\.rsd$/i.test(x.rel)).length;
+
+  bar.style.display = "flex";
+  list.style.display = "block";
+  sum.textContent = `${localFolderSelectedLabel}: ${rdlCount} .rdl, ${dsCount} datasource(s), ${dsetCount} dataset(s)`;
+  if (pill) {
+    pill.className = "pill ok";
+    pill.textContent = `${localFolderQueuedFiles.length} queued`;
+  }
+
+  const preview = localFolderQueuedFiles.slice(0, 60);
+  list.innerHTML = preview.map(item => `
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-bottom:1px solid var(--br-border-subtle);font-size:12px;">
+      <span class="mono" style="color:var(--br-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(item.rel)}</span>
+      <span style="color:var(--br-text-muted);font-size:11px;flex-shrink:0;margin-left:10px;">${Math.max(1, Math.round(item.file.size / 1024))} KB</span>
+    </div>`).join("")
+    + (localFolderQueuedFiles.length > 60
+      ? `<div style="padding:6px 8px;font-size:11.5px;color:var(--br-text-muted);">…and ${localFolderQueuedFiles.length - 60} more file(s)</div>`
+      : "");
+}
+
+function readDroppedEntryFiles(entry, pathPrefix = "") {
+  return new Promise((resolve) => {
+    if (entry.isFile) {
+      entry.file(f => {
+        const rel = pathPrefix ? `${pathPrefix}/${f.name}` : f.name;
+        resolve([new File([f], f.name, { type: f.type })].map(nf => {
+          Object.defineProperty(nf, "webkitRelativePath", { value: rel, configurable: true });
+          return nf;
+        }));
+      }, () => resolve([]));
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const all = [];
+      const readNext = () => {
+        reader.readEntries(async entries => {
+          if (!entries.length) { resolve(all); return; }
+          const nextPrefix = pathPrefix ? `${pathPrefix}/${entry.name}` : entry.name;
+          for (const sub of entries) {
+            const subFiles = await readDroppedEntryFiles(sub, nextPrefix);
+            all.push(...subFiles);
+          }
+          readNext();
+        }, () => resolve(all));
+      };
+      readNext();
+    } else {
+      resolve([]);
+    }
+  });
+}
+
+function bindLocalFolderPickerControls() {
+  if (document.body.dataset.lfPickerBound === "1") return;
+  document.body.dataset.lfPickerBound = "1";
+
+  document.getElementById("lf-input-pills")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button[data-lf-input]");
+    if (btn) setLocalFolderInputMode(btn.dataset.lfInput);
+  });
+
+  const folderInput = document.getElementById("lf-folder-input");
+  const fileInput = document.getElementById("lf-file-input");
+  const dropzone = document.getElementById("lf-dropzone");
+
+  document.getElementById("btn-lf-pick-folder")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    folderInput?.click();
+  });
+  document.getElementById("btn-lf-pick-files")?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    fileInput?.click();
+  });
+  dropzone?.addEventListener("click", (ev) => {
+    if (ev.target.closest("button")) return;
+    folderInput?.click();
+  });
+  dropzone?.addEventListener("dragover", (ev) => {
+    ev.preventDefault();
+    dropzone.classList.add("dragover");
+  });
+  dropzone?.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+  dropzone?.addEventListener("drop", async (ev) => {
+    ev.preventDefault();
+    dropzone.classList.remove("dragover");
+    const items = Array.from(ev.dataTransfer?.items || []);
+    const entries = items.map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+    if (entries.length > 0 && entries.some(e => e.isDirectory)) {
+      const gathered = [];
+      for (const e of entries) {
+        const chunk = await readDroppedEntryFiles(e);
+        gathered.push(...chunk);
+      }
+      queueLocalFolderFiles(gathered);
+      return;
+    }
+    if (ev.dataTransfer?.files?.length) queueLocalFolderFiles(ev.dataTransfer.files);
+  });
+
+  folderInput?.addEventListener("change", (ev) => {
+    if (ev.target.files?.length) queueLocalFolderFiles(ev.target.files);
+    ev.target.value = "";
+  });
+  fileInput?.addEventListener("change", (ev) => {
+    if (ev.target.files?.length) queueLocalFolderFiles(ev.target.files);
+    ev.target.value = "";
+  });
+  document.getElementById("btn-lf-clear-queue")?.addEventListener("click", () => {
+    localFolderQueuedFiles = [];
+    localFolderSelectedLabel = "";
+    renderLocalFolderQueue();
+  });
+
+  document.getElementById("btn-lf-browse-disk")?.addEventListener("click", () => {
+    const startPath = (document.getElementById("lf-report-folder")?.value || "").trim();
+    openLocalFolderBrowserModal(startPath);
+  });
+  document.getElementById("btn-folder-browser-close")?.addEventListener("click", closeLocalFolderBrowserModal);
+  document.getElementById("btn-folder-browser-cancel")?.addEventListener("click", closeLocalFolderBrowserModal);
+  document.getElementById("modal-folder-browser")?.addEventListener("click", (ev) => {
+    if (ev.target?.id === "modal-folder-browser") closeLocalFolderBrowserModal();
+  });
+  document.getElementById("btn-folder-browser-up")?.addEventListener("click", () => {
+    if (folderBrowserParentPath) loadLocalFolderBrowserDir(folderBrowserParentPath);
+    else loadLocalFolderBrowserDir("");
+  });
+  document.getElementById("btn-folder-browser-roots")?.addEventListener("click", () => {
+    loadLocalFolderBrowserDir("");
+  });
+  document.getElementById("btn-folder-browser-select")?.addEventListener("click", () => {
+    if (!folderBrowserCurrentPath) return;
+    const inp = document.getElementById("lf-report-folder");
+    if (inp) inp.value = folderBrowserCurrentPath;
+    closeLocalFolderBrowserModal();
+    showToast(`Selected folder: ${folderBrowserCurrentPath}`);
+  });
+  document.getElementById("folder-browser-list")?.addEventListener("click", (ev) => {
+    const row = ev.target.closest("[data-browse-path]");
+    if (row) loadLocalFolderBrowserDir(row.dataset.browsePath);
+  });
+}
+
+function openLocalFolderBrowserModal(initialPath = "") {
+  const modal = document.getElementById("modal-folder-browser");
+  if (!modal) return;
+  modal.style.display = "flex";
+  loadLocalFolderBrowserDir(initialPath || "");
+}
+
+function closeLocalFolderBrowserModal() {
+  const modal = document.getElementById("modal-folder-browser");
+  if (modal) modal.style.display = "none";
+}
+
+async function loadLocalFolderBrowserDir(path) {
+  const listEl = document.getElementById("folder-browser-list");
+  const pathBar = document.getElementById("folder-browser-path-bar");
+  const upBtn = document.getElementById("btn-folder-browser-up");
+  const selBtn = document.getElementById("btn-folder-browser-select");
+  if (!listEl) return;
+
+  listEl.innerHTML = `<div style="padding:18px;font-size:12.5px;color:var(--br-text-muted);"><span class="bm-spin"></span>Loading folders...</div>`;
+  try {
+    const res = await Api.browseLocalFolders(path);
+    folderBrowserCurrentPath = res.currentPath || "";
+    folderBrowserParentPath = res.parentPath || null;
+    if (pathBar) pathBar.value = folderBrowserCurrentPath || "Drives & Quick Roots";
+    if (upBtn) upBtn.disabled = !folderBrowserCurrentPath;
+    if (selBtn) selBtn.disabled = !folderBrowserCurrentPath;
+
+    const dirs = Array.isArray(res.directories) ? res.directories : [];
+    if (dirs.length === 0) {
+      listEl.innerHTML = `<div style="padding:18px;font-size:12.5px;color:var(--br-text-muted);">No visible subfolders in this folder. Click <strong>Select This Folder</strong> to scan <code>${escapeHtml(folderBrowserCurrentPath)}</code>.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = dirs.map(d => `
+      <button type="button" data-browse-path="${escapeHtml(d.fullPath)}" style="width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;border-bottom:1px solid var(--br-border-subtle);background:transparent;text-align:left;cursor:pointer;color:var(--br-text);font-size:13px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--br-cobalt-text)" stroke-width="2" style="flex-shrink:0;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(d.name)}</span>
+        <span style="font-size:11px;color:var(--br-text-muted);">Open →</span>
+      </button>`).join("");
+  } catch (err) {
+    if (path) {
+      // Fall back safely to drives/roots if a previously typed folder no longer exists.
+      return loadLocalFolderBrowserDir("");
+    }
+    listEl.innerHTML = `<div class="note note-err" style="margin:10px;">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function checkStudioHealthStatus(showSuccessToast = false) {
+  const card = document.getElementById("diag-health-card");
+  const statusEl = document.getElementById("diag-health-status");
+  const detailEl = document.getElementById("diag-health-detail");
+  if (!card || !statusEl) return;
+
+  statusEl.textContent = "Checking /health...";
+  try {
+    const res = await Api.getHealthStatus();
+    const healthy = res.ok && !/unhealthy|degraded/i.test(res.status || "");
+    card.className = healthy ? "note" : "note note-warn";
+    statusEl.textContent = `Server Health: ${res.status} (HTTP ${res.statusCode})`;
+    if (detailEl) {
+      if (res.details && typeof res.details === "object") {
+        const entries = Object.entries(res.details.entries || res.details.checks || {});
+        detailEl.textContent = entries.length
+          ? entries.map(([k, v]) => `${k}: ${v?.status || v}`).join(" · ")
+          : JSON.stringify(res.details);
+      } else {
+        detailEl.textContent = healthy
+          ? "SQLite store, staging file system, and ruleset checks passed."
+          : "One or more health probes reported degraded state.";
+      }
+    }
+    if (showSuccessToast) showToast(`Health check: ${res.status}`);
+  } catch (err) {
+    card.className = "note note-err";
+    statusEl.textContent = "Health Check Unreachable";
+    if (detailEl) detailEl.textContent = err.message || "Could not reach /health endpoint.";
+  }
+}
+
+function renderStudioRulesTable() {
+  const rulesTbody = document.getElementById("settings-rules-tbody");
+  if (!rulesTbody) return;
+  const search = (document.getElementById("rules-search-input")?.value || "").trim().toLowerCase();
+  const bucketFilter = document.getElementById("rules-bucket-filter")?.value || "all";
+
+  const filtered = studioRulesCache.filter(r => {
+    const code = String(r.code || r.Code || r.id || r.Id || "");
+    const bucket = String(r.bucket || r.Bucket || r.severity || r.Severity || "Clean");
+    const xpath = String(r.xpath || r.Xpath || r.match || r.Match || r.element || "");
+    const msg = String(r.message || r.Message || "");
+    if (bucketFilter !== "all" && bucket !== bucketFilter) return false;
+    if (search && !code.toLowerCase().includes(search) && !xpath.toLowerCase().includes(search) && !msg.toLowerCase().includes(search)) {
+      return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    rulesTbody.innerHTML = `<tr><td colspan="5" style="color:var(--br-text-muted);padding:12px;">No matching compatibility rules found.</td></tr>`;
+    return;
+  }
+
+  rulesTbody.innerHTML = filtered.map(r => {
+    const code = r.code || r.Code || r.id || r.Id || "";
+    const bucket = r.bucket || r.Bucket || r.severity || r.Severity || "Clean";
+    const xpath = r.xpath || r.Xpath || r.match || r.Match || r.element || "";
+    const applies = Array.isArray(r.appliesTo) && r.appliesTo.length ? r.appliesTo.join(", ") : "RDL";
+    const msg = r.message || r.Message || "";
+    const articleUrl = typeof sanitizeExternalUrl === "function" ? sanitizeExternalUrl(r.article || r.Article || "") : "";
+    const pillCls = bucket === "Blocked" ? "fail" : bucket === "NeedsReview" ? "warn" : bucket === "AutoFixed" ? "info" : "ok";
+
+    return `
+      <tr>
+        <td><code>${escapeHtml(code)}</code></td>
+        <td><span class="pill ${pillCls}">${escapeHtml(bucket)}</span></td>
+        <td><div style="font-size:11px;color:var(--br-text-muted);margin-bottom:2px;">${escapeHtml(applies)}</div><code style="font-size:11px;">${escapeHtml(xpath || "Engine semantic check")}</code></td>
+        <td style="font-size:12.5px;color:var(--br-text-secondary);">${escapeHtml(msg)}</td>
+        <td>${articleUrl ? `<a href="${escapeHtml(articleUrl)}" target="_blank" rel="noopener noreferrer" style="font-size:12px;font-weight:600;color:var(--br-cobalt-text);white-space:nowrap;">KB Docs ↗</a>` : `<span style="color:var(--br-text-subtle);">—</span>`}</td>
+      </tr>`;
+  }).join("");
 }
 
 document.addEventListener("keydown", (event) => {
@@ -81,6 +598,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 function prefillLocalFolderDemo() {
+  setLocalFolderInputMode("path");
   const root = (document.getElementById("lf-report-folder").value || "").trim();
   const base = root ? root.replace(/[\\/]+(Reports)?[\\/]*$/i, "") : "C:\\SSRS_Export";
 
@@ -94,7 +612,17 @@ function prefillLocalFolderDemo() {
 
 async function scanAndAssessLocalFolder() {
   if (!currentRun) return;
-  if (!validateRequiredInput("lf-report-folder", "Enter the root export folder containing .rdl files.")) return;
+
+  const isUploadMode = localFolderInputMode === "upload";
+  if (isUploadMode) {
+    if (localFolderQueuedFiles.length === 0) {
+      showToast("Select a folder (or switch to Folder Path to browse disk).", true);
+      document.getElementById("lf-folder-input")?.click();
+      return;
+    }
+  } else if (!validateRequiredInput("lf-report-folder", "Enter or browse to the root export folder containing .rdl files.")) {
+    return;
+  }
 
   const reportFolder = (document.getElementById("lf-report-folder")?.value || "").trim();
   const dataSourceFolder = (document.getElementById("lf-ds-folder")?.value || "").trim() || null;
@@ -112,7 +640,7 @@ async function scanAndAssessLocalFolder() {
       resetLocalRunState();
     }
 
-    // Preserve optional destination credentials entered on the right-hand card for Step 3 publish.
+    // Preserve optional destination credentials entered on Step 1 for Step 3 publish.
     const destUrl = (document.getElementById("conn-dest-url")?.value || "").trim();
     const destMode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
     const destEmail = (document.getElementById("conn-dest-email")?.value || "").trim();
@@ -133,17 +661,29 @@ async function scanAndAssessLocalFolder() {
       }
     }
 
+    const label = isUploadMode ? (localFolderSelectedLabel || "Selected Folder") : reportFolder;
     const res = await withButtonProgress(
       btn,
       "Scanning Folder...",
       "Scanning Local .RDL Folder",
-      async () => Api.discoverLocalFolder(currentRun.id, {
-        reportFolder,
-        dataSourceFolder,
-        dataSetFolder,
-        recursive: true
-      }),
-      `Scanning ${reportFolder} and evaluating compatibility rules...`
+      async () => {
+        if (isUploadMode) {
+          const formData = new FormData();
+          formData.append("sourceLabel", label);
+          localFolderQueuedFiles.forEach(item => {
+            formData.append("files", item.file, item.file.name);
+            formData.append("relativePaths", item.rel);
+          });
+          return Api.uploadLocalFolderFiles(currentRun.id, formData);
+        }
+        return Api.discoverLocalFolder(currentRun.id, {
+          reportFolder,
+          dataSourceFolder,
+          dataSetFolder,
+          recursive: true
+        });
+      },
+      `Scanning ${label} and evaluating compatibility rules...`
     );
 
     const active = await Api.getActiveRun();
@@ -318,15 +858,12 @@ async function loadSettingsView() {
     if (rulesTbody) {
       const rulesRes = await Api.getRules();
       const rules = rulesRes?.rules || rulesRes?.Rules || [];
-      rulesTbody.innerHTML = rules.length > 0
-        ? rules.map(r => `
-            <tr>
-              <td><code>${escapeHtml(r.id || r.Id)}</code></td>
-              <td><span class="pill ${(r.severity || r.Severity) === "Blocked" ? "fail" : "warn"}">${escapeHtml(r.severity || r.Severity || "Info")}</span></td>
-              <td><code>${escapeHtml(r.match || r.Match || r.element || "")}</code></td>
-              <td style="font-size:12.5px;color:var(--br-text-secondary);">${escapeHtml(r.message || r.Message || "")}</td>
-            </tr>`).join("")
-        : `<tr><td colspan="4" style="color:var(--br-text-muted);padding:12px;">No compatibility rules found.</td></tr>`;
+      studioRulesCache = rules;
+      const badgeEl = document.getElementById("rules-count-badge");
+      const totalEl = document.getElementById("rules-total-label");
+      if (badgeEl) badgeEl.textContent = String(rules.length);
+      if (totalEl) totalEl.textContent = String(rules.length);
+      renderStudioRulesTable();
     }
   } catch (err) {
     showToast("Could not load settings: " + err.message);

@@ -102,6 +102,19 @@ function bindOfficeConnectionsEvents(mode) {
   }
 
   document.getElementById(`btn-${mode}-convert`)?.addEventListener("click", () => startOfficeConversion(mode));
+
+  const logToggle = document.getElementById("btn-toggle-office-log");
+  if (logToggle && !logToggle.dataset.bound) {
+    logToggle.dataset.bound = "1";
+    logToggle.addEventListener("click", () => {
+      const box = document.getElementById("office-live-log-box");
+      if (!box) return;
+      const opening = box.style.display === "none" || !box.style.display;
+      box.style.display = opening ? "block" : "none";
+      logToggle.textContent = opening ? "Hide Logs ▴" : "Expand Logs ▾";
+      logToggle.setAttribute("aria-expanded", String(opening));
+    });
+  }
 }
 
 function addOfficeFiles(mode, fileList) {
