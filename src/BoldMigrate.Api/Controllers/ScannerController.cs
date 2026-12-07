@@ -52,7 +52,18 @@ public class ScannerController : ControllerBase
             bucket = result.Bucket.ToString(),
             blockReasonCode = result.BlockReasonCode,
             message = result.Message,
-            actions = result.Actions.Select(a => new { a.ActionCode, a.Before, a.After })
+            actions = result.Actions.Select(a => new { a.ActionCode, a.Before, a.After }),
+            featureTags = result.FeatureTags,
+            parameterCount = result.ParameterCount,
+            dataSourceNames = result.DataSourceNames,
+            sharedDataSetReferences = result.SharedDataSetReferences,
+            warnings = result.MatchedRules.Select(r => new
+            {
+                code = r.Code,
+                bucket = r.Bucket.ToString(),
+                message = r.Message,
+                article = r.Article
+            })
         });
     }
 }

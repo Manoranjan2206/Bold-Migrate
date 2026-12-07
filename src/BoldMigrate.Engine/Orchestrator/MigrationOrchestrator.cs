@@ -159,7 +159,9 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
                     ? "SAP Crystal Reports (.rpt)"
                     : sourceKind.IsOffice()
                         ? OfficeConversionService.SourceVersionFor(sourceKind)
-                        : "SSRS 2022",
+                        : sourceKind == SourceKind.LocalRdlFolder
+                            ? "Local .RDL Folder"
+                            : "SSRS 2022",
                 SourceApi = SourceApi.RestV2,
                 CredentialMode = _credStore.ActiveMode,
                 CreatedUtc = DateTime.UtcNow,
@@ -461,6 +463,251 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
         }
     }
 
+    public async Task<LocalFolderDiscoverResult> UploadLocalFolderFilesAsync(
+        Guid runId,
+        IReadOnlyList<(string RelativePath, byte[] Content)> files,
+        string? sourceLabel = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+
+        var execLock = GetExecutionLock(runId);
+        if (!await execLock.WaitAsync(0, ct))
+        {
+            throw new InvalidOperationException("Another discovery or processing task is currently running for this migration run.");
+        }
+
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var store = scope.ServiceProvider.GetRequiredService<IMigrationStore>();
+            var logger = scope.ServiceProvider.GetRequiredService<MigrationLogger>();
+            var transform = scope.ServiceProvider.GetRequiredService<TransformEngine>();
+
+            var run = await store.GetRunAsync(runId, ct) ?? throw new KeyNotFoundException("Run not found.");
+            return await UploadLocalFolderFilesCoreAsync(store, logger, transform, run, files, sourceLabel, ct);
+        }
+        finally
+        {
+            execLock.Release();
+        }
+    }
+
+    private async Task<LocalFolderDiscoverResult> UploadLocalFolderFilesCoreAsync(
+        IMigrationStore store,
+        MigrationLogger logger,
+        TransformEngine transform,
+        MigrationRun run,
+        IReadOnlyList<(string RelativePath, byte[] Content)> files,
+        string? sourceLabel,
+        CancellationToken ct)
+    {
+        var label = string.IsNullOrWhiteSpace(sourceLabel) ? "Browser Selected Folder" : sourceLabel.Trim();
+        await PrepareLocalFolderRunAsync(store, run, label, ct);
+
+        logger.Log(
+            LogLevel.Information,
+            EventCodes.DiscStart,
+            run.Id,
+            $"Staging uploaded local RDL folder items ('{label}', {files.Count} file(s)).",
+            step: 1);
+
+        var existing = await store.GetCatalogItemsAsync(run.Id, null, ct);
+        var known = new HashSet<string>(
+            existing.Select(e => $"{(int)e.ItemType}|{e.SourcePath}"),
+            StringComparer.OrdinalIgnoreCase);
+
+        var itemsToAdd = new List<CatalogItem>();
+        var recordsToAdd = new List<ReportRecord>();
+        var invalidFiles = new List<string>();
+        var dsCount = 0;
+        var dsetCount = 0;
+        var reportCount = 0;
+        var folderCount = 0;
+        var allowedExt = new[] { ".rdl", ".rsds", ".rds", ".rsd" };
+
+        var sanitized = new List<(string SafeRelative, string Extension, byte[] Content)>();
+        foreach (var (rawPath, content) in files)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!UploadPathValidator.TryResolve(rawPath, "local-folder-upload", allowedExt, out _, out var pathErr))
+            {
+                invalidFiles.Add($"{rawPath}: {pathErr}");
+                continue;
+            }
+            if (!TryValidateXmlBytes(content, out var xmlErr))
+            {
+                invalidFiles.Add($"{rawPath}: {xmlErr}");
+                logger.Log(LogLevel.Warning, EventCodes.DiscSkip, run.Id, $"Skipped invalid uploaded XML '{rawPath}': {xmlErr}", itemPath: rawPath);
+                continue;
+            }
+
+            var normalizedRel = rawPath.Replace('\\', '/').TrimStart('/');
+            sanitized.Add((normalizedRel, Path.GetExtension(normalizedRel), content));
+        }
+
+        foreach (var entry in sanitized.Where(x => x.Extension.Equals(".rsds", StringComparison.OrdinalIgnoreCase) || x.Extension.Equals(".rds", StringComparison.OrdinalIgnoreCase)))
+        {
+            var (sourcePath, parentPath, name) = BuildCatalogCoordinatesFromRelative(entry.SafeRelative, string.Empty);
+            if (!known.Add($"{(int)ItemType.DataSource}|{sourcePath}")) continue;
+            var stagedPath = await _staging.StageFileAsync(run.Id, sourcePath, entry.Content, ct);
+            itemsToAdd.Add(BuildStagedItem(run.Id, ItemType.DataSource, "local-ds", sourcePath, parentPath, name, entry.Content, stagedPath, DateTime.UtcNow));
+            dsCount++;
+        }
+
+        foreach (var entry in sanitized.Where(x => x.Extension.Equals(".rsd", StringComparison.OrdinalIgnoreCase)))
+        {
+            var (sourcePath, parentPath, name) = BuildCatalogCoordinatesFromRelative(entry.SafeRelative, string.Empty);
+            if (!known.Add($"{(int)ItemType.DataSet}|{sourcePath}")) continue;
+            var stagedPath = await _staging.StageFileAsync(run.Id, sourcePath, entry.Content, ct);
+            itemsToAdd.Add(BuildStagedItem(run.Id, ItemType.DataSet, "local-dset", sourcePath, parentPath, name, entry.Content, stagedPath, DateTime.UtcNow));
+            dsetCount++;
+        }
+
+        foreach (var entry in sanitized.Where(x => x.Extension.Equals(".rdl", StringComparison.OrdinalIgnoreCase)))
+        {
+            var (sourcePath, parentPath, name) = BuildCatalogCoordinatesFromRelative(entry.SafeRelative, string.Empty);
+            EnsureParentFolderCatalogItems(run.Id, parentPath, known, itemsToAdd, ref folderCount);
+            if (!known.Add($"{(int)ItemType.Report}|{sourcePath}")) continue;
+
+            await _staging.StageOriginalAsync(run.Id, sourcePath, entry.Content, ct);
+            var stagedPath = await _staging.StageFileAsync(run.Id, sourcePath, entry.Content, ct);
+            var item = BuildStagedItem(run.Id, ItemType.Report, "local-rdl", sourcePath, parentPath, name, entry.Content, stagedPath, DateTime.UtcNow);
+            itemsToAdd.Add(item);
+            recordsToAdd.Add(new ReportRecord
+            {
+                CatalogItemId = item.Id,
+                State = ReportState.Discovered,
+                Bucket = ReportBucket.Clean,
+                IdempotencyKey = UploadLayer.ComputeIdempotencyKey(run.Id, ItemType.Report, sourcePath)
+            });
+            reportCount++;
+        }
+
+        return await CommitLocalStagingAsync(
+            store, logger, transform, run, existing, itemsToAdd, recordsToAdd, invalidFiles,
+            label, null, null, dsCount, dsetCount, reportCount, folderCount, ct);
+    }
+
+    private static async Task PrepareLocalFolderRunAsync(IMigrationStore store, MigrationRun run, string sourceLabel, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(run.Name)
+            || run.Name.Contains("SSRS", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(run.Name, "Migration Run", StringComparison.OrdinalIgnoreCase))
+        {
+            run.Name = "Local .RDL Folder";
+        }
+        run.SourceKind = SourceKind.LocalRdlFolder;
+        run.SourceFolderPath = sourceLabel;
+        run.SourceServerUrl = sourceLabel;
+        run.SourceVersion = "Local .RDL Folder";
+        run.Status = RunStatus.Connected;
+        run.CurrentStep = 2;
+        await store.UpdateRunAsync(run, ct);
+    }
+
+    private static CatalogItem BuildStagedItem(
+        Guid runId,
+        ItemType itemType,
+        string idPrefix,
+        string sourcePath,
+        string parentPath,
+        string name,
+        byte[] bytes,
+        string stagedPath,
+        DateTime modifiedUtc) => new()
+    {
+        Id = Guid.NewGuid(),
+        RunId = runId,
+        ItemType = itemType,
+        SourcePath = sourcePath,
+        SourceItemId = $"{idPrefix}:{sourcePath}",
+        Name = name,
+        ParentPath = parentPath,
+        SizeBytes = bytes.Length,
+        ModifiedUtc = modifiedUtc,
+        StagedFilePath = stagedPath,
+        Hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()
+    };
+
+    private async Task<LocalFolderDiscoverResult> CommitLocalStagingAsync(
+        IMigrationStore store,
+        MigrationLogger logger,
+        TransformEngine transform,
+        MigrationRun run,
+        IReadOnlyList<CatalogItem> existing,
+        List<CatalogItem> itemsToAdd,
+        List<ReportRecord> recordsToAdd,
+        List<string> invalidFiles,
+        string reportFolder,
+        string? dsFolder,
+        string? dsetFolder,
+        int dsCount,
+        int dsetCount,
+        int reportCount,
+        int folderCount,
+        CancellationToken ct)
+    {
+        var totalStagedReports = existing.Count(i => i.ItemType == ItemType.Report) + reportCount;
+        if (totalStagedReports == 0)
+        {
+            run.Status = RunStatus.Draft;
+            run.CurrentStep = 1;
+            await store.UpdateRunAsync(run, ct);
+
+            var msg = invalidFiles.Count > 0
+                ? $"No valid .rdl files were found in '{reportFolder}' ({invalidFiles.Count} file(s) failed validation)."
+                : $"No .rdl files were found in '{reportFolder}'.";
+
+            return new LocalFolderDiscoverResult
+            {
+                Success = false,
+                RunId = run.Id,
+                ReportFolder = reportFolder,
+                DataSourceFolder = dsFolder,
+                DataSetFolder = dsetFolder,
+                InvalidFiles = invalidFiles,
+                Message = msg
+            };
+        }
+
+        if (itemsToAdd.Count > 0)
+        {
+            await store.AddCatalogItemsAsync(itemsToAdd, ct);
+        }
+        foreach (var rec in recordsToAdd)
+        {
+            await store.AddReportRecordAsync(rec, ct);
+        }
+
+        run.Status = RunStatus.Discovered;
+        await store.UpdateRunAsync(run, ct);
+
+        logger.Log(
+            LogLevel.Information,
+            "DISC-COMPLETE",
+            run.Id,
+            $"Local folder scan complete. Staged {reportCount} report(s), {dsCount} data source(s), {dsetCount} dataset(s).",
+            step: 2);
+
+        await RunCheckCoreAsync(store, logger, transform, run, ct);
+
+        return new LocalFolderDiscoverResult
+        {
+            Success = true,
+            RunId = run.Id,
+            ReportFolder = reportFolder,
+            DataSourceFolder = dsFolder,
+            DataSetFolder = dsetFolder,
+            DiscoveredReports = totalStagedReports,
+            DiscoveredDataSources = existing.Count(i => i.ItemType == ItemType.DataSource) + dsCount,
+            DiscoveredDataSets = existing.Count(i => i.ItemType == ItemType.DataSet) + dsetCount,
+            DiscoveredFolders = existing.Count(i => i.ItemType == ItemType.Folder) + folderCount,
+            InvalidFiles = invalidFiles,
+            Message = $"Staged {totalStagedReports} report(s) from '{reportFolder}' and completed compatibility assessment."
+        };
+    }
+
     private async Task<LocalFolderDiscoverResult> DiscoverLocalFolderCoreAsync(
         IMigrationStore store,
         MigrationLogger logger,
@@ -469,8 +716,12 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
         LocalFolderDiscoverRequest request,
         CancellationToken ct)
     {
+        var reportFolder = !string.IsNullOrWhiteSpace(request.ReportFolder)
+            ? request.ReportFolder
+            : request.FolderPath ?? string.Empty;
+
         var validatedReportFolder = LocalFolderGuard.ValidateFolderPath(
-            request.ReportFolder,
+            reportFolder,
             nameof(request.ReportFolder),
             _settings.AllowedLocalFolderRoots);
         if (!Directory.Exists(validatedReportFolder))
@@ -512,19 +763,7 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             validatedDsetFolder = FindAllowedSiblingFolder(validatedReportFolder, "Datasets", "DataSets");
         }
 
-        if (string.IsNullOrWhiteSpace(run.Name)
-            || run.Name.Contains("SSRS", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(run.Name, "Migration Run", StringComparison.OrdinalIgnoreCase))
-        {
-            run.Name = "Local .RDL Folder";
-        }
-        run.SourceKind = SourceKind.LocalRdlFolder;
-        run.SourceFolderPath = validatedReportFolder;
-        run.SourceServerUrl = validatedReportFolder;
-        run.SourceVersion = "Local .RDL Folder";
-        run.Status = RunStatus.Connected;
-        run.CurrentStep = 2;
-        await store.UpdateRunAsync(run, ct);
+        await PrepareLocalFolderRunAsync(store, run, validatedReportFolder, ct);
 
         logger.Log(
             LogLevel.Information,
@@ -681,65 +920,9 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             reportCount++;
         }
 
-        var totalStagedReports = existing.Count(i => i.ItemType == ItemType.Report) + reportCount;
-        if (totalStagedReports == 0)
-        {
-            // Keep clean Draft state when nothing could be staged so the UI reflects "Not started" honestly.
-            run.Status = RunStatus.Draft;
-            run.CurrentStep = 1;
-            await store.UpdateRunAsync(run, ct);
-
-            var msg = invalidFiles.Count > 0
-                ? $"No valid .rdl files were found in '{validatedReportFolder}' ({invalidFiles.Count} file(s) failed XML validation)."
-                : $"No .rdl files were found in '{validatedReportFolder}'.";
-
-            return new LocalFolderDiscoverResult
-            {
-                Success = false,
-                RunId = run.Id,
-                ReportFolder = validatedReportFolder,
-                DataSourceFolder = validatedDsFolder,
-                DataSetFolder = validatedDsetFolder,
-                InvalidFiles = invalidFiles,
-                Message = msg
-            };
-        }
-
-        if (itemsToAdd.Count > 0)
-        {
-            await store.AddCatalogItemsAsync(itemsToAdd, ct);
-        }
-        foreach (var rec in recordsToAdd)
-        {
-            await store.AddReportRecordAsync(rec, ct);
-        }
-
-        run.Status = RunStatus.Discovered;
-        await store.UpdateRunAsync(run, ct);
-
-        logger.Log(
-            LogLevel.Information,
-            "DISC-COMPLETE",
-            run.Id,
-            $"Local folder scan complete. Staged {reportCount} report(s), {dsCount} data source(s), {dsetCount} dataset(s).",
-            step: 2);
-
-        await RunCheckCoreAsync(store, logger, transform, run, ct);
-
-        return new LocalFolderDiscoverResult
-        {
-            Success = true,
-            RunId = run.Id,
-            ReportFolder = validatedReportFolder,
-            DataSourceFolder = validatedDsFolder,
-            DataSetFolder = validatedDsetFolder,
-            DiscoveredReports = totalStagedReports,
-            DiscoveredDataSources = existing.Count(i => i.ItemType == ItemType.DataSource) + dsCount,
-            DiscoveredDataSets = existing.Count(i => i.ItemType == ItemType.DataSet) + dsetCount,
-            DiscoveredFolders = existing.Count(i => i.ItemType == ItemType.Folder) + folderCount,
-            InvalidFiles = invalidFiles,
-            Message = $"Scanned {totalStagedReports} report(s) from '{validatedReportFolder}' and completed compatibility assessment."
-        };
+        return await CommitLocalStagingAsync(
+            store, logger, transform, run, existing, itemsToAdd, recordsToAdd, invalidFiles,
+            validatedReportFolder, validatedDsFolder, validatedDsetFolder, dsCount, dsetCount, reportCount, folderCount, ct);
     }
 
     private string? FindAllowedSiblingFolder(string reportFolder, params string[] names)
@@ -783,17 +966,31 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             }
 
             bytes = File.ReadAllBytes(filePath);
-            if (bytes.Length == 0)
-            {
-                error = "File is empty.";
-                return false;
-            }
+            return TryValidateXmlBytes(bytes, out error);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            error = ex.Message;
+            return false;
+        }
+    }
 
+    private static bool TryValidateXmlBytes(byte[] bytes, out string error)
+    {
+        error = string.Empty;
+        if (bytes.Length == 0)
+        {
+            error = "File is empty.";
+            return false;
+        }
+
+        try
+        {
             // Enforce XXE-prohibited XML parsing before staging into the run catalog.
             SafeXml.LoadBytes(bytes);
             return true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             error = ex.Message;
             return false;
@@ -806,8 +1003,16 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
         string prefix)
     {
         var rel = Path.GetRelativePath(rootFolder, filePath).Replace('\\', '/');
-        var ext = Path.GetExtension(rel);
-        var relNoExt = string.IsNullOrEmpty(ext) ? rel : rel[..^ext.Length];
+        return BuildCatalogCoordinatesFromRelative(rel, prefix);
+    }
+
+    private static (string SourcePath, string ParentPath, string Name) BuildCatalogCoordinatesFromRelative(
+        string rel,
+        string prefix)
+    {
+        var normalizedRel = rel.Replace('\\', '/').TrimStart('/');
+        var ext = Path.GetExtension(normalizedRel);
+        var relNoExt = string.IsNullOrEmpty(ext) ? normalizedRel : normalizedRel[..^ext.Length];
         var combined = string.IsNullOrEmpty(prefix)
             ? "/" + relNoExt.TrimStart('/')
             : prefix.TrimEnd('/') + "/" + relNoExt.TrimStart('/');

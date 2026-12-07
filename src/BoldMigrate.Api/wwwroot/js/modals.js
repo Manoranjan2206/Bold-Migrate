@@ -121,7 +121,7 @@ function bindModalAccessibility() {
     }
   });
 
-  ["modal-delete-reports", "modal-render-logs", "modal-rdl-diff", "modal-visual-compare"].forEach(id => {
+  ["modal-delete-reports", "modal-render-logs", "modal-rdl-diff", "modal-visual-compare", "modal-snapshot-zoom"].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.addEventListener("click", (ev) => {
@@ -130,8 +130,61 @@ function bindModalAccessibility() {
       else if (id === "modal-render-logs") closeRenderLogsModal();
       else if (id === "modal-rdl-diff") closeRdlDiffModal();
       else if (id === "modal-visual-compare") closeVisualCompareModal();
+      else if (id === "modal-snapshot-zoom") closeSnapshotZoom();
     });
   });
+
+  // Delete Reports Modal controls
+  document.getElementById("btn-del-modal-close")?.addEventListener("click", closeDeleteReportsModal);
+  document.getElementById("btn-del-cancel")?.addEventListener("click", closeDeleteReportsModal);
+  ["del-scope-all", "del-scope-section", "del-scope-selected"].forEach(id => {
+    document.getElementById(id)?.addEventListener("change", toggleDeleteScopeView);
+  });
+  document.getElementById("btn-del-sec-all")?.addEventListener("click", () => toggleAllDeleteSections(true));
+  document.getElementById("btn-del-sec-none")?.addEventListener("click", () => toggleAllDeleteSections(false));
+  document.getElementById("btn-del-confirm")?.addEventListener("click", executeDeleteReports);
+
+  // Interactive Viewer & Designer (15.1.17)
+  document.getElementById("btn-viewer-mode-live")?.addEventListener("click", () => setInteractiveViewerDataMode(false));
+  document.getElementById("btn-viewer-mode-sample")?.addEventListener("click", () => setInteractiveViewerDataMode(true));
+  document.getElementById("btn-viewer-fallback-sample")?.addEventListener("click", () => setInteractiveViewerDataMode(true));
+  document.getElementById("btn-viewer-to-designer")?.addEventListener("click", switchViewerToDesigner);
+  document.getElementById("btn-close-viewer")?.addEventListener("click", closeInteractiveViewer);
+  document.getElementById("viewer-sample-rows")?.addEventListener("input", (ev) => onSampleRowsInput(ev.target.value));
+  document.getElementById("btn-viewer-regen-sample")?.addEventListener("click", regenerateSampleData);
+  document.getElementById("btn-viewer-dl-json")?.addEventListener("click", () => downloadSampleData("json"));
+  document.getElementById("btn-viewer-dl-csv")?.addEventListener("click", () => downloadSampleData("csv"));
+  document.getElementById("btn-close-designer")?.addEventListener("click", closeInteractiveDesigner);
+
+  // Render Error Logs, Snapshot Zoom & RDL Diff Modals
+  document.getElementById("btn-close-render-logs")?.addEventListener("click", closeRenderLogsModal);
+  document.getElementById("btn-close-render-logs-footer")?.addEventListener("click", closeRenderLogsModal);
+  document.getElementById("btn-close-snapshot-zoom")?.addEventListener("click", closeSnapshotZoom);
+  document.getElementById("btn-close-rdl-diff")?.addEventListener("click", closeRdlDiffModal);
+  document.getElementById("btn-rdl-diff-close-footer")?.addEventListener("click", closeRdlDiffModal);
+  document.getElementById("btn-rdl-flag")?.addEventListener("click", () => {
+    if (typeof flagReportReview === "function") flagReportReview();
+  });
+  document.getElementById("btn-rdl-approve")?.addEventListener("click", () => {
+    if (typeof approveReportValidation === "function") approveReportValidation();
+  });
+
+  // Screen 4: Compare Modal static controls
+  document.getElementById("btn-cmp-back")?.addEventListener("click", closeVisualCompareModal);
+  document.getElementById("btn-cmp-close")?.addEventListener("click", closeVisualCompareModal);
+  document.getElementById("btn-cmp-footer-close")?.addEventListener("click", closeVisualCompareModal);
+  document.getElementById("btn-cmp-open-viewer")?.addEventListener("click", openActiveCompareInViewer);
+  document.getElementById("btn-cmp-footer-viewer")?.addEventListener("click", openActiveCompareInViewer);
+  document.getElementById("btn-cmp-open-designer")?.addEventListener("click", openActiveCompareInDesigner);
+  document.getElementById("btn-cmp-footer-designer")?.addEventListener("click", openActiveCompareInDesigner);
+  document.getElementById("btn-cmp-approve")?.addEventListener("click", () => decideActiveCompareReport(true));
+  document.getElementById("btn-cmp-flag")?.addEventListener("click", () => decideActiveCompareReport(false));
+  document.getElementById("cmp-ref-file")?.addEventListener("change", loadCompareReferenceFile);
+  document.getElementById("btn-cmp-ssrs-snap")?.addEventListener("click", retryCaptureSourceSnapshot);
+  document.getElementById("cmp-swipe-range")?.addEventListener("input", (ev) => onCompareSliderInput(ev.target.value));
+  document.getElementById("cmp-tolerance")?.addEventListener("change", recomputeVisualPixelDiff);
+  document.getElementById("btn-cmp-zoom-fit")?.addEventListener("click", () => setCompareZoom("fit"));
+  document.getElementById("btn-cmp-zoom-100")?.addEventListener("click", () => setCompareZoom("100"));
 }
 
 function confirmRescanModal(poll) {
@@ -341,7 +394,7 @@ async function executeDeleteReports() {
     statusEl.style.background = "var(--br-info-bg)";
     statusEl.style.color = "var(--br-info-text)";
     statusEl.style.border = "1px solid var(--br-info-border)";
-    statusEl.innerHTML = `<strong>Processing:</strong> Deleting ${scopeMsg} from Bold Reports destination...`;
+    statusEl.innerHTML = `<strong>Processing:</strong> Deleting ${escapeHtml(scopeMsg)} from Bold Reports destination...`;
   }
 
   try {
@@ -772,10 +825,10 @@ async function loadServerUploadedReports() {
           <td><code>${escapeHtml(cat)}</code></td>
           <td><span class="pill ok">Uploaded</span></td>
           <td style="text-align:right;white-space:nowrap;">
-            <button class="btn2 btn-sm" data-srv-action="viewer" data-report-id="${r.id}" title="View directly on destination Bold Reports Server">
+            <button class="btn2 btn-sm" data-srv-action="viewer" data-report-id="${escapeHtml(r.id)}" title="View directly on destination Bold Reports Server">
               View on Server
             </button>
-            <button class="btn btn-sm" data-srv-action="designer" data-report-id="${r.id}" style="margin-left:6px;" title="Edit directly on destination Bold Reports Server">
+            <button class="btn btn-sm" data-srv-action="designer" data-report-id="${escapeHtml(r.id)}" style="margin-left:6px;" title="Edit directly on destination Bold Reports Server">
               Edit on Server
             </button>
           </td>
@@ -903,6 +956,30 @@ function bindVisualCompareDelegation() {
     if (fBtn) {
       __cmpFidelityFilter = fBtn.dataset.cmpFidelityFilter || "all";
       renderReportFidelityLedger();
+      return;
+    }
+    const aiAction = ev.target.closest("[data-ai-verdict-action]");
+    if (aiAction) {
+      const act = aiAction.dataset.aiVerdictAction;
+      if (act === "settings") {
+        closeVisualCompareModal();
+        if (typeof openSettingsModal === "function") openSettingsModal("ai");
+      } else if (act === "rerun") {
+        loadAiVisualVerdict(true);
+      }
+      return;
+    }
+    const cryAiAction = ev.target.closest("[data-cmp-crystal-ai-action]");
+    if (cryAiAction) {
+      const act = cryAiAction.dataset.cmpCrystalAiAction;
+      if (act === "settings") {
+        closeVisualCompareModal();
+        if (typeof openSettingsModal === "function") openSettingsModal("ai");
+      } else if (act === "recover" && __cmpActiveReportId && typeof runCrystalAiRecovery === "function") {
+        runCrystalAiRecovery([__cmpActiveReportId]).then(() => loadCompareCrystalAiPanel(true));
+      } else if (act === "refresh") {
+        loadCompareCrystalAiPanel(true);
+      }
     }
   });
 
@@ -930,7 +1007,8 @@ function renderCompareLayerBar() {
   const pills = document.getElementById("cmp-layer-pills");
   if (!bar || !pills) return;
 
-  const isVisualTab = ["swipe", "side", "diff"].includes(document.querySelector("#cmp-mode-chips .chip.active")?.id?.replace("cmp-mode-", "") || "swipe");
+  const mode = document.querySelector("#cmp-mode-chips .chip.active")?.id?.replace("cmp-mode-", "") || "swipe";
+  const isVisualTab = ["swipe", "side", "diff", "ai"].includes(mode);
   if (!isVisualTab || !isCrystalRun() || __cmpVisualPairs.length === 0) {
     bar.style.display = "none";
     return;
@@ -942,6 +1020,33 @@ function renderCompareLayerBar() {
   ).join("");
 }
 
+function syncAiComparePreview() {
+  const pair = __cmpVisualPairs.find(p => p.id === __cmpActivePairId) || __cmpVisualPairs[0] || null;
+  const crystal = typeof isCrystalRun === "function" && isCrystalRun();
+  const titleEl = document.getElementById("cmp-ai-panel-title");
+  const badgeEl = document.getElementById("cmp-ai-panel-badge");
+  const leftEl = document.getElementById("cmp-ai-left-label");
+  const rightEl = document.getElementById("cmp-ai-right-label");
+  const bImg = document.getElementById("cmp-ai-before-img");
+  const aImg = document.getElementById("cmp-ai-after-img");
+
+  const leftLabel = pair?.leftLabel || (crystal ? "Crystal Render (.RPT)" : "Source (SSRS Viewer)");
+  const rightLabel = pair?.rightLabel || "Migrated (Bold Reports)";
+  if (titleEl) titleEl.textContent = `${leftLabel} vs ${rightLabel}`;
+  if (badgeEl) badgeEl.textContent = pair?.label || (crystal ? "Crystal AI Check" : "SSRS Viewer Check");
+  if (leftEl) leftEl.textContent = leftLabel;
+  if (rightEl) rightEl.textContent = rightLabel;
+
+  if (bImg) {
+    if (__cmpBeforeSrc) bImg.src = __cmpBeforeSrc;
+    else bImg.removeAttribute("src");
+  }
+  if (aImg) {
+    if (__cmpAfterSrc) aImg.src = __cmpAfterSrc;
+    else aImg.removeAttribute("src");
+  }
+}
+
 function selectCompareVisualPair(pairId) {
   const pair = __cmpVisualPairs.find(p => p.id === pairId) || __cmpVisualPairs[0];
   if (!pair) return;
@@ -950,8 +1055,12 @@ function selectCompareVisualPair(pairId) {
   __cmpAfterSrc = pair.afterSrc || "";
   setComparePairLabels(pair.leftLabel, pair.rightLabel);
   renderCompareLayerBar();
-  if (__cmpBeforeSrc && __cmpAfterSrc) {
+  syncAiComparePreview();
+  if (__cmpAfterSrc) {
     loadCompareImages(__cmpBeforeSrc, __cmpAfterSrc, pair.id !== "playwright");
+  }
+  if (activeCompareMode() === "ai") {
+    loadAiVisualVerdict(false);
   }
 }
 
@@ -991,16 +1100,22 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
   document.querySelectorAll("#modal-visual-compare .cmp-ssrs-only").forEach(el => {
     el.style.display = convertedRun ? "none" : "inline-flex";
   });
-  // Crystal, Word and PowerPoint runs share the AI restructure tab: it edits the converter's RDL.
+  // Crystal, Word and PowerPoint runs share the AI restructure tab removed in edfa9e0;
+  // all converted runs expose the Fidelity Ledger chip.
   document.querySelectorAll("#modal-visual-compare .cmp-converted-only").forEach(el => {
     el.style.display = convertedRun ? "inline-flex" : "none";
   });
-  // Office runs keep a fidelity ledger but produce none of the Crystal design/preview/evidence
-  // artifacts, so only the Fidelity chip is revealed for them (the Conversion group heading is
-  // converted-only, so it is already showing).
-  if (officeRun) {
-    const fidelityChip = document.getElementById("cmp-mode-fidelity");
-    if (fidelityChip) fidelityChip.style.display = "inline-flex";
+  const fidelityChip = document.getElementById("cmp-mode-fidelity");
+  if (fidelityChip) fidelityChip.style.display = convertedRun ? "inline-flex" : "none";
+
+  const convPill = document.getElementById("cmp-conversion-pill");
+  if (convPill) {
+    if (convertedRun && libRec?.conversionRate != null) {
+      convPill.style.display = "inline-flex";
+      convPill.textContent = `${Number(libRec.conversionRate).toFixed(1).replace(/\.0$/, "")}% fidelity`;
+    } else {
+      convPill.style.display = "none";
+    }
   }
   const ssrsSnapBtn = document.getElementById("btn-cmp-ssrs-snap");
   if (ssrsSnapBtn) ssrsSnapBtn.style.display = convertedRun ? "none" : "inline-flex";
@@ -1064,20 +1179,26 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
         });
       }
     } catch { }
-  } else if (r.screenshotUrl && !officeRun) {
+  } else if (r.screenshotUrl) {
     __cmpVisualPairs.push({
       id: "playwright",
-      label: "Browser Render",
-      leftLabel: "Source (SSRS)",
+      label: "Rendered Preview",
+      leftLabel: officeRun ? "Reference PNG (Optional)" : "Source (SSRS)",
       rightLabel: "Migrated (Bold Reports)",
-      beforeSrc: `/api/migration/runs/${currentRun.id}/screenshots/${reportId}/source.png${refreshSource ? `?refresh=true&t=${Date.now()}` : `?t=${valRenderVersion}`}`,
+      beforeSrc: officeRun ? "" : `/api/migration/runs/${currentRun.id}/screenshots/${reportId}/source.png${refreshSource ? `?refresh=true&t=${Date.now()}` : `?t=${valRenderVersion}`}`,
       afterSrc: `${r.screenshotUrl}?t=${valRenderVersion}`
     });
   }
 
+  const hasRenderPairForAi = __cmpVisualPairs.some(p => p.beforeSrc && p.afterSrc);
+  const showVisualAi = crystalRun || !officeRun || hasRenderPairForAi;
+  document.querySelectorAll("#modal-visual-compare .cmp-ai-visual").forEach(el => {
+    el.style.display = showVisualAi ? "inline-flex" : "none";
+  });
+
   const defaultMode = initialMode
     || (__cmpVisualPairs.length > 0
-      ? (crystalRun && !crystalHasPreviewPair && crystalHasDesignerPair ? "crystal-design" : "swipe")
+      ? (crystalRun && !crystalHasPreviewPair && crystalHasDesignerPair ? "crystal-design" : (officeRun ? "side" : "swipe"))
       : (officeRun ? "fidelity" : "crystal-design"));
 
   if (__cmpVisualPairs.length > 0) {
@@ -1086,8 +1207,9 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
     __cmpAfterSrc = "";
     __cmpBeforeSrc = "";
     __cmpActivePairId = "";
-    setComparePairLabels("Source", "Migrated (Bold Reports)");
+    setComparePairLabels(crystalRun ? "Crystal Render" : "Source", "Migrated (Bold Reports)");
     renderCompareLayerBar();
+    syncAiComparePreview();
     const afterImg = document.getElementById("cmp-after-img");
     const beforeImg = document.getElementById("cmp-before-img");
     const sideAfter = document.getElementById("cmp-side-after");
@@ -1100,7 +1222,11 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
     if (sideBefore) sideBefore.removeAttribute("src");
     if (noticeEl) {
       noticeEl.style.display = "block";
-      noticeEl.innerHTML = "No side-by-side preview images captured for this report yet. See the <strong>Design</strong>, <strong>Preview pages</strong>, <strong>Fidelity ledger</strong> and <strong>Evidence</strong> tabs under Conversion.";
+      noticeEl.innerHTML = crystalRun
+        ? "No side-by-side preview images captured for this report yet. Inspect <strong>Crystal AI Recovery</strong>, <strong>Fidelity Ledger</strong>, or <strong>Evidence</strong>, or run Step 2 visual verification."
+        : (officeRun
+          ? "No Playwright preview captured for this report yet. Run <strong>Validate</strong> on Step 2 to capture a Bold Reports preview, or inspect <strong>Fidelity Ledger</strong> and <strong>RDL XML Diff</strong>."
+          : "Run Step 2 visual verification to capture a Bold Reports snapshot for side-by-side comparison.");
     }
     if (pillEl) {
       if (libRec?.conversionVerdict) {
@@ -1117,11 +1243,150 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
   }
 
   setCompareMode(defaultMode);
+  setCompareZoom("fit");
   onCompareSliderInput(50);
   const rangeEl = document.getElementById("cmp-swipe-range");
   if (rangeEl) rangeEl.value = "50";
 
   if (modal) modal.style.display = "flex";
+}
+
+function setCompareZoom(zoomMode) {
+  const is100 = zoomMode === "100";
+  document.getElementById("btn-cmp-zoom-fit")?.classList.toggle("active", !is100);
+  document.getElementById("btn-cmp-zoom-100")?.classList.toggle("active", is100);
+  document.querySelectorAll("#cmp-pane-swipe .cmp-stage, #cmp-pane-side .cmp-stage, #cmp-pane-diff .cmp-stage").forEach(el => {
+    el.classList.toggle("is-zoom-100", is100);
+  });
+}
+
+async function decideActiveCompareReport(approved) {
+  if (!currentRun || !__cmpActiveReportId) return;
+  const repId = __cmpActiveReportId;
+  try {
+    if (approved) {
+      await Api.approveReport(currentRun.id, repId, "Approved via Screen 4 Compare Studio");
+      showToast("Report approved for migration.");
+    } else {
+      await Api.flagReport(currentRun.id, repId, "Flagged for Designer review via Compare Studio");
+      showToast("Report flagged for Designer review.");
+    }
+    closeVisualCompareModal();
+    if (typeof refreshLibraryState === "function") await refreshLibraryState();
+  } catch (err) {
+    showToast(`Could not update report decision: ${err.message}`, true);
+  }
+}
+
+async function loadCompareXmlDiff() {
+  if (!currentRun || !__cmpActiveReportId) return;
+  const reportId = __cmpActiveReportId;
+  const origEl = document.getElementById("cmp-xml-original");
+  const xfrmEl = document.getElementById("cmp-xml-transformed");
+  const leftTitle = document.getElementById("cmp-xml-left-title");
+  const rightTitle = document.getElementById("cmp-xml-right-title");
+
+  if (leftTitle) {
+    leftTitle.textContent = isCrystalRun()
+      ? "Source Crystal (.rpt)"
+      : isOfficeRun() ? `Source Office (${getConvertedSourceExtLabel()})` : "Original Source RDL";
+  }
+  if (rightTitle) {
+    rightTitle.textContent = isConvertedRun() ? "Converted Bold Reports RDL" : "Transformed / Staged RDL";
+  }
+  if (origEl) origEl.textContent = "Loading RDL...";
+  if (xfrmEl) xfrmEl.textContent = "Loading RDL...";
+
+  try {
+    const data = rdlCache[reportId] || await Api.getReportRdl(currentRun.id, reportId);
+    rdlCache[reportId] = data;
+    if (__cmpActiveReportId !== reportId) return;
+    if (origEl) {
+      origEl.textContent = data.originalRdl
+        || (isCrystalRun()
+          ? "Source report is a Crystal Reports (.rpt) binary. Inspect Extraction XML & Ledgers in the Evidence tab; converted RDL 2016 is shown on the right."
+          : isOfficeRun()
+            ? `Source file is an Office ${getConvertedSourceExtLabel()} binary, which has no RDL representation; converted RDL 2016 is shown on the right.`
+            : "Original SSRS RDL is not available in staging.");
+    }
+    if (xfrmEl) {
+      xfrmEl.textContent = data.transformedRdl || "No transformed RDL recorded yet.";
+    }
+  } catch (err) {
+    if (origEl) origEl.textContent = `Error loading RDL: ${err.message}`;
+    if (xfrmEl) xfrmEl.textContent = "";
+  }
+}
+
+async function loadCompareCrystalAiPanel(force = false) {
+  const host = document.getElementById("cmp-crystal-ai-body");
+  if (!host || !currentRun || !__cmpActiveReportId) return;
+  if (!isCrystalRun()) {
+    host.innerHTML = buildAiNotice("Crystal AI Recovery applies to Crystal (.rpt) runs only.", "", false);
+    return;
+  }
+  if (host.dataset.loadedFor === __cmpActiveReportId && !force) return;
+
+  const reportId = __cmpActiveReportId;
+  host.innerHTML = `<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;"><span class="bm-spin"></span> Checking Crystal AI recovery status...</div>`;
+  try {
+    const status = await Api.getCrystalAiRecoverStatus(currentRun.id);
+    if (__cmpActiveReportId !== reportId) return;
+    host.dataset.loadedFor = reportId;
+    const list = Array.isArray(status?.recoverable) ? status.recoverable : [];
+    const item = list.find(x => x.reportId === reportId);
+    const configured = !!status?.configured;
+    const providerLabel = status?.model ? `${status.provider} (${status.model})` : (status?.provider || "AI");
+
+    if (!configured) {
+      host.innerHTML = `
+        <div class="note note-warn">
+          <strong>AI Provider Key Not Configured</strong>
+          <div style="margin-top:4px;font-size:12.5px;">${escapeHtml(status?.reason || "Add an Anthropic, OpenAI, Gemini, or Azure OpenAI key in Studio Settings -> AI Providers to run Crystal AI Recovery.")}</div>
+          <div style="margin-top:10px;"><button type="button" class="btn2 btn-sm" data-cmp-crystal-ai-action="settings">Configure AI Provider →</button></div>
+        </div>`;
+      return;
+    }
+
+    if (status?.running) {
+      host.innerHTML = `
+        <div class="note">
+          <span class="bm-spin"></span> <strong>Crystal AI Recovery is currently running (${escapeHtml(providerLabel)})...</strong>
+          <div style="margin-top:8px;"><button type="button" class="btn2 btn-sm" data-cmp-crystal-ai-action="refresh">↻ Refresh Status</button></div>
+        </div>`;
+      return;
+    }
+
+    if (!item) {
+      host.innerHTML = `
+        <div class="note">
+          <span class="pill ok">No Failed / Missed Recovery Needed</span>
+          <div style="margin-top:6px;font-size:12.5px;">This report is not flagged as failed or missing items in Crystal AI Recovery. You can still inspect the Fidelity Ledger or edit it in Designer.</div>
+        </div>`;
+      return;
+    }
+
+    host.innerHTML = `
+      <div class="card" style="padding:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <div>
+            <strong>${escapeHtml(item.name || "Crystal Report")}</strong>
+            <div class="mono" style="font-size:11.5px;color:var(--br-text-muted);">${escapeHtml(item.path || "")}</div>
+          </div>
+          <span class="pill ${item.kind === "failed" ? "fail" : "warn"}">${escapeHtml(item.kind === "failed" ? "Conversion Failed" : "Partial / Missed Constructs")}</span>
+        </div>
+        <div style="font-size:12.5px;color:var(--br-text-secondary);margin-bottom:12px;">
+          Active provider: <strong>${escapeHtml(providerLabel)}</strong> · No Designer PNGs are sent to the model.
+          ${item.summary ? `<div style="margin-top:4px;">${escapeHtml(item.summary)}</div>` : ""}
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button type="button" class="btn2 btn-sm" data-cmp-crystal-ai-action="refresh">↻ Refresh</button>
+          <button type="button" class="btn-cobalt btn-sm" data-cmp-crystal-ai-action="recover">Resolve This Report with AI →</button>
+        </div>
+      </div>`;
+  } catch (err) {
+    host.innerHTML = buildAiNotice("Could not check Crystal AI Recovery status.", err?.message || "Unknown error", true);
+  }
 }
 
 function closeVisualCompareModal() {
@@ -1157,16 +1422,19 @@ function activeCompareMode() {
 }
 
 function setCompareMode(mode) {
-  const modes = ["swipe", "side", "diff", "ai", "data", "crystal-design", "crystal-preview", "fidelity", "evidence"];
+  const modes = ["swipe", "side", "diff", "ai", "crystal-ai", "fidelity", "xml", "data", "crystal-design", "crystal-preview", "evidence"];
   for (const m of modes) {
     const pane = document.getElementById(`cmp-pane-${m}`);
     const btn = document.getElementById(`cmp-mode-${m}`);
     if (pane) pane.style.display = m === mode ? "block" : "none";
     if (btn) btn.classList.toggle("active", m === mode);
   }
+  const zoomBar = document.getElementById("cmp-zoom-bar");
+  if (zoomBar) zoomBar.style.display = COMPARE_IMAGE_MODES.includes(mode) ? "flex" : "none";
+
   renderCompareLayerBar();
   const noticeEl = document.getElementById("cmp-source-notice");
-  if (noticeEl && ["crystal-design", "crystal-preview", "fidelity", "evidence"].includes(mode)) {
+  if (noticeEl && ["crystal-design", "crystal-preview", "crystal-ai", "fidelity", "xml", "evidence"].includes(mode)) {
     noticeEl.style.display = "none";
   } else if (noticeEl && !__cmpAfterSrc && !["data"].includes(mode)) {
     noticeEl.style.display = "block";
@@ -1174,7 +1442,11 @@ function setCompareMode(mode) {
     noticeEl.style.display = COMPARE_IMAGE_MODES.includes(mode) ? "block" : "none";
   }
 
-  if (mode === "ai") loadAiVisualVerdict();
+  if (mode === "ai") {
+    syncAiComparePreview();
+    loadAiVisualVerdict();
+  } else if (mode === "crystal-ai") loadCompareCrystalAiPanel();
+  else if (mode === "xml") loadCompareXmlDiff();
   else if (mode === "data") loadDataDiff();
   else if (mode === "crystal-design") loadCrystalDesignComparison();
   else if (mode === "crystal-preview") loadCrystalPreviewComparison();
@@ -1182,14 +1454,16 @@ function setCompareMode(mode) {
   else if (mode === "evidence") loadCrystalEvidenceTab();
 }
 
-// A vision model's judgement of the two renders. On demand only: opening the tab reads whatever
-// verdict is cached, and nothing contacts a provider until the operator presses the button.
+// A vision model's judgement of the two renders. On demand only for SSRS Viewer renders (!isConvertedRun()):
+// converted runs (Crystal, Word, PowerPoint) must never call ai-visual-verdict.
 async function loadAiVisualVerdict(force = false) {
   const host = document.getElementById("cmp-ai-body");
   if (!host || !currentRun || !__cmpActiveReportId) return;
-  if (host.dataset.loadedFor === __cmpActiveReportId && !force) return;
+  const cacheKey = `${__cmpActiveReportId}:${__cmpActivePairId || "default"}`;
+  if (host.dataset.loadedFor === cacheKey && !force) return;
 
   const reportId = __cmpActiveReportId;
+  const pairId = __cmpActivePairId || null;
 
   host.innerHTML = force
     ? '<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">'
@@ -1199,8 +1473,8 @@ async function loadAiVisualVerdict(force = false) {
   let data;
   try {
     data = force
-      ? await Api.runAiVisualVerdict(currentRun.id, reportId, true)
-      : await Api.getAiVisualVerdict(currentRun.id, reportId);
+      ? await Api.runAiVisualVerdict(currentRun.id, reportId, true, pairId)
+      : await Api.getAiVisualVerdict(currentRun.id, reportId, pairId);
   } catch (err) {
     host.innerHTML = buildAiNotice("Could not reach the review service.", err?.message || "Unknown error", true);
     return;
@@ -1209,14 +1483,14 @@ async function loadAiVisualVerdict(force = false) {
   // Guard against a slow response landing after the operator moved to another report.
   if (__cmpActiveReportId !== reportId) return;
 
-  host.dataset.loadedFor = reportId;
+  host.dataset.loadedFor = `${reportId}:${__cmpActivePairId || "default"}`;
   host.innerHTML = buildAiVerdictHtml(data);
 }
 
 // The settings dialog sits under the compare dialog, so the compare view closes first.
 function aiSettingsButton() {
   return '<div style="margin-top:10px;"><button type="button" class="btn2 btn-sm" '
-    + 'onclick="closeVisualCompareModal(); openSettingsModal(&quot;ai&quot;)">Add an AI provider key</button></div>';
+    + 'data-ai-verdict-action="settings">Add an AI provider key</button></div>';
 }
 
 function buildAiNotice(title, detail, warn) {
@@ -1227,12 +1501,18 @@ function buildAiNotice(title, detail, warn) {
 
 function aiReviewButton(label) {
   return '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">'
-    + '<button type="button" class="btn btn-ghost" onclick="loadAiVisualVerdict(true)">'
+    + '<button type="button" class="btn btn-ghost" data-ai-verdict-action="rerun">'
     + escapeHtml(label) + "</button></div>";
 }
 
 function buildAiVerdictHtml(d) {
   if (!d || d.available === false) {
+    if (d && d.hasImages === false) {
+      return buildAiNotice(
+        "Both renders are required.",
+        d.reason || "Capture or convert both renders before running AI visual comparison.",
+        false);
+    }
     if (d && d.configured === false) {
       return buildAiNotice(
         "No AI provider is configured.",
@@ -1495,7 +1775,7 @@ function buildDataDiffHtml(d) {
         <table><thead><tr><th>Row</th><th>Column</th><th>SSRS</th><th>Staged</th></tr></thead><tbody>
         ${d.cellDifferences.map(c => `
           <tr>
-            <td class="mono">${c.rowNumber}</td>
+            <td class="mono">${escapeHtml(c.rowNumber)}</td>
             <td><strong>${escapeHtml(c.column)}</strong></td>
             <td class="mono" style="color:var(--br-text-secondary);">${escapeHtml(c.sourceValue)}</td>
             <td class="mono" style="color:var(--br-danger-text);">${escapeHtml(c.targetValue)}</td>
@@ -1519,7 +1799,7 @@ function buildDataDiffRowTable(title, rows, columns, accent) {
       <table>
         <thead><tr><th>Row</th>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead>
         <tbody>
-          ${rows.map(r => `<tr><td class="mono">${r.rowNumber}</td>${(r.values || []).map(v => `<td class="mono">${escapeHtml(v)}</td>`).join("")}</tr>`).join("")}
+          ${rows.map(r => `<tr><td class="mono">${escapeHtml(r.rowNumber)}</td>${(r.values || []).map(v => `<td class="mono">${escapeHtml(v)}</td>`).join("")}</tr>`).join("")}
         </tbody>
       </table>
     </div>`;
@@ -1614,6 +1894,21 @@ function loadCompareImages(beforeSrc, afterSrc, isCustomRef = false) {
   };
 
   afterImg.src = afterSrc;
+  if (!beforeSrc) {
+    beforeImg.removeAttribute("src");
+    beforeImg.style.opacity = "0";
+    if (sideBefore) sideBefore.removeAttribute("src");
+    if (pillEl) {
+      pillEl.className = "pill ok";
+      pillEl.innerText = "Preview ready";
+    }
+    if (noticeEl) {
+      noticeEl.dataset.snapshotMissing = "1";
+      noticeEl.innerHTML = "This source type does not produce an automatic server render. Upload a <strong>Reference PNG</strong> above to run the swipe slider and pixel-diff overlay against the Bold Reports preview.";
+      noticeEl.style.display = COMPARE_IMAGE_MODES.includes(activeCompareMode()) ? "block" : "none";
+    }
+    return;
+  }
   beforeImg.src = beforeSrc;
 }
 
@@ -1723,7 +2018,7 @@ function resetCrystalCompareCaches() {
   __cmpFidelityFilter = "all";
   __cmpFidelitySearch = "";
   __cmpPreviewPageIdx = 0;
-  ["cmp-data-body", "cmp-crystal-design-body", "cmp-crystal-preview-body", "cmp-evidence-body"].forEach(id => {
+  ["cmp-ai-body", "cmp-crystal-ai-body", "cmp-data-body", "cmp-crystal-design-body", "cmp-crystal-preview-body", "cmp-evidence-body"].forEach(id => {
     const el = document.getElementById(id);
     if (el) delete el.dataset.loadedFor;
   });

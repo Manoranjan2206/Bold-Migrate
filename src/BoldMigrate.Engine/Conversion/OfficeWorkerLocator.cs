@@ -24,6 +24,10 @@ public class OfficeWorkerLocator
     public const string WorkerDirEnvVar = "BOLDMIGRATE_OFFICE_WORKER_DIR";
     public const string WordExecutableName = "BoldMigrate.Workers.Word.exe";
     public const string PptExecutableName = "BoldMigrate.Workers.Ppt.exe";
+    private const string WordHostName = "BoldMigrate.Workers.Word";
+    private const string PptHostName = "BoldMigrate.Workers.Ppt";
+    private const string WordDllName = "BoldMigrate.Workers.Word.dll";
+    private const string PptDllName = "BoldMigrate.Workers.Ppt.dll";
 
     private readonly string? _explicitWorkerDirectory;
 
@@ -48,8 +52,8 @@ public class OfficeWorkerLocator
 
             if (wordExe == null)
             {
-                var candidate = Path.Combine(dir, WordExecutableName);
-                if (File.Exists(candidate))
+                var candidate = ProbeWorkerExecutable(dir, WordExecutableName, WordHostName, WordDllName);
+                if (candidate != null)
                 {
                     wordExe = candidate;
                     directory ??= Path.GetFullPath(dir);
@@ -59,8 +63,8 @@ public class OfficeWorkerLocator
 
             if (pptExe == null)
             {
-                var candidate = Path.Combine(dir, PptExecutableName);
-                if (File.Exists(candidate))
+                var candidate = ProbeWorkerExecutable(dir, PptExecutableName, PptHostName, PptDllName);
+                if (candidate != null)
                 {
                     pptExe = candidate;
                     directory ??= Path.GetFullPath(dir);
@@ -92,20 +96,49 @@ public class OfficeWorkerLocator
         _ => null
     };
 
+    private static string? ProbeWorkerExecutable(string dir, string exeName, string hostName, string dllName)
+    {
+        string[] candidates = OperatingSystem.IsWindows()
+            ? [exeName, hostName, dllName]
+            : [hostName, exeName, dllName];
+
+        foreach (var name in candidates)
+        {
+            var full = Path.Combine(dir, name);
+            if (File.Exists(full))
+            {
+                return full;
+            }
+        }
+
+        return null;
+    }
+
     private IEnumerable<(string Directory, string Source)> EnumerateCandidateDirectories()
     {
         if (!string.IsNullOrWhiteSpace(_explicitWorkerDirectory))
         {
-            yield return (_explicitWorkerDirectory, "ExplicitOverride");
+            foreach (var dir in ExpandOfficeWorkerLayout(_explicitWorkerDirectory))
+            {
+                yield return (dir, "ExplicitOverride");
+            }
+            yield break;
         }
 
         var envDir = Environment.GetEnvironmentVariable(WorkerDirEnvVar);
         if (!string.IsNullOrWhiteSpace(envDir))
         {
-            yield return (envDir.Trim(), $"Env:{WorkerDirEnvVar}");
+            foreach (var dir in ExpandOfficeWorkerLayout(envDir.Trim()))
+            {
+                yield return (dir, $"Env:{WorkerDirEnvVar}");
+            }
         }
 
-        yield return (Path.Combine(AppContext.BaseDirectory, "office-workers"), "AppBase/office-workers");
+        var appBaseWorkers = Path.Combine(AppContext.BaseDirectory, "office-workers");
+        foreach (var dir in ExpandOfficeWorkerLayout(appBaseWorkers))
+        {
+            yield return (dir, "AppBase/office-workers");
+        }
         yield return (AppContext.BaseDirectory, "AppBase");
 
         var searchRoots = new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() }
@@ -117,10 +150,14 @@ public class OfficeWorkerLocator
             var curr = start;
             for (var depth = 0; depth < 7; depth++)
             {
-                foreach (var project in new[] { "BoldMigrate.Workers.Word", "BoldMigrate.Workers.Ppt" })
+                foreach (var (config, label) in GetRepoConfigurations())
                 {
-                    yield return (Path.Combine(curr, "src", project, "bin", "Release"), "Repo:Release");
-                    yield return (Path.Combine(curr, "src", project, "bin", "Debug"), "Repo:Debug");
+                    foreach (var project in new[] { "BoldMigrate.Workers.Word", "BoldMigrate.Workers.Ppt" })
+                    {
+                        var binDir = Path.Combine(curr, "src", project, "bin", config);
+                        yield return (binDir, label);
+                        yield return (Path.Combine(binDir, "net10.0"), label);
+                    }
                 }
 
                 var parent = Directory.GetParent(curr);
@@ -128,5 +165,23 @@ public class OfficeWorkerLocator
                 curr = parent.FullName;
             }
         }
+    }
+
+    private static IEnumerable<string> ExpandOfficeWorkerLayout(string rootDir)
+    {
+        yield return Path.Combine(rootDir, "word");
+        yield return Path.Combine(rootDir, "ppt");
+        yield return rootDir;
+    }
+
+    private static IEnumerable<(string Config, string Source)> GetRepoConfigurations()
+    {
+#if DEBUG
+        yield return ("Debug", "Repo:Debug");
+        yield return ("Release", "Repo:Release");
+#else
+        yield return ("Release", "Repo:Release");
+        yield return ("Debug", "Repo:Debug");
+#endif
     }
 }

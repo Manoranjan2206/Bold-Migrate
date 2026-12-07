@@ -1,33 +1,32 @@
 /* ============================================================
-   Bold Reports Migrate — design tokens (Studio Daylight vNext)
-   Derived from boldreports.com and the Bold Reports colour logo:
-     logo mark    #FF4800
-     logo word    #162133 / #273B5F
-     site ink     #162133   headings, primary ink
-     site body    #475569
-     site line    #E2E8F0   crisp hairline border
-     typeface     Geist / Geist Mono
-   Every legacy token name is preserved so scanner.html and
-   embedded components continue working seamlessly.
+   Bold Reports Tool Studio — Design Tokens
+   Light-first Studio palette with crisp cobalt interactive focus,
+   Bold Reports brand orange accent, and full legacy --br-* token
+   compatibility for scanner.html, workflow-guide.html & widgets.
    ============================================================ */
 
 :root {
-  /* --- Brand ------------------------------------------------ */
+  /* --- Brand & Interactive Accents -------------------------- */
   --br-accent: #FF4800;
   --br-accent-hover: #E03F00;
   --br-accent-text: #C2410C;
   --br-accent-soft: #FFF2EC;
-  /* A barely-there accent wash: selected cards and the core pipeline node. */
   --br-accent-tint: #FFFAF7;
   --br-accent-border: #FFD0BD;
-  --br-brand-navy: #162133;
+  --br-brand-navy: #0F172A;
+
+  --br-cobalt: #2563EB;
+  --br-cobalt-hover: #1D4ED8;
+  --br-cobalt-soft: #EFF6FF;
+  --br-cobalt-border: #BFDBFE;
+  --br-cobalt-text: #1D4ED8;
 
   /* --- Primary action -------------------------------------- */
-  --br-primary: #162133;
-  --br-primary-hover: #22324D;
-  --br-primary-active: #0F172A;
+  --br-primary: #0F172A;
+  --br-primary-hover: #1E293B;
+  --br-primary-active: #020617;
   --br-primary-soft: #F1F5F9;
-  --br-primary-subtle: #E8EEF6;
+  --br-primary-subtle: #E2E8F0;
   --br-primary-border: #CBD5E1;
 
   /* --- Surfaces & neutrals --------------------------------- */
@@ -35,44 +34,42 @@
   --br-surface-alt: #F8FAFC;
   --br-surface-card: #FFFFFF;
   --br-surface-hover: #F1F5F9;
-  --br-background: #F6F8FC;
-  /* The sticky top bar is translucent, so it needs its own value rather than a
-     surface token with an opacity guessed at the call site. */
-  --br-topbar-bg: rgba(255, 255, 255, 0.92);
+  --br-background: #F8FAFC;
+  --br-topbar-bg: rgba(255, 255, 255, 0.94);
 
-  --br-navy: #0D1420;
-  --br-navy-surface: #161F30;
-  --br-navy-active: #1E2838;
-  --br-navy-border: #2B3345;
+  --br-navy: #0F172A;
+  --br-navy-surface: #1E293B;
+  --br-navy-active: #334155;
+  --br-navy-border: #334155;
 
   /* --- Borders & dividers ---------------------------------- */
   --br-border: #E2E8F0;
   --br-border-subtle: #F1F5F9;
   --br-border-strong: #CBD5E1;
-  --br-border-focus: #FF4800;
+  --br-border-focus: #2563EB;
 
   /* --- Text ------------------------------------------------- */
-  --br-text: #162133;
+  --br-text: #0F172A;
   --br-text-secondary: #475569;
   --br-text-muted: #64748B;
   --br-text-subtle: #94A3B8;
   --br-text-inverse: #FFFFFF;
-  --br-text-on-dark: #CBD5E1;
+  --br-text-on-dark: #E2E8F0;
   --br-text-on-dark-muted: #94A3B8;
 
   /* --- Status ----------------------------------------------- */
-  --br-success: #059669;
+  --br-success: #10B981;
   --br-success-bg: #ECFDF5;
   --br-success-border: #A7F3D0;
   --br-success-text: #047857;
 
-  --br-warning: #D97706;
+  --br-warning: #F59E0B;
   --br-warning-bg: #FFFBEB;
   --br-warning-border: #FDE68A;
   --br-warning-text: #B45309;
 
-  --br-danger: #DC2626;
-  --br-danger-hover: #B91C1C;
+  --br-danger: #EF4444;
+  --br-danger-hover: #DC2626;
   --br-danger-bg: #FEF2F2;
   --br-danger-border: #FECACA;
   --br-danger-text: #B91C1C;
@@ -86,7 +83,7 @@
   --br-log-bg: #0F172A;
   --br-log-border: #1E293B;
   --br-log-text: #CBD5E1;
-  --br-log-meta: #8A97AB;
+  --br-log-meta: #94A3B8;
   --br-log-stage: #38BDF8;
   --br-log-info: #34D399;
   --br-log-warn: #FBBF24;
@@ -97,23 +94,21 @@
   --br-font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
   /* --- Shapes & radii --------------------------------------- */
-  /* Tighter corners and flatter cards: the page reads as one working surface
-     rather than a stack of floating tiles. */
   --br-radius-sm: 6px;
   --br-radius-input: 8px;
   --br-radius-inner: 10px;
   --br-radius-card: 12px;
-  --br-radius-lg: 12px;
+  --br-radius-lg: 14px;
   --br-radius-pill: 9999px;
 
   /* --- Layered Depth Shadows -------------------------------- */
   --br-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --br-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.04);
-  --br-shadow-md: 0 2px 6px rgba(15, 23, 42, 0.05), 0 8px 24px -8px rgba(15, 23, 42, 0.1);
+  --br-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --br-shadow-md: 0 4px 12px -2px rgba(15, 23, 42, 0.07), 0 2px 4px -1px rgba(15, 23, 42, 0.04);
   --br-shadow-lg: 0 12px 24px -6px rgba(15, 23, 42, 0.12);
   --br-shadow-xl: 0 24px 64px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(15, 23, 42, 0.06);
 
   /* --- Motion ----------------------------------------------- */
   --br-ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
-  --br-transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  --br-transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }

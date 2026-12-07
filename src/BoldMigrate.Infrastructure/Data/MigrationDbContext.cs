@@ -101,6 +101,7 @@ public class MigrationDbContext : DbContext
         {
             b.HasKey(u => u.Id);
             b.HasIndex(u => new { u.RunId, u.SourcePath });
+            b.HasIndex(u => u.SourcePath);
         });
 
         modelBuilder.Entity<AuditEvent>(b =>

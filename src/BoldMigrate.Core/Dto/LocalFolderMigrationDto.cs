@@ -101,6 +101,7 @@ public class LocalMigrationReportRow
 public class LocalFolderDiscoverRequest
 {
     public string ReportFolder { get; set; } = string.Empty;
+    public string? FolderPath { get; set; }
     public string? DataSourceFolder { get; set; }
     public string? DataSetFolder { get; set; }
     public bool Recursive { get; set; } = true;

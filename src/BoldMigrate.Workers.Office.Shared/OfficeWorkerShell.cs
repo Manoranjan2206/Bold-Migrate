@@ -38,6 +38,7 @@ internal static class OfficeWorkerShell
         }
 
         var protocolOut = Console.Out;
+        Console.InputEncoding = Encoding.UTF8;
         Console.OutputEncoding = new UTF8Encoding(false);
         Console.SetOut(Console.Error);
 
@@ -57,7 +58,7 @@ internal static class OfficeWorkerShell
         OfficeWorkerRequest? request;
         try
         {
-            var inputJson = Console.In.ReadToEnd();
+            var inputJson = Console.In.ReadToEnd().TrimStart('\uFEFF');
             if (string.IsNullOrWhiteSpace(inputJson))
             {
                 EmitFailure(Emit, OfficeErrorCodes.WorkerFault, "Empty worker request payload.", sw);

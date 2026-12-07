@@ -1,18 +1,78 @@
 // Bold Reports Migrate — Step 3: Batch Upload Pipeline & Cutover
 
+function syncPublishPolicyPills(policy) {
+  const val = policy || "Skip";
+  const sel = document.getElementById("upload-conflict-policy");
+  if (sel) sel.value = val;
+  const pills = document.getElementById("publish-policy-pills");
+  if (pills) {
+    pills.querySelectorAll(".seg-btn[data-policy]").forEach(b => {
+      b.classList.toggle("active", b.dataset.policy === val);
+    });
+  }
+}
+
+function bindStep3PublishControls() {
+  if (document.body.dataset.step3PublishBound === "1") return;
+  document.body.dataset.step3PublishBound = "1";
+
+  document.getElementById("publish-policy-pills")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".seg-btn[data-policy]");
+    if (btn) syncPublishPolicyPills(btn.dataset.policy);
+  });
+  document.getElementById("upload-conflict-policy")?.addEventListener("change", (ev) => {
+    syncPublishPolicyPills(ev.target.value);
+  });
+
+  document.getElementById("btn-publish-verify-deps")?.addEventListener("click", async () => {
+    switchTab("assess");
+    if (typeof runDependencyVerification === "function") await runDependencyVerification();
+  });
+  document.getElementById("btn-upload-dryrun")?.addEventListener("click", runUploadDryRun);
+  document.getElementById("btn-start-migration-tab")?.addEventListener("click", startBatchUpload);
+  document.getElementById("btn-pause-migration")?.addEventListener("click", togglePauseMigration);
+  document.getElementById("btn-retry-failed")?.addEventListener("click", retryFailedItems);
+  document.getElementById("btn-toggle-exec-details")?.addEventListener("click", (ev) => {
+    togglePublishPanel("publish-exec-details", ev.currentTarget);
+  });
+  document.getElementById("btn-clear-live-log")?.addEventListener("click", clearLiveLogViewer);
+  document.getElementById("btn-refresh-server-reports")?.addEventListener("click", () => {
+    if (typeof loadServerUploadedReports === "function") loadServerUploadedReports();
+  });
+  document.getElementById("btn-recheck-upload-outcome")?.addEventListener("click", () => {
+    if (typeof loadUploadOutcome === "function") loadUploadOutcome();
+  });
+  document.getElementById("btn-toggle-gates")?.addEventListener("click", (ev) => {
+    togglePublishPanel("publish-gates-drawer", ev.currentTarget);
+  });
+  document.getElementById("setting-shim-enabled")?.addEventListener("change", (ev) => {
+    toggleCutoverShim(!!ev.target.checked);
+  });
+  document.getElementById("btn-delta-sync")?.addEventListener("click", runDeltaSyncAction);
+  document.getElementById("btn-confirm-cutover")?.addEventListener("click", handleConfirmCutover);
+  document.getElementById("btn-publish-back")?.addEventListener("click", () => switchTab("assess"));
+  document.getElementById("btn-download-html-report")?.addEventListener("click", () => downloadReportPdf("html"));
+  document.getElementById("btn-download-txt-report")?.addEventListener("click", () => downloadReportPdf("txt"));
+  document.getElementById("btn-download-support-bundle")?.addEventListener("click", downloadSupportBundle);
+}
+
+document.addEventListener("DOMContentLoaded", bindStep3PublishControls);
+
 async function refreshMigrationState(knownPoll) {
+  bindStep3PublishControls();
   if (!currentRun) return;
+  syncPublishPolicyPills(document.getElementById("upload-conflict-policy")?.value || "Skip");
   // Crystal, PowerPoint and Word runs all publish from converted RDL: they share the
   // conversion export package and have no SSRS shim or delta sync to offer.
   const convertedRun = isConvertedRun();
   const conversionExports = document.getElementById("crystal-publish-exports");
   if (conversionExports) {
-    conversionExports.style.display = convertedRun ? "flex" : "none";
+    conversionExports.style.display = convertedRun ? "grid" : "none";
   }
   const shimWrap = document.getElementById("cutover-ssrs-shim-wrap");
   const deltaBtn = document.getElementById("btn-delta-sync");
   const cutoverTitle = document.getElementById("cutover-strip-title");
-  if (shimWrap) shimWrap.style.display = convertedRun ? "none" : "inline-block";
+  if (shimWrap) shimWrap.style.display = convertedRun ? "none" : "flex";
   if (deltaBtn) deltaBtn.style.display = convertedRun ? "none" : "inline-flex";
   if (cutoverTitle) {
     cutoverTitle.textContent = convertedRun
@@ -433,9 +493,12 @@ async function handleConfirmCutover() {
   }
 }
 
-async function downloadReportPdf() {
+async function downloadReportPdf(format = "txt") {
   if (!currentRun) return;
-  window.open(`/api/diagnostics/runs/${currentRun.id}/report-pdf`, "_blank");
+  const url = typeof Api?.getComplianceReportUrl === "function"
+    ? Api.getComplianceReportUrl(currentRun.id, format)
+    : `/api/diagnostics/runs/${currentRun.id}/report-pdf${format === "html" ? "?format=html" : ""}`;
+  window.open(url, "_blank", "noopener");
 }
 
 async function downloadSupportBundle() {

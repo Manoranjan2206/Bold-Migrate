@@ -14,6 +14,7 @@ public interface IMigrationOrchestrator
     Task<MigrationRun?> GetActiveRunAsync(CancellationToken ct = default);
     Task StartFetchAsync(Guid runId, CancellationToken ct = default);
     Task<LocalFolderDiscoverResult> DiscoverLocalFolderAsync(Guid runId, LocalFolderDiscoverRequest request, CancellationToken ct = default);
+    Task<LocalFolderDiscoverResult> UploadLocalFolderFilesAsync(Guid runId, IReadOnlyList<(string RelativePath, byte[] Content)> files, string? sourceLabel = null, CancellationToken ct = default);
     Task StartConversionAsync(Guid runId, CrystalConvertOverrides? overrides = null, CancellationToken ct = default);
     Task StartOfficeConversionAsync(Guid runId, IReadOnlyCollection<Guid>? reportIds = null, CancellationToken ct = default);
     Task<int> ReclassifyRunAsync(Guid runId, CancellationToken ct = default);

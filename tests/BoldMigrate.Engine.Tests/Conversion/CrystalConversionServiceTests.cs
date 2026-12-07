@@ -132,6 +132,11 @@ public class CrystalConversionServiceTests : IDisposable
         Assert.Equal(x86Path, CrystalWorkerLocator.ResolveExecutable(paths, "x86"));
         Assert.Equal(x64Path, CrystalWorkerLocator.ResolveExecutable(paths, "x64"));
         Assert.Null(CrystalWorkerLocator.ResolveExecutable(null, "x64"));
+
+        // Empty explicit override stays isolated rather than leaking into repo binaries.
+        var emptyDir = Path.Combine(_tempRoot, "empty_explicit");
+        Directory.CreateDirectory(emptyDir);
+        Assert.Null(new CrystalWorkerLocator(emptyDir).Locate());
     }
 
     [Fact]

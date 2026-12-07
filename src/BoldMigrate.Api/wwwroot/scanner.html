@@ -4,93 +4,94 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SSRS Compatibility Scanner — Bold Reports Migrate</title>
-  <link rel="stylesheet" href="/css/tokens.css">
+  <title>Quick .RDL Compatibility Scanner — Bold Reports Migrate</title>
+  <link rel="icon" type="image/svg+xml" href="/img/bold-migrate-icon.svg?v=7.3">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("bm-theme");
+        if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) { }
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/css/app.css">
-  <style>
-    .drop-zone {
-      border: 2px dashed var(--br-border-strong);
-      border-radius: var(--br-radius-card);
-      padding: 56px 24px;
-      text-align: center;
-      background: var(--br-surface);
-      cursor: pointer;
-      transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
-      box-shadow: var(--br-shadow-xs);
-    }
-
-    .drop-zone:hover,
-    .drop-zone.dragover {
-      border-color: var(--br-primary);
-      background: var(--br-primary-soft);
-      box-shadow: var(--br-shadow-sm);
-    }
-
-    .privacy-notice {
-      font-size: 13px;
-      color: var(--br-text-muted);
-      margin: 14px 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-    }
-  </style>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="/css/tokens.css?v=7.3">
+  <link rel="stylesheet" href="/css/app.css?v=7.3">
 </head>
 
 <body>
 
-  <!-- Top Bar -->
-  <header class="top-bar">
-    <div class="top-bar-left">
-      <a href="/" class="brand-title">
-        <div class="brand-icon-box">BRM</div>
-        <span>Bold Reports Migrate</span>
-        <span class="brand-badge">Compatibility Scanner</span>
-      </a>
-      <div class="breadcrumbs-box">
-        <span>Offline RDL Assessment</span>
-        <span>/</span>
-        <span class="active">Direct Parser</span>
+  <!-- Studio Top Bar -->
+  <header class="bm-topbar">
+    <div class="bm-topbar-inner">
+      <div class="bm-topbar-left">
+        <a href="/" class="bm-brand" title="Back to Bold Reports Tool Studio">
+          <span class="bm-brand-logo-wrap">
+            <img src="/img/bold-reports-logo-color.svg" alt="Bold Reports" class="bm-brand-logo">
+          </span>
+          <span class="bm-brand-pill">Migrate</span>
+        </a>
+        <span class="bm-topbar-divider" aria-hidden="true"></span>
+        <div class="breadcrumbs-box">
+          <a href="/" style="text-decoration:none; color:var(--br-text-muted);">All Tools</a>
+          <span>/</span>
+          <span class="active">Quick .RDL Compatibility Scanner</span>
+        </div>
       </div>
-    </div>
-    <div class="top-bar-actions">
-      <a href="/" class="btn btn-primary btn-sm">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="9 18 15 12 9 6"></polyline>
-        </svg>
-        Open Migration Console
-      </a>
+
+      <div class="bm-topbar-right">
+        <nav class="bm-topbar-nav" aria-label="Scanner links">
+          <a href="/workflow-guide.html" target="_blank" rel="noopener noreferrer" class="bm-nav-link">Workflow Guide</a>
+        </nav>
+        <div class="bm-topbar-actions">
+          <button type="button" class="bm-theme-toggle" id="btn-theme-toggle" aria-pressed="false" title="Switch between the light and dark theme">
+            <span id="theme-toggle-glyph" aria-hidden="true">◐</span>
+            <span class="sr-only" id="theme-toggle-label">Dark theme</span>
+          </button>
+          <a href="/" class="btn-cobalt btn-sm" style="text-decoration:none;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+            Open Tool Studio
+          </a>
+        </div>
+      </div>
     </div>
   </header>
 
   <main class="main-content">
-    <div class="step-header">
+    <div class="step-header" style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap;">
       <div class="step-header-left">
-        <div class="step-tagline">Client-Side Analysis · Zero Transmission</div>
-        <h1 class="step-heading">SSRS compatibility scanner</h1>
-        <p class="step-lead">Drop your SSRS .rdl files to see what will move to Bold Reports Server. Files are parsed
-          locally with no server upload required.</p>
+        <div class="step-tagline">Zero-Install Assessment · In-Browser + Optional Server Deep Check</div>
+        <h1 class="step-heading">Quick .RDL Compatibility Scanner</h1>
+        <p class="step-lead">Inspect SSRS <code>.rdl</code> definitions for schema version, custom assemblies, shared references, parameters, expressions, and Bold Reports KB rules.</p>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <label class="card" style="display:inline-flex; align-items:center; gap:8px; padding:8px 12px; cursor:pointer; font-size:12.5px; font-weight:600; box-shadow:var(--br-shadow-xs);">
+          <input type="checkbox" id="scanner-deep-toggle">
+          <span>Deep Server Analysis (Transform Preview)</span>
+        </label>
       </div>
     </div>
 
-    <!-- First Privacy Notice (Above Drop Zone) -->
-    <div class="privacy-notice">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-      </svg>
-      <span>Files are parsed entirely in your browser and are not uploaded to any server.</span>
+    <!-- Privacy Notice -->
+    <div id="scanner-privacy-banner" class="card" style="padding:11px 14px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; background:var(--br-surface-alt);">
+      <div style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--br-text-secondary);">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <span id="scanner-privacy-text">In-browser mode active: files are parsed locally in your browser with zero server transmission.</span>
+      </div>
+      <span class="pill" id="scanner-mode-pill">Client-Side XML</span>
     </div>
 
     <!-- Drop Zone -->
-    <div class="drop-zone" id="drop-zone">
-      <div
-        style="width: 56px; height: 56px; border-radius: 50%; background: var(--br-primary-soft); color: var(--br-primary); display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <div class="dropzone" id="drop-zone" style="padding:46px 24px;">
+      <div class="dropzone-icon" style="margin:0 auto 14px;">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
           <polyline points="14 2 14 8 20 8"></polyline>
           <line x1="16" y1="13" x2="8" y2="13"></line>
@@ -98,92 +99,83 @@
           <polyline points="10 9 9 9 8 9"></polyline>
         </svg>
       </div>
-      <h2 style="font-size: 22px; font-weight: 800; margin-bottom: 8px; color: var(--br-text);">Drop SSRS .rdl report
-        files here</h2>
-      <p style="color: var(--br-text-secondary); margin-bottom: 20px; font-size: 14px;">Drag and drop one or more report
-        definitions, or browse your local file system</p>
-      <input type="file" id="file-input" multiple accept=".rdl" style="display: none;">
-      <div style="display: flex; justify-content: center; gap: 12px;">
-        <button class="btn btn-primary" onclick="document.getElementById('file-input').click()">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <h2 style="font-size:20px; font-weight:700; margin-bottom:6px; color:var(--br-text);">Drop SSRS .rdl report files here</h2>
+      <p style="color:var(--br-text-secondary); margin-bottom:18px; font-size:13.5px;">Drag and drop one or more <code>.rdl</code> report definitions, or choose files from disk.</p>
+      <input type="file" id="file-input" multiple accept=".rdl" style="display:none;">
+      <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn-cobalt" id="btn-scanner-pick">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="17 8 12 3 7 8"></polyline>
             <line x1="12" y1="3" x2="12" y2="15"></line>
           </svg>
-          Choose RDL Files
+          Choose .RDL Files
         </button>
-        <button class="btn btn-secondary" onclick="runSampleReport()">
-          Try a sample report
-        </button>
+        <button type="button" class="btn2" id="btn-scanner-sample">Try Sample Report</button>
       </div>
     </div>
 
-    <!-- Second Privacy Notice (Beneath Drop Zone) -->
-    <div class="privacy-notice">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-      </svg>
-      <span>Enterprise security guaranteed: No customer report content or proprietary database schemas leave your
-        browser.</span>
-    </div>
-
     <!-- Scanner Results Section -->
-    <section id="results-section" style="display: none; margin-top: 32px;">
+    <section id="results-section" style="display:none; margin-top:26px;">
       <div class="metrics-row">
-        <div class="metric-card accent-success">
+        <div class="metric-card">
           <div class="metric-card-top">
             <span class="metric-label">Move Clean</span>
-            <span class="metric-badge"
-              style="background: var(--br-success-bg); color: var(--br-success-text);">Ready</span>
+            <span class="metric-badge badge-success">Ready</span>
           </div>
-          <div class="metric-value tabular-num" id="scan-clean" style="color: var(--br-success);">0</div>
+          <div class="metric-value tabular-num" id="scan-clean" style="color:var(--br-success);">0</div>
           <div class="metric-footer">Direct compatibility</div>
         </div>
 
-        <div class="metric-card accent-primary">
+        <div class="metric-card">
           <div class="metric-card-top">
-            <span class="metric-label">We Fix Automatically</span>
-            <span class="metric-badge"
-              style="background: var(--br-primary-soft); color: var(--br-primary);">Auto-Fix</span>
+            <span class="metric-label">Auto-Fix</span>
+            <span class="metric-badge badge-info">Automatic</span>
           </div>
-          <div class="metric-value tabular-num" id="scan-autofixed" style="color: var(--br-primary);">0</div>
-          <div class="metric-footer">Schema & expression upgrade</div>
+          <div class="metric-value tabular-num" id="scan-autofixed" style="color:var(--br-cobalt);">0</div>
+          <div class="metric-footer">Schema, shared refs &amp; rewrites</div>
         </div>
 
-        <div class="metric-card accent-warning">
+        <div class="metric-card">
           <div class="metric-card-top">
-            <span class="metric-label">Need Your Eye Later</span>
-            <span class="metric-badge"
-              style="background: var(--br-warning-bg); color: var(--br-warning-text);">Review</span>
+            <span class="metric-label">Needs Review</span>
+            <span class="metric-badge badge-warning">Review</span>
           </div>
-          <div class="metric-value tabular-num" id="scan-review" style="color: var(--br-warning);">0</div>
-          <div class="metric-footer">Minor visual shift</div>
+          <div class="metric-value tabular-num" id="scan-review" style="color:var(--br-warning);">0</div>
+          <div class="metric-footer">Subreports, code, or visuals</div>
         </div>
 
-        <div class="metric-card accent-danger">
+        <div class="metric-card">
           <div class="metric-card-top">
-            <span class="metric-label">Cannot Move</span>
-            <span class="metric-badge"
-              style="background: var(--br-danger-bg); color: var(--br-danger-text);">Blocked</span>
+            <span class="metric-label">Blocked</span>
+            <span class="metric-badge badge-danger">Blocked</span>
           </div>
-          <div class="metric-value tabular-num" id="scan-blocked" style="color: var(--br-danger);">0</div>
+          <div class="metric-value tabular-num" id="scan-blocked" style="color:var(--br-danger);">0</div>
           <div class="metric-footer">Custom assemblies / invalid XML</div>
         </div>
       </div>
 
       <div class="table-card">
         <div class="table-toolbar">
-          <h2 class="card-heading" style="margin: 0; font-size: 16px;">Scan Findings & Verdict</h2>
-          <a href="/" class="btn btn-primary btn-sm">Migrate these reports in Wizard</a>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <h2 class="card-heading" style="margin:0; font-size:15.5px;">Scan Findings, Metadata &amp; Rule References</h2>
+            <span class="pill" id="scan-count-pill">0 files</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn2 btn-sm" id="btn-scanner-export-json">Export JSON</button>
+            <button type="button" class="btn2 btn-sm" id="btn-scanner-clear">Clear Results</button>
+            <a href="/" class="btn-cobalt btn-sm" style="text-decoration:none;">Migrate in Tool Studio</a>
+          </div>
         </div>
 
         <table class="table">
           <thead>
             <tr>
               <th>Report File</th>
-              <th style="width: 140px;">Schema</th>
-              <th style="width: 140px;">Verdict</th>
-              <th>Findings & Recommendations</th>
+              <th style="width:110px;">Schema</th>
+              <th style="width:125px;">Verdict</th>
+              <th style="width:240px;">Extracted Metadata</th>
+              <th>Findings, CF Rules &amp; Transforms</th>
             </tr>
           </thead>
           <tbody id="scan-findings-body">
@@ -194,7 +186,8 @@
     </section>
   </main>
 
-  <script src="/js/scanner.js"></script>
+  <script src="/js/api.js?v=7.3"></script>
+  <script src="/js/scanner.js?v=7.3"></script>
 </body>
 
 </html>

@@ -79,7 +79,8 @@ public class OfficeWorkerClient : IOfficeWorkerClient
 
         var requestJson = JsonSerializer.Serialize(request, ProtocolJsonOptions);
 
-        var psi = new ProcessStartInfo(workerExe, "--worker")
+        var isManagedDll = workerExe.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+        var psi = new ProcessStartInfo(isManagedDll ? ResolveDotNetHost() : workerExe)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -91,6 +92,11 @@ public class OfficeWorkerClient : IOfficeWorkerClient
             StandardErrorEncoding = Encoding.UTF8,
             WorkingDirectory = Path.GetDirectoryName(workerExe) ?? AppContext.BaseDirectory
         };
+        if (isManagedDll)
+        {
+            psi.ArgumentList.Add(workerExe);
+        }
+        psi.ArgumentList.Add("--worker");
 
         using var process = new Process { StartInfo = psi };
         var findings = new List<OfficeWorkerFindingDto>();
@@ -238,6 +244,17 @@ public class OfficeWorkerClient : IOfficeWorkerClient
             errRes.Logs.AddRange(logs);
             return errRes;
         }
+    }
+
+    private static string ResolveDotNetHost()
+    {
+        var processPath = Environment.ProcessPath;
+        if (!string.IsNullOrEmpty(processPath) &&
+            string.Equals(Path.GetFileNameWithoutExtension(processPath), "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            return processPath;
+        }
+        return "dotnet";
     }
 
     private static void TryKill(Process process)

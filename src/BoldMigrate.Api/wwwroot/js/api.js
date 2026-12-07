@@ -58,7 +58,9 @@ const Api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sourceUrl, username, password, authMode, credentialMode })
     });
-    return await res.json();
+    const data = await res.json().catch(() => null);
+    if (!res.ok) return data || { success: false, message: `SSRS connection failed (HTTP ${res.status}).` };
+    return data;
   },
 
   async testDestinationConnection(runId, destinationUrl, email, password, bearerToken) {
@@ -67,7 +69,9 @@ const Api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ destinationUrl, email, password, bearerToken })
     });
-    return await res.json();
+    const data = await res.json().catch(() => null);
+    if (!res.ok) return data || { success: false, message: `Destination connection failed (HTTP ${res.status}).` };
+    return data;
   },
 
   async fetchEstate(runId) {
@@ -219,19 +223,20 @@ const Api = {
     return data;
   },
 
-  async getAiVisualVerdict(runId, reportId) {
-    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-visual-verdict`);
+  async getAiVisualVerdict(runId, reportId, pairId = null) {
+    const qs = pairId ? `?pairId=${encodeURIComponent(pairId)}` : "";
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-visual-verdict${qs}`);
     const data = await res.json().catch(() => null);
     // A 404 carries its own reason, which is more useful than a status code.
     if (!res.ok && !data) throw new Error(`Could not load the AI verdict (HTTP ${res.status})`);
     return data;
   },
 
-  async runAiVisualVerdict(runId, reportId, refresh = false) {
+  async runAiVisualVerdict(runId, reportId, refresh = false, pairId = null) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-visual-verdict`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh })
+      body: JSON.stringify({ refresh, pairId: pairId || null })
     });
     const data = await res.json().catch(() => null);
     if (!res.ok && !data) throw new Error(`The review could not run (HTTP ${res.status})`);
@@ -390,6 +395,28 @@ const Api = {
     const data = await res.json().catch(() => null);
     if (!res.ok) {
       throw new Error(data?.message || `Folder scan failed (HTTP ${res.status})`);
+    }
+    return data;
+  },
+
+  async uploadLocalFolderFiles(runId, formData) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/local-folder/upload`, {
+      method: "POST",
+      body: formData
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.message || `Local folder upload failed (HTTP ${res.status})`);
+    }
+    return data;
+  },
+
+  async browseLocalFolders(path = "") {
+    const query = path ? `?path=${encodeURIComponent(path)}` : "";
+    const res = await this.request(`${this.baseUrl}/local-folder/browse${query}`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.message || `Could not browse folders (HTTP ${res.status})`);
     }
     return data;
   },
@@ -744,5 +771,44 @@ const Api = {
       throw new Error(`Unsupported export kind: ${exportKind}`);
     }
     return `${this.baseUrl}/runs/${runId}/exports/${exportKind}`;
+  },
+
+  async getHealthStatus() {
+    const res = await this.request("/health");
+    const contentType = res.headers.get("content-type") || "";
+    const text = await res.text();
+    let parsed = null;
+    if (contentType.includes("json") || text.trim().startsWith("{")) {
+      try { parsed = JSON.parse(text); } catch { }
+    }
+    return {
+      ok: res.ok,
+      statusCode: res.status,
+      status: parsed?.status || parsed?.Status || text.trim() || (res.ok ? "Healthy" : "Unhealthy"),
+      details: parsed
+    };
+  },
+
+  async getExpressionSamples() {
+    const res = await this.request(`${this.baseUrl}/expression/samples`);
+    if (!res.ok) throw new Error(`Failed to load expression samples (HTTP ${res.status}).`);
+    return await res.json();
+  },
+
+  async evaluateExpression(payload) {
+    const res = await this.request(`${this.baseUrl}/expression/evaluate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Expression evaluation failed (HTTP ${res.status}).`);
+    return data;
+  },
+
+  getComplianceReportUrl(runId, format = "txt") {
+    return format === "html"
+      ? `/api/diagnostics/runs/${runId}/report-pdf?format=html`
+      : `/api/diagnostics/runs/${runId}/report-pdf`;
   }
 };

@@ -1,4 +1,4 @@
-﻿# Bold Reports Migrate — REST API Reference
+# Bold Reports Migrate — REST API Reference
 
 Base URL: `http://localhost:5000` (local dev) or `http://localhost:8080` (Docker container; mapped to `8085` in `docker-compose.yml`).
 
@@ -30,13 +30,16 @@ Implemented in `MigrationController.cs`:
 
 | Method | Route | Description |
 |---|---|---|
-| `POST` | `/api/migration/runs` | Create or return the active run. Body: `{ name?, sourceUrl?, forceNew?, sourceKind? }` where `sourceKind` is a `SourceKind` enum value (`SsrsRest`, `SsrsSoap`, `LocalRdlFolder`, `CrystalFolder`, `CrystalUpload`). Setting `forceNew: true` abandons any prior active run first. |
+| `POST` | `/api/migration/runs` | Create or return the active run. Body: `{ name?, sourceUrl?, forceNew?, sourceKind? }` where `sourceKind` is a `SourceKind` enum value (`SsrsRest`, `SsrsSoap`, `LocalRdlFolder`, `CrystalFolder`, `CrystalUpload`, `PowerPointUpload`, `WordUpload`). Setting `forceNew: true` abandons any prior active run first. |
 | `GET` | `/api/migration/active-run` | Return the current active (non-`Abandoned`, non-`CutOver`) `MigrationRun`, or `null`/empty if none. |
 | `GET` | `/api/migration/runs/{id}` | Get a specific `MigrationRun` by GUID. |
 | `PUT` | `/api/migration/runs/{id}/credential-mode` | Switch credential vault mode (`InMemory` or `DpapiLocal`). `ExternalVault` returns `400`. |
 | `POST` | `/api/migration/runs/{id}/connect` | Probe and connect source SSRS/PBIRS server (`Integrated`, `WindowsExplicit`, `Basic` over HTTPS). Body: `{ sourceUrl, username?, password?, authMode?, credentialMode? }`. |
 | `POST` | `/api/migration/runs/{id}/connect-destination` | Authenticate to Bold Reports Server via `{ destinationUrl, email, password }` or `{ destinationUrl, bearerToken }`. |
-| `POST` | `/api/migration/runs/{id}/fetch` | Start background discovery and staging of SSRS items (`202 Accepted`). |
+| `POST` | `/api/migration/runs/{id}/fetch` | For SSRS runs, starts background discovery and staging (`202 Accepted`). For `LocalRdlFolder` runs, accepts optional `{ folderPath?, reportFolder?, dataSourceFolder?, dataSetFolder?, recursive? }` (validated via `LocalFolderGuard`), returning `200 OK` (`LocalFolderDiscoverResult`) synchronously when a folder path is supplied, `202 Accepted` when `run.SourceFolderPath` is already stored, or `400 Bad Request` if no folder path is available. |
+| `POST` | `/api/migration/runs/{id}/local-folder/discover` | Unified 3-step `LocalRdlFolder` discovery: scans `.rdl` recursively plus optional or auto-detected sibling `.rsds`/`.rds` and `.rsd` folders (`{ reportFolder, folderPath?, dataSourceFolder?, dataSetFolder?, recursive? }`), stages files, and runs `TransformEngine` into Step 2. |
+| `POST` | `/api/migration/runs/{id}/local-folder/upload` | Multipart upload for browser-picked local folders (`files`, `relativePaths[]`, `sourceLabel?`, up to 500 `.rdl`/`.rsds`/`.rds`/`.rsd` files, 50 MB/file, 400 MB/batch). Enforces `UploadPathValidator` & XXE-safe XML checks and stages directly into Step 2. |
+| `GET` | `/api/migration/local-folder/browse` | Directory browser for Step 1 `Local .RDL Folder` (`?path=`), returning immediate non-hidden subdirectories constrained by `LocalFolderGuard` and `AllowedLocalFolderRoots`. |
 | `POST` | `/api/migration/runs/{id}/check` | Start background `TransformEngine` rewrite and classification (`202 Accepted`). |
 | `GET` | `/api/migration/runs/{id}/poll` | Poll run progress, item counts, validation counts, compatibility bucket totals, plus Crystal conversion state (`sourceKind`, `sourceFolderPath`, `conversionPhaseSummary`, `reportsConverting`, `reportsConverted`, `fidelityTotals: { mapped, approximated, noEquivalent, unmapped, notApplicable }`). |
 | `GET` | `/api/migration/runs/{id}/log` | Return in-memory live log entries (`LiveLogEntry[]`) for the run. |
@@ -75,7 +78,7 @@ Implemented in `MigrationController.cs`:
 | `GET` | `/api/migration/runs/{id}/datasources` | List staged shared data sources with redacted connection strings and credential status. |
 | `PUT` | `/api/migration/runs/{id}/datasources/{dataSourceId}/credentials` | Save credential retrieval mode, optional credentials, and connection string to vault and `.rsds` XML. |
 | `POST` | `/api/migration/runs/{id}/datasources/{dataSourceId}/validate-and-save` | Test SQL Server connectivity live (with optional `trustServerCertificate`) and persist on success. Returns `certUntrusted: true` on untrusted TLS errors. |
-| `POST` | `/api/migration/runs/{id}/datasources/bulk-remap` | Preview (`dryRun: true`) or apply host, database, raw string, credential mode, username/password, and TLS trust updates across staged `.rsds` files. |
+| `POST` | `/api/migration/runs/{id}/datasources/bulk-remap` | Preview (`dryRun: true`) or apply host, database, raw string, credential mode, username/password, and TLS trust updates across staged `.rsds` files. Both `before` and `after` connection strings in the response are redacted with `Redactor.RedactConnectionString`. |
 | `GET` | `/api/migration/runs/{id}/embedded-datasources` | List every report-level ("embedded") connection across the run's staged RDLs — `reportId`, `reportName`, `dataSourceName`, `provider`, redacted `connectString`, best-effort `server` / `database`, `integratedSecurity`, `hasCredentials`, `credentialRetrieval`, `userName`. Crystal-converted reports have only these. |
 | `PUT` | `/api/migration/runs/{id}/reports/{reportId}/embedded-datasources/credentials` | Store or clear the account one embedded connection should use. Body: `{ dataSourceName, userName, password, credentialRetrieval }`. An empty `password` on an edit keeps the stored one. The password goes to the vault only; the RDL is never rewritten. |
 | `POST` | `/api/migration/runs/{id}/embedded-datasources/remap` | Preview (`dryRun: true`) or apply server / database / raw-string rewrites inside embedded connection strings, in the **staged** RDLs only. Body: `{ reportIds, dataSourceNames, findServer, replaceServer, findDatabase, replaceDatabase, rawFind, rawReplace, dryRun }`. Change rows are redacted on both sides. |
@@ -102,15 +105,10 @@ Implemented in `MigrationController.cs`:
 | `GET` | `/api/migration/runs/{id}/screenshots/{reportId}.png` | Serve captured Playwright local preview PNG. |
 | `GET` | `/api/migration/runs/{id}/screenshots/{reportId}/source.png?refresh=false` | Serve SSRS `IMAGE` (PNG) render for SSRS runs, or serve the report's `CrystalPreviewPng` (falling back to `CrystalDesignPng`) artifact for `CrystalFolder` / `CrystalUpload` runs. |
 | `GET` | `/api/migration/runs/{id}/screenshots/{reportId}/visual-diff.png` | Serve the deterministic ink-aligned diff written by `InkImageComparer` (red = ink only in the source, blue = ink only in Bold Reports, grey = ink in both). |
-| `GET` | `/api/migration/runs/{id}/reports/{reportId}/ai-visual-verdict` | Return the cached AI visual verdict, or `{ available: false, reason }`. Never calls a provider. |
-| `POST` | `/api/migration/runs/{id}/reports/{reportId}/ai-visual-verdict` | Judge now (body `{ refresh }`). Returns `verdict`, `confidence`, `similarityScore`, `layoutOnly`, `summary`, `recommendedAction`, `differences[]`, the deterministic score beside it, and provider / model / token counts. The similarity breakdown is `layoutSimilarity` and `contentSimilarity` (0–100), and the data inventory is `sourceDataPoints`, `matchedDataPoints`, `dataComplete` and `missingData[]` (`kind`, `region`, `description`, `sourceText`). The inventory fields are `null` for verdicts recorded before it existed. Measured or absent, never a default. `instructions[]` is the built-in comparison procedure in plain language. `AI-001` when no key is configured. A failure here never changes the report's own validation result. |
-| `GET` | `/api/migration/runs/{id}/ai-restructure` | Converted runs only (Crystal, Word, PowerPoint). Returns `applicable`, `configured`, `running` (a bulk restructure is in flight), `maxPerRun`, `eligible[]` (report ids converted below 100% with a staged RDL and no accepted restructure) and `plans[]` (one summary per restructured report). Never calls a provider. |
-| `POST` | `/api/migration/runs/{id}/ai-restructure` | CSRF-protected. Restructures `{ reportIds }` (or every eligible report when empty) one at a time in the background (`202 Accepted`, `{ queued }`). `400` with `AI-001` when no key is configured, `409` while one is already running. Poll the `GET` above for progress. |
-| `GET` | `/api/migration/runs/{id}/reports/{reportId}/ai-restructure` | The report's last restructure plan: `status` (`Ready`, `Accepted`, `Reverted`, `NoChanges`, `Failed`), `summary`, `edits[]` (`operation`, `target`, `change`, `finding`, `reason`, `applied`, `message`), `unresolved[]`, `applied`, `skipped`, `hasCandidate`, `hasOriginal`, provider / model / tokens, and `instructions[]`. `{ available: false, reason }` when there is none. Never calls a provider. |
-| `POST` | `/api/migration/runs/{id}/reports/{reportId}/ai-restructure` | CSRF-protected. Restructures one report now and returns the plan. The edits go into a candidate RDL beside the staged one, and **the staged RDL is not changed**. |
-| `POST` | `/api/migration/runs/{id}/reports/{reportId}/ai-restructure/accept` | CSRF-protected. Replaces the staged RDL with the candidate, keeping the converter's original for revert, and marks the report locally edited (`LocalEditUtc`, plus `LocalEditPendingUpload` when it is already published). Fidelity findings and the conversion rate are left as the converter measured them. |
-| `POST` | `/api/migration/runs/{id}/reports/{reportId}/ai-restructure/revert` | CSRF-protected. Restores the converter's original RDL after an accepted restructure. |
-| `GET` | `/api/migration/runs/{id}/reports/{reportId}/ai-restructure/candidate.rdl` | Download the candidate RDL to read or open before accepting it. |
+| `GET` | `/api/migration/runs/{id}/reports/{reportId}/ai-visual-verdict?pairId=` | Return the cached AI visual verdict for SSRS or Crystal render pairs, or `{ available: false, configured, hasImages, reason }` (optional `pairId`: `crystal-preview`, `bold-designer`, `crystal-design`, or `playwright`). Never calls a provider. |
+| `POST` | `/api/migration/runs/{id}/reports/{reportId}/ai-visual-verdict` | Judge a source/Crystal vs Bold Reports render pair now (body `{ refresh, pairId? }`). Requires both renders to exist (`screenshots/` or Crystal preview/design PNG artifacts); Word/PowerPoint without a source render return `{ available: false }`. Returns `verdict`, `confidence`, `similarityScore`, `layoutOnly`, `summary`, `recommendedAction`, `differences[]`, `layoutSimilarity`, `contentSimilarity` (0–100), data inventory (`sourceDataPoints`, `matchedDataPoints`, `dataComplete`, `missingData[]`), deterministic score, provider / model / token counts, and `instructions[]`. `AI-001` when no key is configured. A failure here never changes the report's own validation result. |
+| `GET` | `/api/migration/runs/{id}/crystal/ai-recover` | Crystal runs only (`CrystalFolder` / `CrystalUpload`). Returns `{ applicable, configured, provider, model, errorCode, reason, running, recoverable[], failedCount, missedCount, cleanCount }` listing failed (`Blocked` / `Failed`) or partial/missed (`NeedsReview` / `< 100%` / unmapped / no-equivalent) Crystal reports eligible for AI recovery using the active provider in Settings -> AI (`Anthropic`, `OpenAI`, `Gemini`, `Azure OpenAI`). Never calls a provider. |
+| `POST` | `/api/migration/runs/{id}/crystal/ai-recover` | Crystal runs only. Optional body `{ reportIds?: Guid[] }` (omitted targets all recoverable failed/missed `.rpt` reports). Queues background Crystal re-conversion (`202 Accepted`, `{ success: true, status: "Converting", runId, targetedCount, provider, model }`) with `AiEnabled = true` via `CrystalWorkerEnvHelper` (no Designer PNGs sent). Returns `400` if no AI provider key is configured or run is not Crystal, `409` if already converting. |
 | `GET` | `/api/migration/runs/{id}/reports/{reportId}/data-diff` | Export CSV from source SSRS and `StagedReportRenderer`, run `DataDiffEngine.Compare`, and return row/cell comparison (`available`, `verdict`, `summary`, `isLayoutOnlyDifference`, `sourceColumns`, `targetColumns`, `sourceRowCount`, `targetRowCount`, `cellDifferences`, `onlyInSource`, `onlyInTarget`, `truncated`). Returns `404` for runs without `SourceServerUrl`. |
 | `GET` | `/api/migration/runs/{id}/preview/reports` | List staged reports and resolved dependencies with local viewer/designer service URLs. |
 | `GET` | `/api/migration/runs/{id}/designer-config` | Return Bold Reports server designer URLs and `hasAuthorizationToken` (never echoes JWT). |
@@ -168,28 +166,29 @@ Implemented in `MigrationController.cs`:
 | `GET` | `/api/migration/local-folder/logs` | Stream current logs from `LocalFolderMigrationService`. |
 | `POST` | `/api/migration/expression/evaluate` | Analyze and mock-evaluate an SSRS expression (`ExpressionTestRequest`). |
 | `GET` | `/api/migration/expression/samples` | Return sample SSRS expressions. |
-| `POST` | `/api/tools/bold-delete/list` | Connect per-request (`{ url, email, password }`) and list `Report`, `Dataset`, `Datasource`, and `Folder` items. |
+| `POST` | `/api/tools/bold-delete/list` | Connect per-request (`{ url, email, password }`, validated by `OutboundUrlGuard.Check` with redacted errors) and list `Report`, `Dataset`, `Datasource`, and `Folder` items. |
 | `POST` | `/api/tools/bold-delete/delete` | Delete selected `items: [{ id, itemType }]` (or legacy `reportIds`) in dependency order (`Report -> Dataset -> Datasource -> Folder`). |
 | `GET` | `/api/migration/ai/providers` | List the bring-your-own-key vision providers (`id`, `name`, `defaultModel`, `hasKey`, `requiresEndpoint`). Never returns a key. |
 | `POST` | `/api/migration/ai/credentials` | Store or clear one provider's key, and for Azure OpenAI its endpoint and deployment. Keys go to `ICredentialStore` only — never SQLite, `settings.json` or a log. The Azure endpoint passes `OutboundUrlGuard.Check` at save time and again before every call. |
 | `POST` | `/api/migration/ai/detect-local-key` | Re-scan this machine for an Anthropic key a Claude installation already holds — `ANTHROPIC_API_KEY`, or `env.ANTHROPIC_API_KEY` / `apiKeyHelper` in the operator's own `~/.claude/settings.json`. Returns where a key was found, never the key. The Claude sign-in token in `~/.claude/.credentials.json` is **not** read: it authenticates a Claude.ai subscription, not the Anthropic API. |
 | `POST` | `/api/migration/ai/test-key` | A short text-only probe that validates the key **and** that the named model accepts images, so a wrong model id fails at configuration time rather than at review time. Returns `{ success, model, message }`, message redacted. |
-| `POST` | `/api/scanner/analyse` | Multipart upload (`.rdl`, `.rdlc`, `.xml`, max 25 MB) for server-side `TransformEngine` compatibility analysis. |
+| `POST` | `/api/scanner/analyse` | Multipart upload (`.rdl`, `.rdlc`, `.xml`, max 25 MB) for server-side `TransformEngine` compatibility analysis. Returns `{ fileName, sizeBytes, schemaVersion, bucket, blockReasonCode, message, actions, featureTags, parameterCount, dataSourceNames, sharedDataSetReferences, warnings }` (`warnings[]` contains `{ code, bucket, message, article }`). |
 | `GET` | `/api/settings` | Return current `MigrationSettings` (dotted JSON keys for core engine, validation, staging, URL shim, and `Conversion.*` defaults). |
 | `PUT` | `/api/settings` | Validate, normalize, apply, and persist mutable settings to `settings.json` (rejects invalid `UrlShim.ListenPath` with `400`). |
 | `GET` | `/api/settings/rules` | Return active compatibility rules (`version`, `rules`) from `CompatibilityRulesLoader`. |
-| `GET` | `/api/diagnostics/runs/{id}/support-bundle` | Download redacted ZIP archive (`run.json`, `reports.json`, `audit-events.json`, plus `fidelity-findings.json` and `crystal-preflight.json` when `SourceKind` is `CrystalFolder` or `CrystalUpload`). |
-| `GET` | `/api/diagnostics/runs/{id}/report-pdf` | Download plain-text audit sign-off summary (`migration-report-{id}.txt`). |
+| `GET` | `/api/diagnostics/runs/{id}/support-bundle` | Download redacted ZIP archive (`run.json`, `reports.json`, `audit-events.json`, plus `fidelity-findings.json` on every converted run — `CrystalFolder`, `CrystalUpload`, `WordUpload`, `PowerPointUpload` — and `crystal-preflight.json` when `SourceKind` is `CrystalFolder` or `CrystalUpload`). |
+| `GET` | `/api/diagnostics/runs/{id}/report-pdf` | Download plain-text audit sign-off summary (`migration-report-{id}.txt`) by default (`?format=txt`), or pass `?format=html` for the formatted print-ready HTML summary report (`text/html`). Returns `400` on invalid `format`. |
+| `GET` | `/api/diagnostics/runs/{id}/report-summary` | Serve the formatted print-ready HTML summary report (`text/html`) with KPI tiles, estate table, redacted URLs, and `@media print` CSS (`?format=html` default, or `?format=txt`). Returns `400` on invalid `format`. |
 | `GET` | `/health` | ASP.NET Core health check (`Healthy` or `Degraded`). |
-| `GET` | `/ReportServer?...` / `/Reports/Pages/Report.aspx?ItemPath=...` | `UrlShimMiddleware` redirector (when `UrlShim.Enabled` is `true`). |
+| `GET` | `/ReportServer?...` / `/Reports/Pages/Report.aspx?ItemPath=...` | `UrlShimMiddleware` redirector (when `UrlShim.Enabled` is `true`). Resolves source paths via a single indexed SQLite query (`FindUrlMappingBySourcePathAsync` / `IX_UrlMappings_SourcePath`). |
 
 ### Mutable `Conversion.*` Keys in `GET / PUT /api/settings`
 
 | JSON Key | Default | Bounds / Normalization |
 |---|---|---|
 | `Conversion.KeepEvidence` | `true` | Retain `report.html`, snapshots, CSV ledgers, extraction XML |
-| `Conversion.MaxParallel` | `0` (auto) | `0` resolves from memory, CPU and evidence tier and logs which limit applied; an explicit value is clamped `1..16` |
-| `Conversion.TimeoutSeconds` | `600` | Clamped `60..3600` |
+| `Conversion.MaxParallel` | `0` (auto) | `0` resolves automatically (from memory, CPU and evidence tier for Crystal; `Math.Clamp(ProcessorCount / 2, 2..8)` for Office workers); explicit values are clamped `1..16` for both Crystal and Office |
+| `Conversion.TimeoutSeconds` | `600` | Clamped `60..3600` per report/document — governs both Crystal and Office (Word & PowerPoint) workers |
 | `Conversion.DesignerMode` | `"auto"` | `"auto"`, `"host"`, `"desktop"`, `"none"` (`"online"` excluded) |
 | `Conversion.DesignerSeconds` | `90` | Clamped `15..600` |
 | `Conversion.ComparePreview` | `"auto"` | `"auto"`, `"true"`, `"false"` (`"always"` -> `"true"`, `"never"` -> `"false"`) |
@@ -218,7 +217,7 @@ Implemented in `MigrationController.cs`:
 | JSON Key | Default | Bounds / Normalization |
 |---|---|---|
 | `Ai.Visual.Provider` | `"anthropic"` | `anthropic`, `openai`, `azure-openai`, `gemini` |
-| `Ai.Visual.Model` | `""` | Empty means the provider's shipped default (`claude-sonnet-5-5` for Anthropic) |
+| `Ai.Visual.Model` | `""` | Empty means the provider's shipped default (`claude-sonnet-5-5` for Anthropic, `gpt-4o` for OpenAI, `gemini-3.8-flash` for Google Gemini, deployment-defined for Azure OpenAI) |
 | `Ai.Visual.Endpoint` | `""` | Azure OpenAI only. The one operator-supplied host; https required, `OutboundUrlGuard.Check` at save and before every call |
 | `Ai.Visual.Deployment` | `""` | Azure OpenAI only, and mandatory there — Azure treats the deployment name as the model |
 | `Ai.Visual.TimeoutSeconds` | `90` | Clamped `10..600` |

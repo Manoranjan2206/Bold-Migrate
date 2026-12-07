@@ -92,13 +92,22 @@ public static class AiVisualPrompt
         "Call the data complete only when nothing is missing and every inventoried item matched."
     ];
 
-    public static string SourceLabel(SourceKind kind) =>
-        kind is SourceKind.CrystalFolder or SourceKind.CrystalUpload
-            ? "Image 1 of 3 — the SOURCE report as SAP Crystal Reports rendered it."
-            : "Image 1 of 3 — the SOURCE report as SQL Server Reporting Services rendered it.";
+    public static string SourceLabel(SourceKind kind, bool isDesignPair = false) =>
+        isDesignPair
+            ? (kind is SourceKind.CrystalFolder or SourceKind.CrystalUpload
+                ? "Image 1 of 3 — the SOURCE report design structure from SAP Crystal Reports."
+                : "Image 1 of 3 — the SOURCE report design layout.")
+            : (kind is SourceKind.CrystalFolder or SourceKind.CrystalUpload
+                ? "Image 1 of 3 — the SOURCE report as SAP Crystal Reports rendered it."
+                : "Image 1 of 3 — the SOURCE report as SQL Server Reporting Services rendered it.");
 
     public const string MigratedLabel =
         "Image 2 of 3 — the MIGRATED report as Bold Reports rendered it.";
+
+    public static string MigratedLabelFor(bool isDesignPair) =>
+        isDesignPair
+            ? "Image 2 of 3 — the MIGRATED report design structure in Bold Reports."
+            : MigratedLabel;
 
     public const string DiffLabel =
         "Image 3 of 3 — a deterministic ink diff of the two above, after alignment. "
@@ -115,10 +124,15 @@ public static class AiVisualPrompt
         ValidationResult? validation,
         VisualFacts facts,
         IReadOnlyList<FidelityFinding> knownFindings,
-        bool diffAttached)
+        bool diffAttached,
+        bool isDesignPair = false)
     {
         var sb = new StringBuilder();
         var inv = CultureInfo.InvariantCulture;
+        if (isDesignPair)
+        {
+            sb.AppendLine("Comparison pair: structural / design view (Crystal design vs Bold Reports designer).");
+        }
 
         sb.AppendLine("Report: " + report.Name);
         if (!string.IsNullOrWhiteSpace(report.SourcePath)) sb.AppendLine("Path: " + report.SourcePath);

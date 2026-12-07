@@ -64,4 +64,36 @@
           Condition="Exists('$(_WorkerBinDir)BoldMigrate.Workers.Crystal.exe') And '$(PublishDir)' != ''" />
   </Target>
 
+  <!-- Word links legacy Syncfusion assemblies while Ppt uses Syncfusion 28.2.3 NuGet packages,
+       so each worker MUST remain in its own subdirectory to avoid DLL filename collisions. -->
+  <Target Name="CopyOfficeWorkersIfBuilt" AfterTargets="Build;Publish">
+    <PropertyGroup>
+      <_WordWorkerBinDir>$(MSBuildThisFileDirectory)..\BoldMigrate.Workers.Word\bin\$(Configuration)\</_WordWorkerBinDir>
+      <_PptWorkerBinDir>$(MSBuildThisFileDirectory)..\BoldMigrate.Workers.Ppt\bin\$(Configuration)\</_PptWorkerBinDir>
+    </PropertyGroup>
+    <ItemGroup Condition="Exists('$(_WordWorkerBinDir)BoldMigrate.Workers.Word.dll')">
+      <_WordWorkerFiles Include="$(_WordWorkerBinDir)**\*" Exclude="$(_WordWorkerBinDir)Logs\**\*;$(_WordWorkerBinDir)publish\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WordWorkerFiles)"
+          DestinationFiles="@(_WordWorkerFiles->'$(OutputPath)office-workers\word\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_WordWorkerBinDir)BoldMigrate.Workers.Word.dll')" />
+    <Copy SourceFiles="@(_WordWorkerFiles)"
+          DestinationFiles="@(_WordWorkerFiles->'$(PublishDir)office-workers\word\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_WordWorkerBinDir)BoldMigrate.Workers.Word.dll') And '$(PublishDir)' != ''" />
+
+    <ItemGroup Condition="Exists('$(_PptWorkerBinDir)BoldMigrate.Workers.Ppt.dll')">
+      <_PptWorkerFiles Include="$(_PptWorkerBinDir)**\*" Exclude="$(_PptWorkerBinDir)Logs\**\*;$(_PptWorkerBinDir)publish\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PptWorkerFiles)"
+          DestinationFiles="@(_PptWorkerFiles->'$(OutputPath)office-workers\ppt\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_PptWorkerBinDir)BoldMigrate.Workers.Ppt.dll')" />
+    <Copy SourceFiles="@(_PptWorkerFiles)"
+          DestinationFiles="@(_PptWorkerFiles->'$(PublishDir)office-workers\ppt\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_PptWorkerBinDir)BoldMigrate.Workers.Ppt.dll') And '$(PublishDir)' != ''" />
+  </Target>
+
 </Project>

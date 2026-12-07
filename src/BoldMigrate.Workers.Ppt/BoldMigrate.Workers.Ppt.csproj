@@ -36,6 +36,8 @@
   -->
   <ItemGroup>
     <PackageReference Include="BitMiracle.LibTiff.NET" Version="2.4.649" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="8.3.0.1" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.116.1" />
     <PackageReference Include="Syncfusion.Presentation.Net.Core" Version="28.2.3" />
     <PackageReference Include="Syncfusion.PresentationRenderer.Net.Core" Version="28.2.3" />
     <PackageReference Include="Syncfusion.XlsIO.Net.Core" Version="28.2.3" />

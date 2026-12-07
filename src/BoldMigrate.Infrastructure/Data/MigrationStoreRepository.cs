@@ -266,6 +266,31 @@ public class MigrationStoreRepository : IMigrationStore
         return await _db.UrlMappings.Where(u => u.RunId == runId).ToListAsync(ct);
     }
 
+    public async Task<UrlMapping?> FindUrlMappingBySourcePathAsync(string normalizedSourcePath, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(normalizedSourcePath))
+        {
+            return null;
+        }
+
+        var trimmed = normalizedSourcePath.Trim().TrimStart('/');
+        if (trimmed.Length == 0)
+        {
+            return null;
+        }
+
+        var withLeadingSlash = "/" + trimmed;
+
+        return await (from u in _db.UrlMappings.AsNoTracking()
+                      join r in _db.MigrationRuns.AsNoTracking() on u.RunId equals r.Id
+                      where r.Status != RunStatus.Abandoned
+                         && (EF.Functions.Collate(u.SourcePath, "NOCASE") == withLeadingSlash
+                             || EF.Functions.Collate(u.SourcePath, "NOCASE") == trimmed)
+                      orderby r.CreatedUtc descending
+                      select u)
+            .FirstOrDefaultAsync(ct);
+    }
+
     public async Task AddFidelityFindingsAsync(IEnumerable<FidelityFinding> findings, CancellationToken ct = default)
     {
         var list = findings.ToList();

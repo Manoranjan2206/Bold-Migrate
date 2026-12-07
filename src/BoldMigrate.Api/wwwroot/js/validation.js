@@ -93,6 +93,11 @@ function toggleValActionMenu(btnEl, ev) {
 if (!window.__bmMenuCloserBound) {
   window.__bmMenuCloserBound = true;
   document.addEventListener("click", (ev) => {
+    const toggleBtn = ev.target.closest("[data-val-menu-toggle]");
+    if (toggleBtn) {
+      toggleValActionMenu(toggleBtn, ev);
+      return;
+    }
     if (!ev.target.closest(".bm-menu-wrap") || ev.target.closest(".bm-menu-item")) {
       document.querySelectorAll(".bm-menu.open").forEach(m => m.classList.remove("open"));
     }
@@ -150,7 +155,7 @@ function buildUnifiedReportActionsHtml(r, convertedRun = false) {
       <button type="button" class="btn2 btn-sm" data-val-action="designer" data-report-id="${safeId}" title="Edit report layout in Bold Reports Designer">Edit</button>
       ${compareBtn}
       <div class="bm-menu-wrap">
-        <button type="button" class="btn-ghost btn-sm" style="padding:0 8px;height:32px;border:1px solid var(--br-border);" onclick="toggleValActionMenu(this, event)" aria-label="More report actions">···</button>
+        <button type="button" class="btn-ghost btn-sm" style="padding:0 8px;height:32px;border:1px solid var(--br-border);" data-val-menu-toggle="1" aria-label="More report actions">···</button>
         <div class="bm-menu" role="menu">
           <button type="button" class="bm-menu-item" role="menuitem" data-val-action="validate" data-report-id="${safeId}">Run Visual Check</button>
           <button type="button" class="bm-menu-item" role="menuitem" data-val-action="diff" data-report-id="${safeId}">${convertedRun ? "View Converted RDL" : "View RDL XML Diff"}</button>
@@ -183,27 +188,52 @@ async function runSingleReportValidation(reportId) {
   if (!currentRun) return;
   const rep = (reportsCache || []).find(x => x.id === reportId)
     || validationSummaryCache?.reports?.find(x => x.reportId === reportId);
+  const priorRec = validationSummaryCache?.reports?.find(x => x.reportId === reportId);
+  const priorStatus = priorRec?.status || "NotValidated";
+  const priorDuration = priorRec?.durationMs ?? null;
+  const priorTs = priorRec?.validatedAtUtc || priorRec?.validatedAt || null;
+
   const btn = document.querySelector(`[data-val-action="validate"][data-report-id="${reportId}"]`);
   setButtonLoading(btn, true, "Validating...");
-  beginActivity(`val-single-${reportId}`, `Validating '${rep?.name || "Report"}'`, "Launching Playwright render validation...", 20);
-  setValidationProgressBanner(true, `Validating '${rep?.name || "Report"}'...`, "Rendering staged report via headless Chromium...", 25);
+  beginActivity(`val-single-${reportId}`, `Validating '${rep?.name || "Report"}'`, "Launching Playwright render validation...", 15);
+  setValidationProgressBanner(true, `Validating '${rep?.name || "Report"}'...`, "Rendering staged report via headless Chromium...", 20);
 
+  let finishedCleanly = false;
   try {
     valRenderVersion = Date.now();
     await Api.validateRender(currentRun.id, 1, [reportId]);
-    for (let i = 0; i < 12; i++) {
+    let sawValidating = false;
+    for (let i = 0; i < 60; i++) {
       await new Promise(r => setTimeout(r, 1500));
       valRenderVersion = Date.now();
-      await loadValidationSummary();
+      const [poll] = await Promise.all([
+        Api.pollState(currentRun.id).catch(() => null),
+        loadValidationSummary()
+      ]);
       const updated = validationSummaryCache?.reports?.find(x => x.reportId === reportId);
-      const pct = Math.min(95, 30 + i * 6);
-      updateActivity(`val-single-${reportId}`, `Status: ${updated?.status || "Rendering..."}`, pct);
-      setValidationProgressBanner(true, `Validating '${rep?.name || "Report"}'...`, `Current status: ${updated?.status || "Rendering..."}`, pct);
-      if (i >= 1 && updated && updated.status !== "NotValidated") {
+      const pct = Math.min(96, 20 + Math.round((i / 60) * 76));
+      const serverValidating = poll?.status === "Validating";
+      if (serverValidating) sawValidating = true;
+
+      updateActivity(`val-single-${reportId}`, `Status: ${updated?.status || (serverValidating ? "Validating" : "Rendering...")}`, pct);
+      setValidationProgressBanner(true, `Validating '${rep?.name || "Report"}'...`, `Current status: ${updated?.status || (serverValidating ? "Validating" : "Rendering...")}`, pct);
+
+      const newTs = updated?.validatedAtUtc || updated?.validatedAt || null;
+      const changedSnapshot = !!updated && (
+        updated.status !== priorStatus
+        || (newTs && newTs !== priorTs)
+        || (updated.durationMs != null && updated.durationMs !== priorDuration)
+      );
+      const newlyValidated = priorStatus === "NotValidated" && !!updated && updated.status !== "NotValidated";
+
+      if (!serverValidating && (newlyValidated || changedSnapshot || (sawValidating && i >= 1))) {
+        finishedCleanly = true;
         break;
       }
     }
-    showToast(`Validation completed for '${rep?.name || "Report"}'.`);
+    showToast(finishedCleanly
+      ? `Validation completed for '${rep?.name || "Report"}'.`
+      : `Validation is still finishing on the server for '${rep?.name || "Report"}'.`);
   } catch (err) {
     showToast("Validation failed to start: " + err.message, true);
   } finally {
@@ -229,47 +259,103 @@ async function startAutomatedRenderValidation(selectedOnly = true, explicitIds =
   beginActivity("val-batch", "Automated Render Validation", `Starting validation for ${targetCount || "all"} report(s)...`, 5);
   setValidationProgressBanner(true, `Validating ${targetCount || "all"} report(s)...`, "Starting headless Playwright tabs...", 5);
 
+  const priorSnapshot = new Map();
+  (validationSummaryCache?.reports || []).forEach(r => {
+    priorSnapshot.set(r.reportId, {
+      status: r.status || "NotValidated",
+      ts: r.validatedAtUtc || r.validatedAt || null,
+      dur: r.durationMs ?? null
+    });
+  });
+
   try {
     valRenderVersion = Date.now();
     await Api.validateRender(currentRun.id, 5, targetIds);
 
     if (valPollInterval) clearInterval(valPollInterval);
     let attempts = 0;
+    let consecutiveErrors = 0;
+    let pollInFlight = false;
+    let sawValidating = false;
+    const batchRunId = currentRun.id;
+
     valPollInterval = setInterval(async () => {
+      if (pollInFlight) return;
+      if (!currentRun || currentRun.id !== batchRunId) {
+        clearInterval(valPollInterval);
+        valPollInterval = null;
+        endActivity("val-batch");
+        setValidationProgressBanner(false);
+        setButtonLoading(btnAll, false);
+        return;
+      }
+
+      pollInFlight = true;
       attempts++;
-      valRenderVersion = Date.now();
-      await loadValidationSummary();
+      try {
+        valRenderVersion = Date.now();
+        const [poll] = await Promise.all([
+          Api.pollState(batchRunId),
+          loadValidationSummary()
+        ]);
+        consecutiveErrors = 0;
 
-      const summary = validationSummaryCache;
-      if (summary) {
-        const subset = selectedOnly
-          ? summary.reports.filter(r => targetIds.includes(r.reportId))
-          : summary.reports;
-        const notDone = subset.filter(r => r.status === "NotValidated").length;
-        const done = Math.max(0, subset.length - notDone);
-        const pct = subset.length > 0 ? Math.min(99, Math.max(10, Math.round((done / subset.length) * 100))) : 50;
+        if (poll?.status === "Validating") sawValidating = true;
+        const summary = validationSummaryCache;
+        if (summary) {
+          const subset = selectedOnly
+            ? summary.reports.filter(r => targetIds.includes(r.reportId))
+            : summary.reports;
+          const done = subset.filter(r => {
+            if (r.status === "NotValidated") return false;
+            const prev = priorSnapshot.get(r.reportId);
+            if (!prev || prev.status === "NotValidated") return true;
+            const curTs = r.validatedAtUtc || r.validatedAt || null;
+            return (r.status !== prev.status)
+              || (curTs && curTs !== prev.ts)
+              || (r.durationMs != null && r.durationMs !== prev.dur)
+              || (sawValidating && poll?.status !== "Validating");
+          }).length;
+          const notDone = Math.max(0, subset.length - done);
+          const pct = subset.length > 0 ? Math.min(99, Math.max(10, Math.round((done / subset.length) * 100))) : 50;
 
-        updateActivity("val-batch", `Validated ${done} of ${subset.length} reports (Passed: ${summary.passed}, Errors: ${summary.failed})`, pct);
-        setValidationProgressBanner(true, "Visual Verification in progress...",
-          `Completed ${done} of ${subset.length} reports · Passed: ${summary.passed} · Offline: ${summary.dataSourceOffline || 0} · Render Errors: ${summary.failed}`, pct);
+          updateActivity("val-batch", `Validated ${done} of ${subset.length} reports (Passed: ${summary.passed}, Errors: ${summary.failed})`, pct);
+          setValidationProgressBanner(true, "Visual Verification in progress...",
+            `Completed ${done} of ${subset.length} reports · Passed: ${summary.passed} · Offline: ${summary.dataSourceOffline || 0} · Render Errors: ${summary.failed}`, pct);
 
-        const complete = notDone === 0 && attempts >= 2;
-        const gaveUp = attempts >= 300;
+          const serverDone = poll?.status !== "Validating";
+          const complete = notDone === 0 && serverDone && attempts >= 2;
+          const gaveUp = attempts >= 300;
 
-        if (complete || gaveUp) {
+          if (complete || gaveUp) {
+            clearInterval(valPollInterval);
+            valPollInterval = null;
+            endActivity("val-batch");
+            setValidationProgressBanner(false);
+            setButtonLoading(btnAll, false);
+            if (typeof updateSelectedCountUI === "function") updateSelectedCountUI();
+
+            if (complete) {
+              showToast(`Visual verification finished. Passed: ${summary.passed}, Errors: ${summary.failed}, Needs Params: ${summary.needsManualCheck}`);
+            } else {
+              showToast(`Still validating on the server: ${done} of ${subset.length} done.`, true);
+            }
+          }
+        }
+      } catch (pollErr) {
+        consecutiveErrors++;
+        console.warn("Validation polling error:", pollErr);
+        if (consecutiveErrors >= 8) {
           clearInterval(valPollInterval);
           valPollInterval = null;
           endActivity("val-batch");
           setValidationProgressBanner(false);
           setButtonLoading(btnAll, false);
           if (typeof updateSelectedCountUI === "function") updateSelectedCountUI();
-
-          if (complete) {
-            showToast(`Visual verification finished. Passed: ${summary.passed}, Errors: ${summary.failed}, Needs Params: ${summary.needsManualCheck}`);
-          } else {
-            showToast(`Still validating on the server: ${done} of ${subset.length} done.`, true);
-          }
+          showToast("Stopped polling visual verification due to repeated network errors.", true);
         }
+      } finally {
+        pollInFlight = false;
       }
     }, 2000);
   } catch (err) {

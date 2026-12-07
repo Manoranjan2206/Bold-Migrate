@@ -17,16 +17,38 @@ function bdSetStatus(msg) {
 }
 
 async function bdPost(path, body) {
+  const url = `/api/tools/bold-delete/${path}`;
+  if (typeof Api !== "undefined" && typeof Api.request === "function") {
+    const res = await Api.request(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    return await res.json().catch(() => ({ success: false, message: `HTTP ${res.status}` }));
+  }
   const csrf = typeof Api !== "undefined" && Api.getCsrfToken ? Api.getCsrfToken() : "";
   const headers = { "Content-Type": "application/json" };
   if (csrf) headers["X-BoldMigrate-Csrf"] = csrf;
-  const res = await fetch(`/api/tools/bold-delete/${path}`, {
+  const res = await fetch(url, {
     method: "POST",
     headers,
     body: JSON.stringify(body)
   });
   return await res.json().catch(() => ({ success: false, message: `HTTP ${res.status}` }));
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("btn-bd-load")?.addEventListener("click", bdLoadReports);
+  document.getElementById("bd-type-chips")?.addEventListener("click", (ev) => {
+    const chip = ev.target.closest(".chip[data-type]");
+    if (chip) bdSetTypeFilter(chip.dataset.type, chip);
+  });
+  document.getElementById("bd-filter")?.addEventListener("input", bdRender);
+  document.getElementById("btn-bd-select-visible")?.addEventListener("click", () => bdSelectVisible(true));
+  document.getElementById("btn-bd-clear-visible")?.addEventListener("click", () => bdSelectVisible(false));
+  document.getElementById("bd-select-all")?.addEventListener("change", (ev) => bdSelectVisible(!!ev.target.checked));
+  document.getElementById("bd-delete-btn")?.addEventListener("click", bdDeleteSelected);
+});
 
 async function bdLoadReports() {
   const btn = document.getElementById("btn-bd-load");

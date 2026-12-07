@@ -184,8 +184,9 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             {
                 string where = ex is JsonReaderException reader ? " at line " + reader.LineNumber + ", position " + reader.LinePosition
                     : ex is JsonSerializationException serialization ? " at line " + serialization.LineNumber + ", position " + serialization.LinePosition : string.Empty;
-                string fix = (reading ?? EnvFile.Name) + " is not valid JSON" + where + ". Write the " + EnvFile.Name +
-                             " file beside the converter as " + EnvFile.JsonTemplate + ".";
+                string message = (reading ?? EnvFile.Name) + " is not valid JSON" + where + ".";
+                string fix = "Enter your Bold Reports License Key in Step 1 (Crystal Setup & DB Logons) or set " + EnvFile.LicenseKey +
+                             " (optional CLI fallback: fix " + EnvFile.Name + " beside the worker).";
                 return new LicenseProbeResult
                 {
                     Configured = true,
@@ -193,7 +194,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                     Valid = false,
                     ErrorCode = "LIC-UNREADABLE",
                     StateLabel = "Unreadable",
-                    Message = fix,
+                    Message = message,
                     Remedy = fix,
                     LicenseFilePath = source,
                 };
@@ -217,8 +218,8 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
             string licenseToken = configuration?.LicenseKey?.Trim();
             if (string.IsNullOrWhiteSpace(licenseToken))
             {
-                string fix = "Add your key as \"" + EnvFile.JsonLicenseKey + "\" in the " + EnvFile.Name + " file beside the converter (" +
-                             EnvFile.JsonTemplate + "), or set the " + EnvFile.LicenseKey + " environment variable.";
+                string fix = "Enter your Bold Reports License Key in Step 1 (Crystal Setup & DB Logons) or set the " +
+                             EnvFile.LicenseKey + " environment variable (optional CLI fallback: " + EnvFile.Name + " beside the worker).";
                 return new LicenseProbeResult
                 {
                     Configured = false,
@@ -240,8 +241,9 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                 if (!Bold.Licensing.BoldLicenseProvider.ValidateLicense(Bold.Licensing.BoldPlatform.BoldReports, out string message))
                 {
                     string safeValidationMessage = CrystalSecretRedactor.RedactSecrets(message);
-                    string fix = "Bold Reports does not accept the key: " + safeValidationMessage + " Check \"" + EnvFile.JsonLicenseKey + "\"" +
-                                 (offline ? " and \"" + EnvFile.JsonOffline + "\"" : string.Empty) + " in " + EnvFile.Name + ".";
+                    string fix = "Bold Reports does not accept the key: " + safeValidationMessage +
+                                 " Check the Bold Reports License Key" + (offline ? " and Offline Key setting" : string.Empty) +
+                                 " in Step 1 (Crystal Setup & DB Logons) or " + EnvFile.LicenseKey + " (optional CLI fallback: " + EnvFile.Name + ").";
                     return new LicenseProbeResult
                     {
                         Configured = true,
@@ -289,7 +291,8 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
                     ErrorCode = "LIC-001",
                     StateLabel = "Not accepted",
                     Message = "License validation failed: " + safeEx,
-                    Remedy = "Check the Bold Reports license key in .env or BOLD_LICENSE_KEY.",
+                    Remedy = "Check the Bold Reports License Key in Step 1 (Crystal Setup & DB Logons) or " +
+                             EnvFile.LicenseKey + " (optional CLI fallback: " + EnvFile.Name + ").",
                     LicenseFilePath = source,
                     AiKey = configuration?.AnthropicApiKey?.Trim(),
                 };

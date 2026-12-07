@@ -7,6 +7,8 @@ using BoldMigrate.Core.Models;
 
 namespace BoldMigrate.Engine.Transform;
 
+public record MatchedCompatibilityRule(string Code, ReportBucket Bucket, string Message, string Article);
+
 public class TransformResult
 {
     public bool Success { get; set; }
@@ -20,6 +22,7 @@ public class TransformResult
     public List<string> SharedDataSetReferences { get; set; } = new();
     public List<TransformAction> Actions { get; set; } = new();
     public List<string> FeatureTags { get; set; } = new();
+    public List<MatchedCompatibilityRule> MatchedRules { get; set; } = new();
 }
 
 public class TransformEngine
@@ -234,6 +237,7 @@ public class TransformEngine
         string? blockCode = null;
         string? userMessage = null;
         var featureTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var matchedRules = new List<MatchedCompatibilityRule>();
 
         foreach (var rule in rulesFile.Rules)
         {
@@ -244,6 +248,7 @@ public class TransformEngine
                 var matches = doc.XPathSelectElements(rule.XPath);
                 if (matches.Any())
                 {
+                    matchedRules.Add(new MatchedCompatibilityRule(rule.Code, rule.Bucket, rule.Message, rule.Article));
                     // Map rule code to friendly informational tag
                     var tag = rule.Code switch
                     {
@@ -311,6 +316,7 @@ public class TransformEngine
         result.Message = userMessage;
         result.Actions = actions;
         result.FeatureTags = featureTags.OrderBy(t => t).ToList();
+        result.MatchedRules = matchedRules;
 
         return result;
     }

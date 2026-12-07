@@ -2,11 +2,129 @@
 
 let crystalInputMethod = "upload";
 let crystalDbInputMode = "structured";
+let crystalEvidenceTier = "full";
 let crystalQueuedFiles = [];
 let crystalPreflightLoaded = false;
 let crystalOptionsDirty = false;
 
+function setTargetAccordionOpen(open) {
+  const body = document.getElementById("s1-target-body");
+  const btn = document.getElementById("btn-toggle-target-accordion");
+  const chev = document.getElementById("target-accordion-chevron");
+  if (body) body.style.display = open ? "block" : "none";
+  if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (chev) chev.style.transform = open ? "rotate(180deg)" : "rotate(0deg)";
+}
+
+function setCrystalEvidenceTier(tier) {
+  const norm = ["full", "essential", "none"].includes((tier || "").toLowerCase()) ? tier.toLowerCase() : "full";
+  crystalEvidenceTier = norm;
+  const wrap = document.getElementById("crystal-evidence-pills");
+  if (wrap) {
+    wrap.querySelectorAll(".seg-btn[data-crystal-evidence]").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.crystalEvidence === norm);
+    });
+  }
+  const keepCb = document.getElementById("crystal-keep-evidence");
+  if (keepCb) keepCb.checked = norm !== "none";
+}
+
+function bindStep1StudioControls() {
+  if (document.body.dataset.step1StudioBound === "1") return;
+  document.body.dataset.step1StudioBound = "1";
+
+  document.getElementById("btn-banner-rerun")?.addEventListener("click", () => handleStep1PrimaryAction(true));
+  document.getElementById("btn-step1-next")?.addEventListener("click", () => switchTab("assess"));
+
+  document.getElementById("ssrs-auth-pills")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".seg-btn[data-auth]");
+    if (btn) setSsrsAuthPill(btn.dataset.auth, btn);
+  });
+  document.getElementById("conn-ssrs-auth")?.addEventListener("change", toggleSsrsAuthFields);
+  document.getElementById("btn-test-ssrs")?.addEventListener("click", testSsrsConnection);
+  document.getElementById("btn-open-ds-drawer")?.addEventListener("click", openDataSourcesDrawer);
+  document.getElementById("btn-open-crystal-drawer")?.addEventListener("click", openCrystalSetupDrawer);
+
+  document.getElementById("crystal-evidence-pills")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".seg-btn[data-crystal-evidence]");
+    if (btn) {
+      crystalOptionsDirty = true;
+      setCrystalEvidenceTier(btn.dataset.crystalEvidence);
+    }
+  });
+
+  document.getElementById("btn-lf-sample-paths")?.addEventListener("click", () => {
+    if (typeof prefillLocalFolderDemo === "function") {
+      prefillLocalFolderDemo();
+    } else if (typeof setLocalFolderInputMode === "function") {
+      setLocalFolderInputMode("path");
+    }
+  });
+
+  document.getElementById("btn-toggle-target-accordion")?.addEventListener("click", () => {
+    const btn = document.getElementById("btn-toggle-target-accordion");
+    const body = document.getElementById("s1-target-body");
+    if (btn) btn.dataset.userToggled = "1";
+    const isOpen = body ? body.style.display !== "none" : false;
+    setTargetAccordionOpen(!isOpen);
+  });
+
+  document.getElementById("dest-auth-pills")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest(".seg-btn[data-mode]");
+    if (btn) setDestAuthPill(btn.dataset.mode, btn);
+  });
+  document.getElementById("conn-dest-auth-mode")?.addEventListener("change", toggleDestAuthFields);
+  document.getElementById("btn-test-dest")?.addEventListener("click", testDestConnection);
+
+  document.getElementById("btn-discover-primary")?.addEventListener("click", () => saveAndDiscoverCatalog());
+  document.getElementById("btn-start-lf")?.addEventListener("click", () => {
+    if (typeof scanAndAssessLocalFolder === "function") scanAndAssessLocalFolder();
+  });
+
+  document.getElementById("btn-toggle-crystal-log")?.addEventListener("click", () => {
+    const log = document.getElementById("crystal-live-log-box");
+    const btn = document.getElementById("btn-toggle-crystal-log");
+    if (!log || !btn) return;
+    const opening = log.style.display === "none" || !log.style.display;
+    log.style.display = opening ? "block" : "none";
+    btn.textContent = opening ? "Hide Logs ▴" : "Expand Logs ▾";
+    btn.setAttribute("aria-expanded", String(opening));
+  });
+
+  // Data Sources Slide-Over Drawer
+  document.getElementById("drawer-ds-backdrop")?.addEventListener("click", closeDataSourcesDrawer);
+  document.getElementById("btn-close-ds-drawer")?.addEventListener("click", closeDataSourcesDrawer);
+  document.getElementById("btn-ds-drawer-done")?.addEventListener("click", closeDataSourcesDrawer);
+  document.getElementById("conn-ds-trust-cert")?.addEventListener("change", (ev) => {
+    onToggleTrustSqlCert(!!ev.target.checked);
+  });
+  document.getElementById("btn-emb-preview")?.addEventListener("click", previewEmbeddedRemap);
+  document.getElementById("btn-emb-apply")?.addEventListener("click", applyEmbeddedRemap);
+  document.getElementById("btn-retry-trust-cert")?.addEventListener("click", trustSqlCertAndRetry);
+  document.getElementById("btn-hide-ds-error")?.addEventListener("click", hideDataSourceError);
+  document.getElementById("btn-ds-drawer-bulk-remap")?.addEventListener("click", () => {
+    closeDataSourcesDrawer();
+    if (typeof openSettingsModal === "function") openSettingsModal("remap");
+  });
+
+  // Crystal Setup Slide-Over Drawer
+  document.getElementById("drawer-crystal-backdrop")?.addEventListener("click", closeCrystalSetupDrawer);
+  document.getElementById("btn-close-crystal-drawer")?.addEventListener("click", closeCrystalSetupDrawer);
+  document.getElementById("btn-crystal-drawer-done")?.addEventListener("click", closeCrystalSetupDrawer);
+  document.getElementById("btn-crystal-open-ai-settings")?.addEventListener("click", () => {
+    closeCrystalSetupDrawer();
+    if (typeof openSettingsModal === "function") openSettingsModal("ai");
+  });
+  document.getElementById("btn-crystal-global-defaults")?.addEventListener("click", () => {
+    closeCrystalSetupDrawer();
+    if (typeof openSettingsModal === "function") openSettingsModal("crystal");
+  });
+}
+
+document.addEventListener("DOMContentLoaded", bindStep1StudioControls);
+
 async function refreshConnectionsState() {
+  bindStep1StudioControls();
   bindCrystalConnectionsEvents();
   bindOfficeConnectionsEvents("powerpoint");
   bindOfficeConnectionsEvents("word");
@@ -282,26 +400,23 @@ function setModeScopedCardVisible(id, visible) {
 
 function setSourceEntryMode(mode, cardEl) {
   currentSourceEntryMode = mode;
-  const isScan = mode === "scan";
 
   const wsGrid = document.getElementById("s1-workspace-grid");
-  const scanPane = document.getElementById("src-mode-scan");
   const rail = document.getElementById("milestone-rail");
   const pipeBar = document.getElementById("s1-pipeline-bar");
   const modeBadge = document.getElementById("s1-active-mode-badge");
   const modeTitle = document.getElementById("s1-active-mode-title");
 
-  if (wsGrid) wsGrid.style.display = isScan ? "none" : "block";
-  if (scanPane) scanPane.style.display = isScan ? "block" : "none";
-  if (rail && sourceModeSelected) rail.style.display = isScan ? "none" : "grid";
-  if (pipeBar && sourceModeSelected) pipeBar.style.display = isScan ? "none" : "grid";
+  if (wsGrid) wsGrid.style.display = "block";
+  if (rail && sourceModeSelected) rail.style.display = "inline-flex";
+  if (pipeBar && sourceModeSelected) pipeBar.style.display = "grid";
 
   const metaByMode = {
-    live:       { badge: "Live server",       cls: "pill", title: "Step 1: Source & Target — SSRS Server" },
-    crystal:    { badge: "Convert + migrate", cls: "pill", title: "Step 1: Source & Target — Crystal Reports (.rpt)" },
-    powerpoint: { badge: "Convert + migrate", cls: "pill", title: "Step 1: Source & Target — PowerPoint (.pptx)" },
-    word:       { badge: "Convert + migrate", cls: "pill", title: "Step 1: Source & Target — Word (.docx)" },
-    folder:     { badge: "Offline export",    cls: "pill", title: "Step 1: Source & Target — Local .RDL Folder" },
+    live:       { badge: "Live server",       cls: "pill", title: "SSRS / PBIRS Server" },
+    crystal:    { badge: "Convert + migrate", cls: "pill", title: "Crystal Reports (.rpt)" },
+    powerpoint: { badge: "Convert + migrate", cls: "pill", title: "PowerPoint (.pptx)" },
+    word:       { badge: "Convert + migrate", cls: "pill", title: "Word (.docx / .rtf)" },
+    folder:     { badge: "Local folder",      cls: "pill", title: "Local .RDL Folder" },
     scan:       { badge: "Instant check",     cls: "pill", title: "Quick .RDL Compatibility Scan" }
   };
   const meta = metaByMode[mode] || metaByMode.live;
@@ -322,7 +437,6 @@ function setSourceEntryMode(mode, cardEl) {
   // The Office card shares that failure mode, so it is scoped the same way.
   setModeScopedCardVisible("crystal-convert-progress-card", mode === "crystal");
   setModeScopedCardVisible("office-convert-progress-card", mode === "powerpoint" || mode === "word");
-  setModeScopedCardVisible("lf-results-card", mode === "folder");
 
   ["live", "folder", "crystal", "powerpoint", "word", "scan"].forEach(m => {
     const card = document.getElementById(`choice-${m}`);
@@ -344,6 +458,12 @@ function setSourceEntryMode(mode, cardEl) {
   });
 
   const isOfficeMode = mode === "powerpoint" || mode === "word";
+
+  const accBtn = document.getElementById("btn-toggle-target-accordion");
+  if (!accBtn?.dataset?.userToggled) {
+    const shouldExpand = mode === "live" || !!currentRun?.destinationServerUrl;
+    setTargetAccordionOpen(shouldExpand);
+  }
 
   const targetNote = document.getElementById("s1-target-mode-note");
   if (targetNote) {
@@ -447,6 +567,8 @@ function updateDataSourceBannerSummary() {
   banner.classList.remove("needs-action", "resolved");
   const shared = dataSourcesCache || [];
   const embedded = embeddedDataSourcesCache || [];
+  const assessDsCount = document.getElementById("assess-ds-count");
+  if (assessDsCount) assessDsCount.textContent = String(shared.length + embedded.length);
   if (shared.length === 0 && embedded.length === 0) {
     banner.style.display = "none";
     return;
@@ -1069,8 +1191,6 @@ function resetLocalRunState() {
   if (convCard) convCard.style.display = "none";
   const convLog = document.getElementById("crystal-live-log-box");
   if (convLog) convLog.textContent = "Waiting for conversion logs...";
-  const lfCard = document.getElementById("lf-results-card");
-  if (lfCard) lfCard.style.display = "none";
   const lfPill = document.getElementById("lf-status-pill");
   if (lfPill) {
     lfPill.className = "pill";
@@ -1106,6 +1226,11 @@ function resetLocalRunState() {
 }
 
 async function applyFormConnectionsToCurrentRun() {
+  if (typeof currentSourceEntryMode === "string" && currentSourceEntryMode !== "live") {
+    await applyOptionalDestinationConnectionToCurrentRun();
+    return;
+  }
+
   const ssrsUrl = (document.getElementById("conn-ssrs-url")?.value || "").trim();
   const ssrsMode = document.getElementById("conn-ssrs-auth")?.value || "Integrated";
   const credMode = document.getElementById("conn-storage-mode")?.value || null;
@@ -1118,20 +1243,7 @@ async function applyFormConnectionsToCurrentRun() {
   }
 
   // Re-apply destination connection if the user already filled it in
-  const destUrl = (document.getElementById("conn-dest-url")?.value || "").trim();
-  const destMode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
-  const destEmail = (document.getElementById("conn-dest-email")?.value || "").trim();
-  const destPass = document.getElementById("conn-dest-pass")?.value || "";
-  const destToken = (document.getElementById("conn-dest-token")?.value || "").trim();
-  if (destUrl && ((destMode === "credentials" && destEmail && destPass) || (destMode === "token" && destToken))) {
-    await Api.testDestinationConnection(
-      currentRun.id,
-      destUrl,
-      destMode === "credentials" ? destEmail : null,
-      destMode === "credentials" ? destPass : null,
-      destMode === "token" ? destToken : null
-    );
-  }
+  await applyOptionalDestinationConnectionToCurrentRun();
 }
 
 async function saveAndDiscoverCatalog(forceRescan = false) {
@@ -1228,15 +1340,6 @@ async function saveAndDiscoverCatalog(forceRescan = false) {
     setButtonLoading(btn, false);
     setButtonLoading(btnFooter, false);
   }
-}
-
-function toggleBulkRemapPanel() {
-  const panel = document.getElementById("bulk-remap-panel");
-  const btn = document.getElementById("btn-toggle-bulk-remap");
-  if (!panel) return;
-  const open = panel.style.display === "none" || !panel.style.display;
-  panel.style.display = open ? "block" : "none";
-  if (btn) btn.setAttribute("aria-expanded", String(open));
 }
 
 async function runBulkRemap(dryRun) {
@@ -1570,6 +1673,8 @@ function syncCrystalOptionDefaultsFromSettings(s) {
   if (keepEl && s["Conversion.KeepEvidence"] !== undefined) keepEl.checked = !!s["Conversion.KeepEvidence"];
   if (aiEl && s["Conversion.AiEnabled"] !== undefined) aiEl.checked = !!s["Conversion.AiEnabled"];
   if (dfEl && s["Conversion.DataFolders"] && !dfEl.value) dfEl.value = s["Conversion.DataFolders"];
+  if (s["Conversion.Evidence"]) setCrystalEvidenceTier(s["Conversion.Evidence"]);
+  else if (s["Conversion.KeepEvidence"] === false) setCrystalEvidenceTier("none");
   syncCrystalSetupSummaryStrip();
 }
 
@@ -1791,7 +1896,7 @@ async function saveCrystalCredsAction(silent = false) {
   return await withButtonProgress("btn-crystal-save-creds", "Saving Keys...", "Saving Crystal Credentials", exec, "Storing write-only keys in run credential vault...");
 }
 
-async function applyCrystalDestIfEntered() {
+async function applyOptionalDestinationConnectionToCurrentRun() {
   if (!currentRun) return;
   const destUrl = (document.getElementById("conn-dest-url")?.value || "").trim();
   const destMode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
@@ -1799,23 +1904,32 @@ async function applyCrystalDestIfEntered() {
   const destPass = document.getElementById("conn-dest-pass")?.value || "";
   const destToken = (document.getElementById("conn-dest-token")?.value || "").trim();
 
-  if (destUrl && ((destMode === "credentials" && destEmail && destPass) || (destMode === "token" && destToken))) {
-    const res = await Api.testDestinationConnection(
-      currentRun.id,
-      destUrl,
-      destMode === "credentials" ? destEmail : null,
-      destMode === "credentials" ? destPass : null,
-      destMode === "token" ? destToken : null
-    );
-    if (res?.success) {
-      currentRun.destinationServerUrl = res.destinationUrl || destUrl;
-      const pill = document.getElementById("conn-dest-status-pill");
-      if (pill) {
-        pill.className = "pill ok";
-        pill.innerText = "Connected";
+  if (destUrl && !currentRun.destinationServerUrl
+    && ((destMode === "credentials" && destEmail && destPass) || (destMode === "token" && destToken))) {
+    try {
+      const res = await Api.testDestinationConnection(
+        currentRun.id,
+        destUrl,
+        destMode === "credentials" ? destEmail : null,
+        destMode === "credentials" ? destPass : null,
+        destMode === "token" ? destToken : null
+      );
+      if (res?.success) {
+        currentRun.destinationServerUrl = res.destinationUrl || destUrl;
+        const pill = document.getElementById("conn-dest-status-pill");
+        if (pill) {
+          pill.className = "pill ok";
+          pill.innerText = "Connected";
+        }
       }
+    } catch {
+      // Optional during intake/conversion; operator can verify Target connection again in Step 3.
     }
   }
+}
+
+async function applyCrystalDestIfEntered() {
+  return applyOptionalDestinationConnectionToCurrentRun();
 }
 
 async function refreshCrystalConversionProgress(knownPoll = null) {
@@ -1984,6 +2098,7 @@ async function startCrystalDiscoveryAndConversion() {
       reportIds: null,
       designerMode,
       keepEvidence,
+      evidence: crystalEvidenceTier,
       aiEnabled,
       dataFolders,
       markerStyle,
