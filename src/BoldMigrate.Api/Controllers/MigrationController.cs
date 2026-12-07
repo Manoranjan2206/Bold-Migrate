@@ -186,6 +186,11 @@ public class MigrationController : ControllerBase
             run.CredentialMode = requestedMode;
         }
 
+        if (string.IsNullOrWhiteSpace(req.SourceUrl))
+        {
+            return BadRequest(new { success = false, errorCode = ErrorCatalogue.Src001, message = "SSRS Report Server URL is required." });
+        }
+
         var isBasicOverPlainHttp = string.Equals(req.AuthMode, "Basic", StringComparison.OrdinalIgnoreCase) &&
                                    Uri.TryCreate(req.SourceUrl, UriKind.Absolute, out var rawUri) &&
                                    rawUri.Scheme == Uri.UriSchemeHttp &&
@@ -220,8 +225,21 @@ public class MigrationController : ControllerBase
             _credStore.SetSourceCredential(id.ToString(), cred);
         }
 
-        var resolvedUrl = BoldMigrate.Core.Common.HostResolver.Resolve(req.SourceUrl);
-        var (adapter, api, probe) = await SourceAdapterFactory.CreateAndProbeWithResultAsync(resolvedUrl, cred, _settings.ExtractionPreferredApi, ct);
+        string resolvedUrl;
+        ISourceCatalog? adapter;
+        SourceApi api;
+        SourceProbeResult probe;
+        try
+        {
+            resolvedUrl = BoldMigrate.Core.Common.HostResolver.Resolve(req.SourceUrl);
+            (adapter, api, probe) = await SourceAdapterFactory.CreateAndProbeWithResultAsync(resolvedUrl, cred, _settings.ExtractionPreferredApi, ct);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            var msg = Redactor.RedactSecrets(ex.Message);
+            _logger.Log(LogLevel.Warning, ErrorCatalogue.Src001, id, msg);
+            return BadRequest(new { success = false, errorCode = ErrorCatalogue.Src001, message = msg });
+        }
         using var adapterDisp = adapter as IDisposable;
 
         // If explicit credentials were provided and failed with 401 Unauthorized,

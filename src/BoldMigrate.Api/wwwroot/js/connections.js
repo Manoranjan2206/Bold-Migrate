@@ -1226,6 +1226,11 @@ function resetLocalRunState() {
 }
 
 async function applyFormConnectionsToCurrentRun() {
+  if (typeof currentSourceEntryMode === "string" && currentSourceEntryMode !== "live") {
+    await applyOptionalDestinationConnectionToCurrentRun();
+    return;
+  }
+
   const ssrsUrl = (document.getElementById("conn-ssrs-url")?.value || "").trim();
   const ssrsMode = document.getElementById("conn-ssrs-auth")?.value || "Integrated";
   const credMode = document.getElementById("conn-storage-mode")?.value || null;
@@ -1238,20 +1243,7 @@ async function applyFormConnectionsToCurrentRun() {
   }
 
   // Re-apply destination connection if the user already filled it in
-  const destUrl = (document.getElementById("conn-dest-url")?.value || "").trim();
-  const destMode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
-  const destEmail = (document.getElementById("conn-dest-email")?.value || "").trim();
-  const destPass = document.getElementById("conn-dest-pass")?.value || "";
-  const destToken = (document.getElementById("conn-dest-token")?.value || "").trim();
-  if (destUrl && ((destMode === "credentials" && destEmail && destPass) || (destMode === "token" && destToken))) {
-    await Api.testDestinationConnection(
-      currentRun.id,
-      destUrl,
-      destMode === "credentials" ? destEmail : null,
-      destMode === "credentials" ? destPass : null,
-      destMode === "token" ? destToken : null
-    );
-  }
+  await applyOptionalDestinationConnectionToCurrentRun();
 }
 
 async function saveAndDiscoverCatalog(forceRescan = false) {
@@ -1904,7 +1896,7 @@ async function saveCrystalCredsAction(silent = false) {
   return await withButtonProgress("btn-crystal-save-creds", "Saving Keys...", "Saving Crystal Credentials", exec, "Storing write-only keys in run credential vault...");
 }
 
-async function applyCrystalDestIfEntered() {
+async function applyOptionalDestinationConnectionToCurrentRun() {
   if (!currentRun) return;
   const destUrl = (document.getElementById("conn-dest-url")?.value || "").trim();
   const destMode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
@@ -1912,23 +1904,32 @@ async function applyCrystalDestIfEntered() {
   const destPass = document.getElementById("conn-dest-pass")?.value || "";
   const destToken = (document.getElementById("conn-dest-token")?.value || "").trim();
 
-  if (destUrl && ((destMode === "credentials" && destEmail && destPass) || (destMode === "token" && destToken))) {
-    const res = await Api.testDestinationConnection(
-      currentRun.id,
-      destUrl,
-      destMode === "credentials" ? destEmail : null,
-      destMode === "credentials" ? destPass : null,
-      destMode === "token" ? destToken : null
-    );
-    if (res?.success) {
-      currentRun.destinationServerUrl = res.destinationUrl || destUrl;
-      const pill = document.getElementById("conn-dest-status-pill");
-      if (pill) {
-        pill.className = "pill ok";
-        pill.innerText = "Connected";
+  if (destUrl && !currentRun.destinationServerUrl
+    && ((destMode === "credentials" && destEmail && destPass) || (destMode === "token" && destToken))) {
+    try {
+      const res = await Api.testDestinationConnection(
+        currentRun.id,
+        destUrl,
+        destMode === "credentials" ? destEmail : null,
+        destMode === "credentials" ? destPass : null,
+        destMode === "token" ? destToken : null
+      );
+      if (res?.success) {
+        currentRun.destinationServerUrl = res.destinationUrl || destUrl;
+        const pill = document.getElementById("conn-dest-status-pill");
+        if (pill) {
+          pill.className = "pill ok";
+          pill.innerText = "Connected";
+        }
       }
+    } catch {
+      // Optional during intake/conversion; operator can verify Target connection again in Step 3.
     }
   }
+}
+
+async function applyCrystalDestIfEntered() {
+  return applyOptionalDestinationConnectionToCurrentRun();
 }
 
 async function refreshCrystalConversionProgress(knownPoll = null) {

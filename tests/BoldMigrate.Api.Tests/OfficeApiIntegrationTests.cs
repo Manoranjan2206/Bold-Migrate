@@ -257,6 +257,25 @@ public class OfficeApiIntegrationTests
         Assert.Contains("Slide", await csvRes.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Connect_WithBlankSourceUrl_ReturnsJsonBadRequestInsteadOfUnhandledException()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+
+        var runId = await CreateRunAsync(client, "Word Blank Url Check", "WordUpload");
+
+        var res = await client.PostAsJsonAsync($"/api/migration/runs/{runId}/connect", new
+        {
+            sourceUrl = "",
+            authMode = "Integrated"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("message").GetString()));
+    }
+
     /// <summary>In-process stand-in for BoldMigrate.Workers.Word.exe / BoldMigrate.Workers.Ppt.exe.</summary>
     private sealed class ApiFakeOfficeWorkerClient : IOfficeWorkerClient
     {

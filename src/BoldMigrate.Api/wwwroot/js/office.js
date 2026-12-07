@@ -310,8 +310,8 @@ async function startOfficeConversion(mode) {
   beginActivity(activityKey, `${cfg.label} Document Pipeline`, "Preparing conversion run...", 5);
 
   try {
-    if (typeof applyFormConnectionsToCurrentRun === "function") {
-      await applyFormConnectionsToCurrentRun();
+    if (typeof applyOptionalDestinationConnectionToCurrentRun === "function") {
+      await applyOptionalDestinationConnectionToCurrentRun();
     }
 
     const toUpload = officeQueuedFiles[mode];

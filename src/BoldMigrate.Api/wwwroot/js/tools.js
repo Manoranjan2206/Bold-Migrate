@@ -637,24 +637,8 @@ async function scanAndAssessLocalFolder() {
     }
 
     // Preserve optional destination credentials entered on Step 1 for Step 3 publish.
-    const destUrl = (document.getElementById("conn-dest-url")?.value || "").trim();
-    const destMode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
-    const destEmail = (document.getElementById("conn-dest-email")?.value || "").trim();
-    const destPass = document.getElementById("conn-dest-pass")?.value || "";
-    const destToken = (document.getElementById("conn-dest-token")?.value || "").trim();
-    if (destUrl && !currentRun.destinationServerUrl
-      && ((destMode === "credentials" && destEmail && destPass) || (destMode === "token" && destToken))) {
-      try {
-        await Api.testDestinationConnection(
-          currentRun.id,
-          destUrl,
-          destMode === "credentials" ? destEmail : null,
-          destMode === "credentials" ? destPass : null,
-          destMode === "token" ? destToken : null
-        );
-      } catch {
-        // Non-blocking during Step 1 scan; operator can verify Target connection again in Step 3.
-      }
+    if (typeof applyOptionalDestinationConnectionToCurrentRun === "function") {
+      await applyOptionalDestinationConnectionToCurrentRun();
     }
 
     const label = isUploadMode ? (localFolderSelectedLabel || "Selected Folder") : reportFolder;

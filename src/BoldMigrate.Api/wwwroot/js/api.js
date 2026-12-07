@@ -58,7 +58,9 @@ const Api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sourceUrl, username, password, authMode, credentialMode })
     });
-    return await res.json();
+    const data = await res.json().catch(() => null);
+    if (!res.ok) return data || { success: false, message: `SSRS connection failed (HTTP ${res.status}).` };
+    return data;
   },
 
   async testDestinationConnection(runId, destinationUrl, email, password, bearerToken) {
@@ -67,7 +69,9 @@ const Api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ destinationUrl, email, password, bearerToken })
     });
-    return await res.json();
+    const data = await res.json().catch(() => null);
+    if (!res.ok) return data || { success: false, message: `Destination connection failed (HTTP ${res.status}).` };
+    return data;
   },
 
   async fetchEstate(runId) {
