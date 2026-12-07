@@ -185,5 +185,48 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.ConsoleTests
                 Assert.NotEmpty(report.Probes);
             }
         }
+
+        [Fact]
+        public void WorkerPreflightCommandStripsLeadingUtf8Bom()
+        {
+            string exe = WorkerExePath();
+            Assert.True(File.Exists(exe), "Worker executable not found at " + exe);
+
+            string requestJson = JsonSerializer.Serialize(new CrystalWorkerRequest
+            {
+                Protocol = 1,
+                Command = "preflight",
+            }, JsonOptions);
+
+            var psi = new ProcessStartInfo(exe, "--worker")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+            };
+
+            using (var proc = Process.Start(psi))
+            {
+                byte[] bom = { 0xEF, 0xBB, 0xBF };
+                byte[] payload = Encoding.UTF8.GetBytes(requestJson);
+                proc.StandardInput.BaseStream.Write(bom, 0, bom.Length);
+                proc.StandardInput.BaseStream.Write(payload, 0, payload.Length);
+                proc.StandardInput.BaseStream.Flush();
+                proc.StandardInput.Close();
+                string stdout = proc.StandardOutput.ReadToEnd();
+                string stderr = proc.StandardError.ReadToEnd();
+                Assert.True(proc.WaitForExit(30000), "Worker preflight with BOM timed out: " + stderr);
+                Assert.Equal(0, proc.ExitCode);
+
+                string line = stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Single();
+                CrystalPreflightReport report = JsonSerializer.Deserialize<CrystalPreflightReport>(line, JsonOptions);
+                Assert.NotNull(report);
+                Assert.True(report.WorkerAvailable);
+                Assert.NotEmpty(report.Probes);
+            }
+        }
     }
 }

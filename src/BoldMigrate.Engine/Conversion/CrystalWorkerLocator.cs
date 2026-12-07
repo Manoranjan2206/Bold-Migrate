@@ -27,6 +27,13 @@ public class CrystalWorkerLocator
 
     public virtual CrystalWorkerPaths? Locate()
     {
+        string? x64Exe = null;
+        string? x64Dir = null;
+        string? x64Source = null;
+        string? x86Exe = null;
+        string? x86Dir = null;
+        string? x86Source = null;
+
         foreach (var (dir, source) in EnumerateCandidateDirectories())
         {
             if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
@@ -34,22 +41,44 @@ public class CrystalWorkerLocator
                 continue;
             }
 
-            var x64 = Path.Combine(dir, X64ExecutableName);
-            var x86 = Path.Combine(dir, X86ExecutableName);
-            var hasX64 = File.Exists(x64);
-            var hasX86 = File.Exists(x86);
-
-            if (hasX64 || hasX86)
+            if (x64Exe == null)
             {
-                return new CrystalWorkerPaths(
-                    hasX64 ? x64 : null,
-                    hasX86 ? x86 : null,
-                    Path.GetFullPath(dir),
-                    source);
+                var candidate = Path.Combine(dir, X64ExecutableName);
+                if (File.Exists(candidate))
+                {
+                    x64Exe = candidate;
+                    x64Dir = Path.GetFullPath(dir);
+                    x64Source = source;
+                }
+            }
+
+            if (x86Exe == null)
+            {
+                var candidate = Path.Combine(dir, X86ExecutableName);
+                if (File.Exists(candidate))
+                {
+                    x86Exe = candidate;
+                    x86Dir = Path.GetFullPath(dir);
+                    x86Source = source;
+                }
+            }
+
+            if (x64Exe != null && x86Exe != null)
+            {
+                break;
             }
         }
 
-        return null;
+        if (x64Exe == null && x86Exe == null)
+        {
+            return null;
+        }
+
+        var primaryIsX64 = (Environment.Is64BitProcess && x64Exe != null) || x86Exe == null;
+        var workerDirectory = primaryIsX64 ? x64Dir! : x86Dir!;
+        var discoverySource = primaryIsX64 ? x64Source! : x86Source!;
+
+        return new CrystalWorkerPaths(x64Exe, x86Exe, workerDirectory, discoverySource);
     }
 
     public static string? ResolveExecutable(CrystalWorkerPaths? paths, string? preferredBitness)
@@ -78,6 +107,7 @@ public class CrystalWorkerLocator
         if (!string.IsNullOrWhiteSpace(_explicitWorkerDirectory))
         {
             yield return (_explicitWorkerDirectory, "ExplicitOverride");
+            yield break;
         }
 
         var envDir = Environment.GetEnvironmentVariable(WorkerDirEnvVar);
@@ -98,11 +128,19 @@ public class CrystalWorkerLocator
             var curr = start;
             for (var depth = 0; depth < 7; depth++)
             {
+#if DEBUG
+                var relDebug = Path.Combine(curr, "src", "BoldMigrate.Workers.Crystal", "bin", "Debug");
+                yield return (relDebug, "Repo:Debug");
+
+                var relRelease = Path.Combine(curr, "src", "BoldMigrate.Workers.Crystal", "bin", "Release");
+                yield return (relRelease, "Repo:Release");
+#else
                 var relRelease = Path.Combine(curr, "src", "BoldMigrate.Workers.Crystal", "bin", "Release");
                 yield return (relRelease, "Repo:Release");
 
                 var relDebug = Path.Combine(curr, "src", "BoldMigrate.Workers.Crystal", "bin", "Debug");
                 yield return (relDebug, "Repo:Debug");
+#endif
 
                 var parent = Directory.GetParent(curr);
                 if (parent == null) break;

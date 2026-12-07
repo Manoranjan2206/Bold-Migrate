@@ -62,26 +62,13 @@ public class UrlShimMiddleware
 
         requestedReportPath = requestedReportPath.Trim();
 
-        // Search non-abandoned runs (most recent first, including CutOver runs where the shim operates)
-        var candidateRuns = (await store.ListRunsAsync(context.RequestAborted))
-            .Where(r => r.Status != BoldMigrate.Core.Enums.RunStatus.Abandoned)
-            .ToList();
-
-        BoldMigrate.Core.Models.MigrationRun? matchedRun = null;
-        BoldMigrate.Core.Models.UrlMapping? mapping = null;
-        foreach (var candidate in candidateRuns)
-        {
-            var runMappings = await store.GetUrlMappingsAsync(candidate.Id, context.RequestAborted);
-            var hit = runMappings.FirstOrDefault(m =>
-                string.Equals(m.SourcePath, requestedReportPath, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(m.SourcePath.TrimStart('/'), requestedReportPath.TrimStart('/'), StringComparison.OrdinalIgnoreCase));
-            if (hit != null)
-            {
-                matchedRun = candidate;
-                mapping = hit;
-                break;
-            }
-        }
+        // Indexed lookup across non-abandoned runs (most recent first, including CutOver runs).
+        var mapping = string.IsNullOrWhiteSpace(requestedReportPath)
+            ? null
+            : await store.FindUrlMappingBySourcePathAsync(requestedReportPath, context.RequestAborted);
+        var matchedRun = mapping != null
+            ? await store.GetRunAsync(mapping.RunId, context.RequestAborted)
+            : null;
 
         if (mapping != null)
         {
@@ -144,7 +131,7 @@ public class UrlShimMiddleware
         logger.Log(
             LogLevel.Warning,
             "SHIM-MISS",
-            candidateRuns.FirstOrDefault()?.Id ?? Guid.Empty,
+            Guid.Empty,
             $"URL shim could not resolve path '{requestedReportPath}'.",
             itemPath: requestedReportPath,
             outcome: "Miss");

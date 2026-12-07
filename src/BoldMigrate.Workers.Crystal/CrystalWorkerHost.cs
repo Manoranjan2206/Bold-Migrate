@@ -35,6 +35,7 @@ namespace BoldMigrate.Workers.Crystal
         {
             // Keep protocol stdout exclusively for single-line JSON protocol frames; route stray console prints to stderr.
             TextWriter protocolOut = Console.Out;
+            Console.InputEncoding = Encoding.UTF8;
             Console.OutputEncoding = new UTF8Encoding(false);
             Console.SetOut(Console.Error);
 
@@ -51,7 +52,7 @@ namespace BoldMigrate.Workers.Crystal
 
             try
             {
-                string inputJson = Console.In.ReadToEnd();
+                string inputJson = Console.In.ReadToEnd().TrimStart('\uFEFF');
                 if (string.IsNullOrWhiteSpace(inputJson))
                 {
                     EmitProtocolFailure(Emit, "CR-PROTOCOL-EMPTY", "Empty worker request payload.", 0);

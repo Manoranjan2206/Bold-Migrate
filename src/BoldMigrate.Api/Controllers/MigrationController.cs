@@ -327,9 +327,59 @@ public class MigrationController : ControllerBase
     }
 
     [HttpPost("runs/{id:guid}/fetch")]
-    public async Task<IActionResult> FetchEstate(Guid id, CancellationToken ct)
+    public async Task<IActionResult> FetchEstate(
+        Guid id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] LocalFolderDiscoverRequest? request = null,
+        CancellationToken ct = default)
     {
-        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+        var run = await _store.GetRunAsync(id, ct);
+        if (run == null) return NotFound();
+
+        if (run.SourceKind == SourceKind.LocalRdlFolder)
+        {
+            var requestedFolder = !string.IsNullOrWhiteSpace(request?.FolderPath)
+                ? request!.FolderPath
+                : request?.ReportFolder;
+
+            if (!string.IsNullOrWhiteSpace(requestedFolder))
+            {
+                var discoverRequest = new LocalFolderDiscoverRequest
+                {
+                    ReportFolder = requestedFolder!,
+                    FolderPath = request?.FolderPath,
+                    DataSourceFolder = request?.DataSourceFolder,
+                    DataSetFolder = request?.DataSetFolder,
+                    Recursive = request?.Recursive ?? true
+                };
+
+                try
+                {
+                    var result = await _orchestrator.DiscoverLocalFolderAsync(id, discoverRequest, ct);
+                    if (!result.Success)
+                    {
+                        return BadRequest(result);
+                    }
+                    return Ok(result);
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
+                {
+                    return BadRequest(new { success = false, message = Redactor.RedactSecrets(ex.Message) });
+                }
+                catch (DirectoryNotFoundException ex)
+                {
+                    return NotFound(new { success = false, message = Redactor.RedactSecrets(ex.Message) });
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(run.SourceFolderPath))
+            {
+                QueueBackgroundWork(id, "DISC-ERROR", "Discovery", (orch, token) => orch.StartFetchAsync(id, token));
+                return Accepted(new { message = "Discovery started" });
+            }
+
+            return BadRequest(new { success = false, message = "Folder path is required for local RDL folder runs." });
+        }
+
         QueueBackgroundWork(id, "DISC-ERROR", "Discovery", (orch, token) => orch.StartFetchAsync(id, token));
         return Accepted(new { message = "Discovery started" });
     }
@@ -1156,11 +1206,161 @@ public class MigrationController : ControllerBase
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
         {
-            return BadRequest(new { success = false, message = ex.Message });
+            return BadRequest(new { success = false, message = Redactor.RedactSecrets(ex.Message) });
         }
         catch (DirectoryNotFoundException ex)
         {
-            return NotFound(new { success = false, message = ex.Message });
+            return NotFound(new { success = false, message = Redactor.RedactSecrets(ex.Message) });
+        }
+    }
+
+    [HttpPost("runs/{id:guid}/local-folder/upload")]
+    [RequestSizeLimit(420_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 420_000_000)]
+    public async Task<IActionResult> UploadLocalFolderFiles(
+        Guid id,
+        [FromForm] List<IFormFile>? files,
+        [FromForm] string[]? relativePaths,
+        [FromForm] string? sourceLabel,
+        CancellationToken ct)
+    {
+        if (await _store.GetRunAsync(id, ct) == null) return NotFound();
+
+        var formFiles = files is { Count: > 0 } ? files : Request.Form.Files.ToList();
+        if (formFiles.Count == 0)
+        {
+            return BadRequest(new { success = false, message = "No .rdl, .rsds, .rds, or .rsd files supplied." });
+        }
+        if (formFiles.Count > 500)
+        {
+            return BadRequest(new { success = false, message = "Maximum 500 files per local folder upload batch." });
+        }
+
+        const long maxFileBytes = 50L * 1024 * 1024;
+        const long maxBatchBytes = 400L * 1024 * 1024;
+        long totalBytes = 0;
+
+        var buffered = new List<(string RelativePath, byte[] Content)>(formFiles.Count);
+        for (int i = 0; i < formFiles.Count; i++)
+        {
+            var file = formFiles[i];
+            var rel = (relativePaths != null && i < relativePaths.Length && !string.IsNullOrWhiteSpace(relativePaths[i]))
+                ? relativePaths[i]
+                : (file.FileName ?? string.Empty);
+
+            if (file.Length <= 0)
+            {
+                return BadRequest(new { success = false, message = $"File '{rel}' is empty." });
+            }
+            if (file.Length > maxFileBytes)
+            {
+                return BadRequest(new { success = false, message = $"File '{rel}' exceeds the 50 MB limit." });
+            }
+
+            totalBytes += file.Length;
+            if (totalBytes > maxBatchBytes)
+            {
+                return BadRequest(new { success = false, message = "Total upload size exceeds 400 MB batch limit." });
+            }
+
+            await using var ms = new MemoryStream((int)file.Length);
+            await file.CopyToAsync(ms, ct);
+            buffered.Add((rel, ms.ToArray()));
+        }
+
+        var result = await _orchestrator.UploadLocalFolderFilesAsync(id, buffered, sourceLabel, ct);
+        if (!result.Success)
+        {
+            return BadRequest(result);
+        }
+        return Ok(result);
+    }
+
+    [HttpGet("local-folder/browse")]
+    public IActionResult BrowseLocalFolders([FromQuery] string? path = null)
+    {
+        var allowedRoots = _settings.AllowedLocalFolderRoots?
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .ToArray() ?? [];
+
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            var roots = new List<object>();
+            if (allowedRoots.Length > 0)
+            {
+                foreach (var r in allowedRoots)
+                {
+                    if (LocalFolderGuard.TryValidateFolderPath(r, allowedRoots, out var full, out _) && Directory.Exists(full))
+                    {
+                        roots.Add(new { name = full, fullPath = full });
+                    }
+                }
+            }
+            else
+            {
+                foreach (var special in new[]
+                {
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads")
+                }.Where(p => !string.IsNullOrWhiteSpace(p) && Directory.Exists(p))
+                 .Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    roots.Add(new { name = Path.GetFileName(special) is { Length: > 0 } n ? $"{n} ({special})" : special, fullPath = special });
+                }
+
+                foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady))
+                {
+                    var full = Path.TrimEndingDirectorySeparator(drive.RootDirectory.FullName);
+                    roots.Add(new { name = string.IsNullOrWhiteSpace(drive.VolumeLabel) ? drive.Name : $"{drive.Name} ({drive.VolumeLabel})", fullPath = full });
+                }
+            }
+
+            return Ok(new { currentPath = string.Empty, parentPath = (string?)null, directories = roots });
+        }
+
+        try
+        {
+            var validated = LocalFolderGuard.ValidateFolderPath(path, nameof(path), allowedRoots);
+            if (!Directory.Exists(validated))
+            {
+                return NotFound(new { message = $"Directory '{validated}' does not exist." });
+            }
+
+            string? parentPath = null;
+            var parent = Directory.GetParent(validated)?.FullName;
+            if (!string.IsNullOrEmpty(parent) && LocalFolderGuard.TryValidateFolderPath(parent, allowedRoots, out var validParent, out _))
+            {
+                parentPath = validParent;
+            }
+
+            var dirs = new List<object>();
+            try
+            {
+                foreach (var dir in new DirectoryInfo(validated).EnumerateDirectories().OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    if ((dir.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) != 0)
+                        continue;
+
+                    dirs.Add(new { name = dir.Name, fullPath = dir.FullName });
+                    if (dirs.Count >= 250) break;
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = $"Access denied to '{validated}'." });
+            }
+
+            return Ok(new { currentPath = validated, parentPath, directories = dirs });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = Redactor.RedactSecrets(ex.Message) });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return BadRequest(new { message = Redactor.RedactSecrets(ex.Message) });
         }
     }
 
@@ -3060,11 +3260,11 @@ public class MigrationController : ControllerBase
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or UnauthorizedAccessException)
         {
-            return BadRequest(new { success = false, message = ex.Message });
+            return BadRequest(new { success = false, message = Redactor.RedactSecrets(ex.Message) });
         }
         catch (DirectoryNotFoundException ex)
         {
-            return NotFound(new { success = false, message = ex.Message });
+            return NotFound(new { success = false, message = Redactor.RedactSecrets(ex.Message) });
         }
     }
 

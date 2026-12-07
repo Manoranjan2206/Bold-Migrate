@@ -363,7 +363,17 @@ using (var scope = app.Services.CreateScope())
                 ErrorMessage TEXT NULL,
                 CreatedUtc TEXT NOT NULL
             );
-            CREATE INDEX IF NOT EXISTS IX_AiVisualVerdicts_RunId_CatalogItemId ON AiVisualVerdicts (RunId, CatalogItemId);");
+            CREATE INDEX IF NOT EXISTS IX_AiVisualVerdicts_RunId_CatalogItemId ON AiVisualVerdicts (RunId, CatalogItemId);
+
+            CREATE TABLE IF NOT EXISTS UrlMappings (
+                Id TEXT NOT NULL CONSTRAINT PK_UrlMappings PRIMARY KEY,
+                RunId TEXT NOT NULL,
+                SourcePath TEXT NOT NULL,
+                DestinationItemId TEXT NOT NULL,
+                DestinationUrl TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IX_UrlMappings_RunId_SourcePath ON UrlMappings (RunId, SourcePath);
+            CREATE INDEX IF NOT EXISTS IX_UrlMappings_SourcePath ON UrlMappings (SourcePath);");
 
         // The similarity breakdown and missing-data inventory came after the table did. Nullable,
         // so a verdict recorded before them reads back as "not measured" rather than as zero.

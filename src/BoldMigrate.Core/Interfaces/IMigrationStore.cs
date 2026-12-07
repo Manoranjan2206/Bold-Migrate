@@ -56,6 +56,7 @@ public interface IMigrationStore
 
     Task AddUrlMappingsAsync(IEnumerable<UrlMapping> mappings, CancellationToken ct = default);
     Task<IReadOnlyList<UrlMapping>> GetUrlMappingsAsync(Guid runId, CancellationToken ct = default);
+    Task<UrlMapping?> FindUrlMappingBySourcePathAsync(string normalizedSourcePath, CancellationToken ct = default);
 
     // --- FidelityFinding & ConversionArtifact ---
     Task AddFidelityFindingsAsync(IEnumerable<FidelityFinding> findings, CancellationToken ct = default);
