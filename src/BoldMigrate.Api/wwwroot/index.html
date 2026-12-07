@@ -112,7 +112,7 @@
          ======================================================================= -->
     <section id="tab-connections" class="tab-pane is-active">
       <!-- Gate: Shown cleanly first before user picks migration type -->
-      <div class="card mode-chooser-card" id="s1-mode-chooser">
+      <div class="card mode-chooser-card is-simple" id="s1-mode-chooser">
         <div class="main-header" style="margin-bottom:0;">
           <div>
             <h1>Start a migration</h1>
@@ -153,7 +153,7 @@
         <div class="mode-chooser-grid" role="group" aria-labelledby="mode-group-rdl">
           <button type="button" class="choice-card mode-card" id="choice-live" onclick="selectMigrationType('live')">
             <span class="mode-card-head">
-              <span class="mode-card-icon" aria-hidden="true">SSRS</span>
+              <span class="mode-card-icon has-logo" aria-hidden="true"><img src="img/ssrs.png" alt="" width="72" height="72"></span>
               <span class="mode-card-title">SSRS Report Server</span>
             </span>
             <span class="mode-card-desc">Discover reports, data sources and shared datasets from SSRS or Power BI Report Server, check compatibility, compare renders and publish.</span>
@@ -182,7 +182,7 @@
         <div class="mode-chooser-grid is-3" role="group" aria-labelledby="mode-group-convert">
           <button type="button" class="choice-card mode-card" id="choice-crystal" onclick="selectMigrationType('crystal')">
             <span class="mode-card-head">
-              <span class="mode-card-icon" aria-hidden="true">RPT</span>
+              <span class="mode-card-icon has-logo is-crop" aria-hidden="true"><img src="img/crystal.png" alt="" width="72" height="72"></span>
               <span class="mode-card-title">Crystal Reports</span>
             </span>
             <span class="mode-card-desc">Convert formulas, groups, sections and charts to RDL 2016, with a fidelity score and a list of anything that did not map.</span>
@@ -194,7 +194,7 @@
 
           <button type="button" class="choice-card mode-card" id="choice-word" onclick="selectMigrationType('word')">
             <span class="mode-card-head">
-              <span class="mode-card-icon" aria-hidden="true">DOCX</span>
+              <span class="mode-card-icon has-logo" aria-hidden="true"><img src="img/word.svg" alt="" width="72" height="72"></span>
               <span class="mode-card-title">Word documents</span>
             </span>
             <span class="mode-card-desc">Convert headers, footers, tables, images and layout to RDL 2016, and see the fidelity gaps per document.</span>
@@ -206,7 +206,7 @@
 
           <button type="button" class="choice-card mode-card" id="choice-powerpoint" onclick="selectMigrationType('powerpoint')">
             <span class="mode-card-head">
-              <span class="mode-card-icon" aria-hidden="true">PPTX</span>
+              <span class="mode-card-icon has-logo" aria-hidden="true"><img src="img/powerpoint.svg" alt="" width="72" height="72"></span>
               <span class="mode-card-title">PowerPoint decks</span>
             </span>
             <span class="mode-card-desc">Turn each slide into an RDL 2016 report section with its shapes, tables and images.</span>

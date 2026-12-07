@@ -1193,3 +1193,81 @@ button.kpi:focus-visible {
     transform: none;
   }
 }
+
+/* Simple home chooser: an icon above a name, like a data-source picker. The descriptions and
+   "You need" facts stay in the markup (and the accessible name) but are not drawn. */
+.mode-chooser-card.is-simple .mode-chooser-grid,
+.mode-chooser-card.is-simple .mode-chooser-grid.is-3 {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.mode-chooser-card.is-simple .mode-card {
+  align-items: center;
+  text-align: center;
+  padding: 18px 10px 16px;
+  gap: 0;
+}
+
+.mode-chooser-card.is-simple .mode-card-head {
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mode-chooser-card.is-simple .mode-card-icon {
+  width: 56px;
+  height: 56px;
+  min-width: 56px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.mode-chooser-card.is-simple .mode-card-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mode-chooser-card.is-simple .mode-card-desc,
+.mode-chooser-card.is-simple .mode-card-facts,
+.mode-chooser-card.is-simple .mode-chooser-cta {
+  display: none;
+}
+
+/* The scan tool is a row of one: keep it as a tile too. */
+.mode-chooser-card.is-simple .mode-card.is-row {
+  width: auto;
+  flex-direction: column;
+  max-width: 190px;
+}
+
+.mode-chooser-card.is-simple .mode-card.is-row .mode-card-head,
+.mode-chooser-card.is-simple .mode-card.is-row .mode-card-text {
+  align-items: center;
+}
+
+/* A tile icon that is a logo image: shown on white because the artwork has a white background. */
+.mode-card-icon.has-logo {
+  padding: 0;
+  overflow: hidden;
+  background: #fff;
+}
+
+.mode-card-icon.has-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.mode-chooser-card.is-simple .mode-card-icon.has-logo {
+  width: 72px;
+  height: 72px;
+  min-width: 72px;
+}
+
+/* The Crystal artwork has wide margins: enlarge it so the mark fills the tile. */
+.mode-card-icon.has-logo.is-crop img {
+  object-fit: cover;
+  transform: scale(1.75);
+  transform-origin: 47% 43%;
+}
