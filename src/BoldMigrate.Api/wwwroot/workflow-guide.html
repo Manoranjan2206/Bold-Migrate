@@ -1,900 +1,1381 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bold Reports Migrate — Complete Migration Workflow & Supported Features Guide</title>
-  <link rel="stylesheet" href="/css/tokens.css">
+  <title>Bold Reports Migrate — Tool Studio Workflow &amp; Supported Features Guide</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("bm-theme");
+        if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved);
+      } catch (e) { }
+    })();
+  </script>
+  <link rel="stylesheet" href="/css/tokens.css?v=7.0">
+  <link rel="stylesheet" href="/css/theme.css?v=7.0">
   <style>
-    :root {
-      --bg: #0B0F19;
-      --card-bg: #111827;
-      --card-border: #1F2937;
-      --card-hover: #1E293B;
-      --text: #F3F4F6;
-      --text-muted: #9CA3AF;
-      --primary: #3B82F6;
-      --primary-hover: #2563EB;
-      --accent: #06B6D4;
-      --success: #10B981;
-      --warning: #F59E0B;
-      --danger: #EF4444;
-      --code-bg: #0F172A;
-      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-    }
-
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      background-color: var(--bg);
-      color: var(--text);
-      font-family: var(--font-sans);
+      background-color: var(--br-background);
+      color: var(--br-text);
+      font-family: var(--br-font-sans);
       line-height: 1.6;
       font-size: 14.5px;
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Top Navigation */
-    header.header {
+    code, pre, .mono {
+      font-family: var(--br-font-mono);
+    }
+
+    code {
+      font-size: 12.5px;
+      background: var(--br-primary-soft);
+      color: var(--br-cobalt-text);
+      padding: 1px 5px;
+      border-radius: 5px;
+      border: 1px solid var(--br-border);
+    }
+
+    /* Persistent 64px Studio Top Bar */
+    .guide-topbar {
       position: sticky;
       top: 0;
       z-index: 100;
-      background: rgba(17, 24, 39, 0.92);
+      height: 64px;
+      background: var(--br-topbar-bg);
       backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--card-border);
-      padding: 12px 28px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      border-bottom: 1px solid var(--br-border);
     }
-    .brand {
+
+    .guide-topbar-inner {
+      max-width: 1280px;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .guide-brand-group {
       display: flex;
       align-items: center;
       gap: 12px;
+      min-width: 0;
+    }
+
+    .guide-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
       text-decoration: none;
-      color: #fff;
+      color: var(--br-text);
       font-weight: 700;
-      font-size: 17px;
     }
-    .badge-enterprise {
-      background: rgba(59, 130, 246, 0.18);
-      color: #60A5FA;
-      border: 1px solid rgba(59, 130, 246, 0.35);
-      border-radius: 9999px;
-      font-size: 11px;
-      font-weight: 600;
-      padding: 2px 8px;
-    }
-    .nav-links {
-      display: flex;
-      gap: 20px;
+
+    .bm-brand-logo-wrap {
+      display: inline-flex;
       align-items: center;
     }
-    .nav-links a {
-      color: var(--text-muted);
-      text-decoration: none;
-      font-size: 13.5px;
-      font-weight: 500;
-      transition: color 0.15s;
+
+    .guide-brand-logo {
+      height: 24px;
+      width: auto;
+      display: block;
     }
-    .nav-links a:hover { color: #fff; }
-    .btn-console {
-      background: var(--primary);
-      color: #fff;
-      padding: 7px 16px;
-      border-radius: 6px;
-      font-weight: 600;
+
+    .bm-brand-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      background: var(--br-accent-soft);
+      color: var(--br-accent-text);
+      border: 1px solid var(--br-accent-border);
+    }
+
+    .guide-divider {
+      width: 1px;
+      height: 22px;
+      background: var(--br-border);
+    }
+
+    .guide-breadcrumb {
       font-size: 13px;
+      font-weight: 600;
+      color: var(--br-text-secondary);
+      white-space: nowrap;
+    }
+
+    .guide-nav {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .guide-nav a {
+      color: var(--br-text-secondary);
       text-decoration: none;
-      transition: background 0.15s;
+      font-size: 13px;
+      font-weight: 600;
+      transition: color 0.15s ease;
     }
-    .btn-console:hover { background: var(--primary-hover); }
 
-    /* Layout */
+    .guide-nav a:hover {
+      color: var(--br-cobalt-text);
+    }
+
+    .guide-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .btn-studio {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 8px;
+      background: var(--br-cobalt);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background-color 0.15s ease;
+    }
+
+    .btn-studio:hover {
+      background: var(--br-cobalt-hover);
+    }
+
+    .btn-outline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 8px;
+      background: var(--br-surface);
+      border: 1px solid var(--br-border-strong);
+      color: var(--br-text);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .btn-outline:hover {
+      background: var(--br-surface-hover);
+      border-color: var(--br-cobalt);
+    }
+
+    /* Page Container */
     .container {
-      max-width: 1260px;
+      max-width: 1240px;
       margin: 0 auto;
-      padding: 32px 24px 80px;
+      padding: 32px 24px 72px;
     }
 
-    /* Hero Banner */
+    /* Hero Band */
     .hero {
+      background: var(--br-surface);
+      border: 1px solid var(--br-border);
+      border-radius: 16px;
+      padding: 36px 32px 32px;
+      margin-bottom: 36px;
+      box-shadow: var(--br-shadow-sm);
       text-align: center;
-      padding: 40px 16px 48px;
-      border-bottom: 1px solid var(--card-border);
-      margin-bottom: 40px;
     }
-    .hero-tag {
-      display: inline-block;
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 9999px;
+      background: var(--br-accent-soft);
+      border: 1px solid var(--br-accent-border);
+      color: var(--br-accent-text);
       font-size: 12px;
       font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--accent);
-      background: rgba(6, 182, 212, 0.12);
-      border: 1px solid rgba(6, 182, 212, 0.25);
-      padding: 4px 12px;
-      border-radius: 9999px;
-      margin-bottom: 16px;
-    }
-    .hero h1 {
-      font-size: 38px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: #fff;
       margin-bottom: 14px;
-      line-height: 1.25;
-    }
-    .hero h1 span {
-      background: linear-gradient(135deg, #60A5FA 0%, #06B6D4 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .hero p {
-      font-size: 16.5px;
-      color: var(--text-muted);
-      max-width: 780px;
-      margin: 0 auto 24px;
     }
 
-    /* Quick Stats */
+    .hero-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--br-accent);
+    }
+
+    .hero h1 {
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--br-text);
+      margin-bottom: 12px;
+    }
+
+    .hero h1 span {
+      color: var(--br-accent);
+    }
+
+    .hero p {
+      max-width: 790px;
+      margin: 0 auto 24px;
+      font-size: 15.5px;
+      color: var(--br-text-secondary);
+    }
+
     .stats-row {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 16px;
-      margin-bottom: 40px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
     }
+
     .stat-card {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 10px;
-      padding: 20px;
+      background: var(--br-surface-alt);
+      border: 1px solid var(--br-border);
+      border-radius: 12px;
+      padding: 16px 14px;
       text-align: center;
     }
+
     .stat-val {
-      font-size: 28px;
+      font-family: var(--br-font-mono);
+      font-size: 21px;
       font-weight: 800;
-      color: #fff;
-      margin-bottom: 4px;
+      color: var(--br-cobalt-text);
+      margin-bottom: 2px;
     }
+
+    .stat-val.is-accent { color: var(--br-accent-text); }
+    .stat-val.is-ok { color: var(--br-success-text); }
+
     .stat-label {
-      font-size: 12px;
-      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--br-text-muted);
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
 
-    /* Section Styling */
-    .section-title {
-      font-size: 24px;
-      font-weight: 700;
-      color: #fff;
-      margin-bottom: 8px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .section-desc {
-      color: var(--text-muted);
-      font-size: 14.5px;
-      margin-bottom: 24px;
+    /* Section Headings */
+    .section-head {
+      margin: 40px 0 18px;
     }
 
-    /* Architecture Visual Diagram */
-    .arch-diagram-wrapper {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
-      padding: 28px;
-      margin-bottom: 48px;
-      overflow-x: auto;
+    .section-title {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      color: var(--br-text);
+      margin-bottom: 4px;
     }
+
+    .section-desc {
+      color: var(--br-text-secondary);
+      font-size: 14px;
+    }
+
+    /* 6 Studio Screens Grid */
+    .screens-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .screen-card {
+      background: var(--br-surface);
+      border: 1px solid var(--br-border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: var(--br-shadow-xs);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .screen-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .screen-num {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 9px;
+      border-radius: 9999px;
+      background: var(--br-cobalt-soft);
+      color: var(--br-cobalt-text);
+      border: 1px solid var(--br-cobalt-border);
+    }
+
+    .screen-num.is-orange {
+      background: var(--br-accent-soft);
+      color: var(--br-accent-text);
+      border-color: var(--br-accent-border);
+    }
+
+    .screen-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--br-text);
+      margin-top: 4px;
+    }
+
+    .screen-sub {
+      font-size: 13px;
+      color: var(--br-text-secondary);
+    }
+
+    .bullet-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .bullet-list li {
+      position: relative;
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--br-text-secondary);
+    }
+
+    .bullet-list li::before {
+      content: "✓";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: var(--br-success-text);
+      font-weight: 800;
+    }
+
+    /* 12-Tool Directory Grid (4x3) */
+    .tools-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .tool-card {
+      background: var(--br-surface);
+      border: 1px solid var(--br-border);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: var(--br-shadow-xs);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tool-card.is-convert {
+      border-top: 3px solid var(--br-accent);
+    }
+
+    .tool-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tool-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: var(--br-cobalt-soft);
+      color: var(--br-cobalt-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .tool-icon.is-orange {
+      background: var(--br-accent-soft);
+      color: var(--br-accent-text);
+    }
+
+    .tool-icon.is-logo {
+      background: #FFFFFF;
+      border: 1px solid var(--br-border);
+      padding: 4px;
+    }
+
+    .tool-icon img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .tool-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: var(--br-surface-alt);
+      border: 1px solid var(--br-border);
+      color: var(--br-text-muted);
+      white-space: nowrap;
+    }
+
+    .tool-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--br-text);
+      line-height: 1.3;
+    }
+
+    .tool-desc {
+      font-size: 12.5px;
+      color: var(--br-text-secondary);
+      line-height: 1.45;
+    }
+
+    /* Architecture Diagram */
+    .arch-wrapper {
+      background: var(--br-surface);
+      border: 1px solid var(--br-border);
+      border-radius: 14px;
+      padding: 22px;
+      overflow-x: auto;
+      box-shadow: var(--br-shadow-xs);
+    }
+
     .diagram-flow {
       display: flex;
       align-items: stretch;
       justify-content: space-between;
-      gap: 14px;
+      gap: 12px;
       min-width: 900px;
     }
+
     .diag-col {
       flex: 1;
-      background: #0B0F19;
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      padding: 16px;
+      background: var(--br-surface-alt);
+      border: 1px solid var(--br-border);
+      border-radius: 10px;
+      padding: 14px;
       display: flex;
       flex-direction: column;
+      gap: 8px;
     }
-    .diag-col.active {
-      border-color: rgba(59, 130, 246, 0.5);
-      background: rgba(59, 130, 246, 0.04);
+
+    .diag-col.is-core {
+      border-color: var(--br-cobalt-border);
+      background: var(--br-cobalt-soft);
     }
+
     .diag-head {
-      font-weight: 700;
-      font-size: 13.5px;
-      color: #fff;
       display: flex;
+      justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-bottom: 12px;
       padding-bottom: 8px;
-      border-bottom: 1px solid var(--card-border);
+      border-bottom: 1px solid var(--br-border);
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--br-text);
     }
+
     .diag-pill {
       font-size: 10px;
       font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 4px;
       text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--br-surface);
+      color: var(--br-text-secondary);
+      border: 1px solid var(--br-border);
     }
-    .pill-blue { background: #1E3A8A; color: #93C5FD; }
-    .pill-green { background: #064E3B; color: #6EE7B7; }
-    .pill-purple { background: #581C87; color: #D8B4FE; }
-    .diag-items {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      font-size: 12px;
-      color: #CBD5E1;
-    }
+
     .diag-item {
-      background: #111827;
-      border: 1px solid #1F2937;
+      background: var(--br-surface);
+      border: 1px solid var(--br-border);
+      border-radius: 8px;
       padding: 8px 10px;
-      border-radius: 6px;
+      font-size: 12px;
+      color: var(--br-text-secondary);
     }
+
+    .diag-item strong {
+      display: block;
+      color: var(--br-text);
+      margin-bottom: 2px;
+    }
+
     .diag-arrow {
       display: flex;
       align-items: center;
-      color: var(--accent);
+      color: var(--br-accent);
       font-size: 20px;
       font-weight: 800;
       user-select: none;
     }
 
-    /* Workflow Stepper Grid */
-    .steps-container {
+    /* 3-Step Workflow Deep Dive */
+    .steps-stack {
       display: flex;
       flex-direction: column;
-      gap: 24px;
-      margin-bottom: 56px;
+      gap: 16px;
     }
+
     .step-card {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
-      padding: 24px;
-      transition: border-color 0.2s, box-shadow 0.2s;
+      background: var(--br-surface);
+      border: 1px solid var(--br-border);
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: var(--br-shadow-xs);
     }
-    .step-card:hover {
-      border-color: rgba(59, 130, 246, 0.4);
-      box-shadow: 0 4px 20px rgba(0,0,0,0.25);
-    }
+
     .step-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
       margin-bottom: 14px;
     }
+
     .step-num-title {
       display: flex;
       align-items: center;
       gap: 12px;
     }
+
     .step-badge {
       width: 32px;
       height: 32px;
       border-radius: 50%;
-      background: var(--primary);
-      color: #fff;
-      display: flex;
+      background: var(--br-cobalt);
+      color: #FFFFFF;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
       font-weight: 800;
       font-size: 14px;
       flex-shrink: 0;
     }
+
     .step-title-text {
-      font-size: 18px;
+      font-size: 17.5px;
       font-weight: 700;
-      color: #fff;
+      color: var(--br-text);
     }
+
     .step-sub-text {
       font-size: 13px;
-      color: var(--text-muted);
+      color: var(--br-text-muted);
     }
+
     .step-chips {
       display: flex;
       gap: 6px;
       flex-wrap: wrap;
     }
+
     .step-chip {
       font-size: 11px;
       font-weight: 600;
-      background: #1F2937;
-      color: #CBD5E1;
+      background: var(--br-surface-alt);
+      color: var(--br-text-secondary);
+      border: 1px solid var(--br-border);
       padding: 3px 9px;
       border-radius: 9999px;
-      border: 1px solid #374151;
     }
+
     .step-content-grid {
       display: grid;
       grid-template-columns: 1.4fr 1fr;
-      gap: 20px;
+      gap: 18px;
     }
-    @media (max-width: 860px) {
-      .step-content-grid { grid-template-columns: 1fr; }
-    }
-    .step-desc p {
-      color: #CBD5E1;
-      margin-bottom: 12px;
-      font-size: 13.5px;
-    }
-    .feature-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .feature-list li {
-      font-size: 13px;
-      color: #E2E8F0;
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-    }
-    .feature-list li::before {
-      content: "✓";
-      color: var(--success);
-      font-weight: 700;
-      flex-shrink: 0;
-    }
+
     .step-side-card {
-      background: #0B0F19;
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      padding: 16px;
-      font-size: 12.5px;
+      background: var(--br-surface-alt);
+      border: 1px solid var(--br-border);
+      border-radius: 10px;
+      padding: 14px;
     }
+
     .step-side-card h4 {
-      color: var(--accent);
-      font-size: 12px;
+      font-size: 11.5px;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.05em;
+      color: var(--br-cobalt-text);
       margin-bottom: 8px;
     }
 
-    /* Comparison Table / Matrix */
-    .table-wrapper {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
+    .code-box {
+      background: var(--br-log-bg);
+      color: var(--br-log-text);
+      border: 1px solid var(--br-log-border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 11.5px;
+      line-height: 1.55;
       overflow-x: auto;
-      margin-bottom: 56px;
+      white-space: pre;
     }
+
+    /* Tables */
+    .table-wrapper {
+      background: var(--br-surface);
+      border: 1px solid var(--br-border);
+      border-radius: 14px;
+      overflow-x: auto;
+      box-shadow: var(--br-shadow-xs);
+    }
+
     table {
       width: 100%;
       border-collapse: collapse;
       text-align: left;
       font-size: 13.5px;
     }
+
     th {
-      background: #0B0F19;
-      color: var(--text-muted);
-      font-weight: 600;
-      font-size: 12px;
+      background: var(--br-surface-alt);
+      color: var(--br-text-muted);
+      font-weight: 700;
+      font-size: 11.5px;
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      padding: 12px 18px;
-      border-bottom: 1px solid var(--card-border);
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--br-border);
     }
+
     td {
-      padding: 14px 18px;
-      border-bottom: 1px solid #1F2937;
-      color: #CBD5E1;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--br-border-subtle);
+      color: var(--br-text-secondary);
       vertical-align: top;
     }
+
     tr:last-child td { border-bottom: none; }
-    tr:hover td { background: rgba(255,255,255,0.015); }
+
+    .badge-ok, .badge-auto {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
     .badge-ok {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      color: #34D399;
-      font-weight: 600;
-      background: rgba(16, 185, 129, 0.12);
-      border: 1px solid rgba(16, 185, 129, 0.25);
-      border-radius: 4px;
-      padding: 2px 8px;
-      font-size: 11.5px;
+      background: var(--br-success-bg);
+      color: var(--br-success-text);
+      border: 1px solid var(--br-success-border);
     }
+
     .badge-auto {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      color: #60A5FA;
-      font-weight: 600;
-      background: rgba(59, 130, 246, 0.12);
-      border: 1px solid rgba(59, 130, 246, 0.25);
-      border-radius: 4px;
-      padding: 2px 8px;
-      font-size: 11.5px;
+      background: var(--br-cobalt-soft);
+      color: var(--br-cobalt-text);
+      border: 1px solid var(--br-cobalt-border);
     }
 
-    /* Code Snippet Box */
-    pre, code {
-      font-family: var(--font-mono);
-    }
-    .code-box {
-      background: var(--code-bg);
-      border: 1px solid #1E293B;
-      border-radius: 6px;
-      padding: 12px;
-      font-size: 12px;
-      color: #E2E8F0;
-      overflow-x: auto;
-      margin-top: 8px;
-    }
-
-    /* Footer */
-    footer.footer {
-      border-top: 1px solid var(--card-border);
-      padding: 32px 24px;
+    /* Footer CTA & Footer */
+    .cta-box {
+      margin-top: 36px;
+      background: var(--br-surface);
+      border: 1px solid var(--br-border);
+      border-radius: 14px;
+      padding: 28px;
       text-align: center;
-      color: var(--text-muted);
-      font-size: 13px;
+      box-shadow: var(--br-shadow-xs);
     }
-    footer.footer a {
-      color: var(--primary);
-      text-decoration: none;
+
+    .cta-box h3 {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--br-text);
+      margin-bottom: 6px;
+    }
+
+    .cta-box p {
+      color: var(--br-text-secondary);
+      font-size: 13.5px;
+      max-width: 620px;
+      margin: 0 auto 18px;
+    }
+
+    footer.guide-footer {
+      border-top: 1px solid var(--br-border);
+      padding: 26px 24px;
+      text-align: center;
+      color: var(--br-text-muted);
+      font-size: 12.5px;
+    }
+
+    @media (max-width: 1080px) {
+      .tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 900px) {
+      .screens-grid, .step-content-grid { grid-template-columns: 1fr; }
+      .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .guide-nav { display: none; }
+    }
+
+    @media (max-width: 560px) {
+      .tools-grid, .stats-row { grid-template-columns: 1fr; }
+      .guide-breadcrumb, .guide-divider { display: none; }
     }
   </style>
 </head>
+
 <body>
 
-  <!-- Top Header Navigation -->
-  <header class="header">
-    <a href="/" class="brand">
-      <div style="background:var(--primary);color:#fff;border-radius:6px;min-width:32px;padding:0 5px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;letter-spacing:0.02em;">BRM</div>
-      <span>Bold Reports Migrate</span>
-      <span class="badge-enterprise">Enterprise</span>
-    </a>
-    <nav class="nav-links">
-      <a href="#overview">Architecture</a>
-      <a href="#workflow">3-Step Workflow</a>
-      <a href="#matrix">Supported Features</a>
-      <a href="#designer">Assess &amp; Verify</a>
-      <a href="#shim">Publish &amp; Cutover</a>
-      <a href="/" class="btn-console">Open Migration Console →</a>
-    </nav>
+  <!-- Persistent 64px Studio Header -->
+  <header class="guide-topbar">
+    <div class="guide-topbar-inner">
+      <div class="guide-brand-group">
+        <a href="/" class="guide-brand" title="Open Bold Reports Tool Studio">
+          <span class="bm-brand-logo-wrap">
+            <img src="/img/bold-reports-logo-color.svg" alt="Bold Reports" class="guide-brand-logo">
+          </span>
+          <span class="bm-brand-pill">Migrate</span>
+        </a>
+        <span class="guide-divider" aria-hidden="true"></span>
+        <span class="guide-breadcrumb">Workflow &amp; Architecture Guide</span>
+      </div>
+
+      <nav class="guide-nav" aria-label="Guide sections">
+        <a href="#screens">6 Studio Screens</a>
+        <a href="#tools">6 Core Workflows</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#workflow">3-Step Pipeline</a>
+        <a href="#matrix">Capabilities</a>
+      </nav>
+
+      <div class="guide-actions">
+        <button type="button" class="bm-theme-toggle" id="btn-theme-toggle" aria-pressed="false" title="Switch between the light and dark theme">
+          <span id="theme-toggle-glyph" aria-hidden="true">◐</span>
+          <span class="sr-only" id="theme-toggle-label">Dark theme</span>
+        </button>
+        <a href="/scanner.html" class="btn-outline">Quick Scanner</a>
+        <a href="/" class="btn-studio">Open Tool Studio →</a>
+      </div>
+    </div>
   </header>
 
-  <div class="container">
+  <main class="container">
 
-    <!-- Hero Title -->
+    <!-- Hero -->
     <section class="hero" id="overview">
-      <div class="hero-tag">Enterprise System Architecture & Workflow Reference</div>
-      <h1>Complete Migration Workflow & <br><span>Supported Features Guide</span></h1>
+      <div class="hero-badge">
+        <span class="hero-dot" aria-hidden="true"></span>
+        <span>Bold Reports Tool Studio · RPT / DOCX / PPTX / SSRS → RDL 2016 → Bold Reports</span>
+      </div>
+      <h1>Bold Reports Migrate <span>Studio &amp; Pipeline Guide</span></h1>
       <p>
-        Bold Reports Migrate delivers an automated, zero-downtime pipeline to convert and migrate report catalogs from Microsoft SQL Server Reporting Services (SSRS), Power BI Report Server (PBIRS), offline <code>.rdl</code> folders, <strong>SAP Crystal Reports (<code>.rpt</code>)</strong>, and <strong>Microsoft Word (<code>.docx</code>) &amp; PowerPoint (<code>.pptx</code>)</strong> documents to Syncfusion Bold Reports Enterprise Server.
+        A local-first, read-only enterprise conversion and migration studio for <strong>SAP Crystal Reports (<code>.rpt</code>)</strong>, <strong>Microsoft Word (<code>.docx</code>/<code>.rtf</code>)</strong>, <strong>PowerPoint (<code>.pptx</code>)</strong>, <strong>SSRS / PBIRS</strong> servers, and <strong>local <code>.rdl</code> folders</strong> — combining out-of-process conversion, construct fidelity tracking, Playwright &amp; local Bold Reports <code>15.1.17</code> verification, BYOK AI assistance, and dependency-ordered publishing.
       </p>
 
-      <!-- Stats Bar -->
       <div class="stats-row">
         <div class="stat-card">
-          <div class="stat-val" style="color:#60A5FA;">3 Steps</div>
-          <div class="stat-label">Guided Studio Pipeline</div>
+          <div class="stat-val is-accent">6 Screens</div>
+          <div class="stat-label">Bold Reports Tool Studio UI</div>
         </div>
         <div class="stat-card">
-          <div class="stat-val" style="color:#34D399;">4-Stage DAG</div>
+          <div class="stat-val">6 Core Flows</div>
+          <div class="stat-label">3×2 Hub + Tools &amp; Settings Studio</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val is-ok">4-Stage DAG</div>
           <div class="stat-label">Dependency-Ordered Upload</div>
         </div>
         <div class="stat-card">
-          <div class="stat-val" style="color:#FBBF24;">RDL + .RPT</div>
-          <div class="stat-label">8-Phase Crystal Proving &amp; Rewriting</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-val" style="color:#A78BFA;">Zero Downtime</div>
-          <div class="stat-label">Cutover URL Reverse Proxy Shim</div>
+          <div class="stat-val">18 Rules</div>
+          <div class="stat-label">CF-* &amp; CR-* Compatibility Checks</div>
         </div>
       </div>
     </section>
 
-    <!-- Architecture Visual Flow -->
-    <div style="margin-bottom: 24px;">
-      <h2 class="section-title">System Architecture &amp; Pipeline Flow</h2>
-      <p class="section-desc">How Bold Reports Migrate connects source servers, stages artifacts, validates locally with Playwright, and uploads to Bold Reports.</p>
+    <!-- Section 1: All 6 Studio Screens -->
+    <div class="section-head" id="screens">
+      <h2 class="section-title">Bold Reports Tool Studio — The 6 Screens</h2>
+      <p class="section-desc">Persistent <code>64px</code> top bar with <code>All Tools ▾</code> mega-dropdown, active run pill, direct links to Settings &amp; AI Keys, Compatibility Rules, Workflow Guide, Light/Dark theme toggle, and <code>+ New Run</code>.</p>
     </div>
 
-    <div class="arch-diagram-wrapper">
-      <div class="diagram-flow">
-        
-        <!-- Column 1: Source Ingestion -->
-        <div class="diag-col">
-          <div class="diag-head">
-            <span>1. Ingestion Layer</span>
-            <span class="diag-pill pill-blue">Source</span>
+    <div class="screens-grid">
+      <article class="screen-card">
+        <div class="screen-head">
+          <div>
+            <span class="screen-num is-orange">Screen 1</span>
+            <h3 class="screen-title">Tool Hub Home</h3>
           </div>
-          <ul class="diag-items">
-            <li class="diag-item">
-              <strong>SSRS / PBIRS (Read-Only)</strong><br>
-              REST API v2.0 &amp; SOAP <code>ReportingService2010</code>
-            </li>
-            <li class="diag-item">
-              <strong>Crystal Reports (.rpt, Windows)</strong><br>
-              Browser upload or folder scan + CFBF OLE validation
-            </li>
-            <li class="diag-item">
-              <strong>Word (.docx) &amp; PowerPoint (.pptx)</strong><br>
-              Browser upload + OOXML container validation
-            </li>
-            <li class="diag-item">
-              <strong>Offline Local RDL Folder</strong><br>
-              Recursive <code>.rdl</code>, <code>.rsds</code>, <code>.rds</code>, <code>.rsd</code>
-            </li>
-            <li class="diag-item">
-              <strong>Auth &amp; Remapping</strong><br>
-              Windows SSO, Explicit, HTTPS Basic, Vault keys, Bulk Host/DB Remap
-            </li>
-          </ul>
+          <span class="tool-badge">3×2 Workflows</span>
         </div>
+        <p class="screen-sub">Clean 3×2 workflow launcher with zero visual clutter — advanced tools and AI keys live inside Tools &amp; Settings.</p>
+        <ul class="bullet-list">
+          <li><strong>Instant Search &amp; 4 Category Pills:</strong> Filter across <em>All Workflows</em>, <em>Convert to RDL</em>, <em>Migrate RDL / SSRS</em>, and <em>Pre-Check Scanner</em>.</li>
+          <li><strong>6-Card Aligned Grid:</strong> Crystal Reports, Word, PowerPoint, SSRS / PBIRS Server, Local .RDL Folder (with folder picker &amp; disk browser), and Quick .RDL Scanner.</li>
+          <li><strong>Active Run Recovery Banner:</strong> Automatically surfaces an in-progress run with <em>Resume Run →</em> or <em>Start Fresh</em>.</li>
+        </ul>
+      </article>
 
-        <div class="diag-arrow">➔</div>
-
-        <!-- Column 2: Engine & Transformation -->
-        <div class="diag-col active">
-          <div class="diag-head">
-            <span>2. BoldMigrate Engine</span>
-            <span class="diag-pill pill-purple">Core</span>
+      <article class="screen-card">
+        <div class="screen-head">
+          <div>
+            <span class="screen-num">Screen 2</span>
+            <h3 class="screen-title">Step 1: Focused Source Intake</h3>
           </div>
-          <ul class="diag-items">
-            <li class="diag-item">
-              <strong>Out-of-Process Crystal Worker</strong><br>
-              Dual <code>x64</code>/<code>x86</code> <code>net48</code> worker: 8-phase proving &amp; Fidelity Ledger
-            </li>
-            <li class="diag-item">
-              <strong>Out-of-Process Office Workers</strong><br>
-              Separate <code>net10.0</code> Word &amp; PowerPoint workers: RDL 2016 output &amp; Fidelity Ledger
-            </li>
-            <li class="diag-item">
-              <strong>Transform &amp; Rules Engine</strong><br>
-              RDL 2008/2010 ➔ 2016, BOM strip, <code>compatibility-rules.json</code> (<code>CF-*</code> &amp; <code>CR-*</code>)
-            </li>
-            <li class="diag-item">
-              <strong>Local Staged Preview</strong><br>
-              Playwright Chromium + Staged Viewer/Designer (15.1.17)
-            </li>
-            <li class="diag-item">
-              <strong>Dependency &amp; Link Audit</strong><br>
-              Broken DS/DataSet/Subreport checks &amp; XML rebinding
-            </li>
-            <li class="diag-item">
-              <strong>SQLite WAL &amp; Vault</strong><br>
-              13-table run/fidelity cache + In-Memory / DPAPI / AES-GCM secrets
-            </li>
-          </ul>
+          <span class="tool-badge">Breadcrumb + Stepper</span>
         </div>
+        <p class="screen-sub">Single-focus intake workspace with sub-header breadcrumb, inline 3-step stepper, and <code>Switch Source ▾</code> menu.</p>
+        <ul class="bullet-list">
+          <li><strong>Crystal (.rpt) Intake:</strong> Upload files/folders or scan local paths; live Runtime/License &amp; Evidence Tier (<code>Full</code> / <code>Essential</code> / <code>None</code>) bar plus <code>#drawer-crystal-setup</code> slide-over.</li>
+          <li><strong>Word &amp; PowerPoint Intake:</strong> Container-validated OOXML/CFBF/RTF dropzones and queue management governed by <code>ConversionTimeoutSeconds</code>.</li>
+          <li><strong>Unified SSRS &amp; Local .RDL Folder:</strong> Live SSRS REST/SOAP auth pills, or unified <code>LocalRdlFolder</code> scan staging <code>.rdl</code>/<code>.rsds</code>/<code>.rds</code>/<code>.rsd</code> straight into Step 2.</li>
+          <li><strong>Target Accordion &amp; Collapsible Logs:</strong> Optional Target Bold Reports Server accordion and expandable live worker output logs.</li>
+        </ul>
+      </article>
 
-        <div class="diag-arrow">➔</div>
-
-        <!-- Column 3: Upload & Bold Reports -->
-        <div class="diag-col">
-          <div class="diag-head">
-            <span>3. Destination Layer</span>
-            <span class="diag-pill pill-green">Destination</span>
+      <article class="screen-card">
+        <div class="screen-head">
+          <div>
+            <span class="screen-num">Screen 3</span>
+            <h3 class="screen-title">Step 2: Assess &amp; Verify</h3>
           </div>
-          <ul class="diag-items">
-            <li class="diag-item">
-              <strong>OAuth2 / Bearer Token</strong><br>
-              <code>/token</code> or direct Bearer JWT
-            </li>
-            <li class="diag-item">
-              <strong>4-Stage Upload + Policy</strong><br>
-              <code>Skip</code>, <code>Overwrite</code>, <code>Rename</code> + Dry-Run plan
-            </li>
-            <li class="diag-item">
-              <strong>Server Integration</strong><br>
-              Launch &amp; edit uploaded reports on Bold Reports
-            </li>
-            <li class="diag-item">
-              <strong>Bulk Cleanup Tool</strong><br>
-              Delete Reports, Datasets, Data Sources &amp; Folders
-            </li>
-          </ul>
+          <span class="tool-badge">Table / Cards</span>
         </div>
+        <p class="screen-sub">Unified readiness, construct fidelity, dependency verification, Playwright render validation, and local editing.</p>
+        <ul class="bullet-list">
+          <li><strong>6-Card KPI Overview:</strong> Interactive filters for <em>All Items</em>, <em>Ready / Auto-Fix</em>, <em>Needs Review</em>, <em>Blocked</em>, and <em>Visually Verified</em>, plus <em>Avg. conversion</em> (converted runs, shown as <code>—</code> when unmeasured) or <em>Folders</em>.</li>
+          <li><strong>Data Sources Drawer &amp; Export Pack:</strong> Slide-over vault binding for shared &amp; embedded connections (<code>dsMappings</code>), plus <code>Export Pack ▾</code> (<code>converted-rdl.zip</code>, <code>fidelity.csv</code>, <code>summary.html</code>).</li>
+          <li><strong>Crystal AI Recovery &amp; Proving:</strong> <em>Prove Selected</em> (flagged reports + 5% clean control sample) and on-demand multi-provider <em>Crystal AI Recovery</em> panel for failed/missed conversions.</li>
+          <li><strong>Sticky Bulk Action Bar:</strong> Selection counter, <em>Skip Visual Check &amp; Publish →</em>, and <em>Continue to Publish &amp; Cutover →</em>.</li>
+        </ul>
+      </article>
 
-        <div class="diag-arrow">➔</div>
-
-        <!-- Column 4: Cutover & Proxy -->
-        <div class="diag-col">
-          <div class="diag-head">
-            <span>4. Production Cutover</span>
-            <span class="diag-pill pill-blue">Cutover</span>
+      <article class="screen-card">
+        <div class="screen-head">
+          <div>
+            <span class="screen-num is-orange">Screen 4</span>
+            <h3 class="screen-title">Compare, AI Judge &amp; Inspection</h3>
           </div>
-          <ul class="diag-items">
-            <li class="diag-item">
-              <strong>Transparent URL Shim</strong><br>
-              Redirects <code>/ReportServer</code> &amp; <code>/Reports/Pages/Report.aspx</code>
-            </li>
-            <li class="diag-item">
-              <strong>Incremental Delta Sync</strong><br>
-              SHA-256 change detection &amp; local-edit preservation
-            </li>
-            <li class="diag-item">
-              <strong>Audit &amp; Compliance</strong><br>
-              Run report &amp; ZIP support bundle
-            </li>
-          </ul>
+          <span class="tool-badge">Fit / 100% Zoom</span>
         </div>
+        <p class="screen-sub">Deep visual, structural, and data comparison modal with grouped tabs and one-click approval/flagging.</p>
+        <ul class="bullet-list">
+          <li><strong>Visual Comparison Tabs:</strong> <em>Swipe Slider</em>, <em>Side-by-Side</em>, and <em>Pixel Diff</em> (with <code>Fit</code> / <code>100%</code> zoom, Reference PNG upload, and Crystal image-pair switching).</li>
+          <li><strong>AI &amp; Fix Tabs:</strong> <em>Viewer Match (AI)</em> on SSRS Viewer renders (layout/content similarity + missing data inventory) and <em>Crystal AI Recovery</em> on Crystal runs.</li>
+          <li><strong>Inspection Tabs:</strong> <em>Fidelity Ledger</em> (converted runs), <em>RDL XML Diff</em>, <em>Data Diff</em> (SSRS/RDL), plus Crystal <em>Design Proof</em>, <em>Preview Pages</em>, and <em>Evidence</em>.</li>
+          <li><strong>Embedded Viewer &amp; Designer (15.1.17):</strong> Open directly from header/footer with <em>Live / Staged DB</em> or <em>Sample Data (No DB)</em> preview and JSON/CSV row export.</li>
+        </ul>
+      </article>
 
+      <article class="screen-card">
+        <div class="screen-head">
+          <div>
+            <span class="screen-num">Screen 5</span>
+            <h3 class="screen-title">Step 3: Publish, Cutover &amp; Compliance Pack</h3>
+          </div>
+          <span class="tool-badge">7 / 5 Grid</span>
+        </div>
+        <p class="screen-sub">Dependency-ordered publishing to Bold Reports Server alongside gated cutover and audit artifacts.</p>
+        <ul class="bullet-list">
+          <li><strong>Pre-Flight &amp; Conflict Policy:</strong> Segmented pills (<em>Skip Existing</em>, <em>Overwrite</em>, <em>Rename (_migrated)</em>), <em>Verify Dependencies</em>, and <em>Run Dry-Run</em>.</li>
+          <li><strong>4-Stage Dependency Upload:</strong> <em>Folders → Data Sources → Shared Datasets → Reports</em> with Pause/Resume, Retry Failed, collapsible live logs, and upload outcome breakdown.</li>
+          <li><strong>Cutover Gates &amp; URL Shim:</strong> 5 blocking readiness gates + advisory <code>/ReportServer</code> URL Compatibility Shim switch + incremental SSRS <em>Delta Sync</em>.</li>
+          <li><strong>Compliance Pack Downloads:</strong> <code>converted-rdl.zip</code>, <code>summary.html</code>, <code>fidelity.csv</code>, Formatted Print Report (HTML), <code>migration-report.txt</code>, and redacted <code>Support Bundle (.zip)</code>.</li>
+        </ul>
+      </article>
+
+      <article class="screen-card">
+        <div class="screen-head">
+          <div>
+            <span class="screen-num">Screen 6</span>
+            <h3 class="screen-title">Utilities &amp; Settings Studio</h3>
+          </div>
+          <span class="tool-badge">268px Left Rail</span>
+        </div>
+        <p class="screen-sub">Dedicated 9-pane studio separating 4 common utilities from 5 engine &amp; AI configuration views.</p>
+        <ul class="bullet-list">
+          <li><strong>4 Tools &amp; Utilities:</strong> <em>Quick .RDL Scanner</em> (with Deep Server Analysis), <em>Local .RDL Folder</em> overrides, <em>Data Sources &amp; Bulk Remap</em>, and <em>Bold Reports Bulk Delete</em>.</li>
+          <li><strong>Engine &amp; Conversion Tuning:</strong> Validation/concurrency thresholds, URL shim path, vault storage mode, and Crystal &amp; Office <code>ConversionTimeoutSeconds</code> defaults.</li>
+          <li><strong>BYOK AI Review Providers:</strong> 4 clickable cards (<em>Anthropic Claude</em> + local Claude key scan, <em>OpenAI</em>, <em>Google Gemini</em>, <em>Azure OpenAI</em> HTTPS) with <em>Test Key</em>.</li>
+          <li><strong>Rules &amp; Diagnostics:</strong> Searchable 18-rule <code>CF-*</code>/<code>CR-*</code> browser (<code>/api/settings/rules</code>) and live <code>/health</code>, Delta Sync, report &amp; bundle controls.</li>
+        </ul>
+      </article>
+    </div>
+
+    <!-- Section 2: Core Workflows & Tools & Settings -->
+    <div class="section-head" id="tools">
+      <h2 class="section-title">6 Core Workflows &amp; Studio Utilities</h2>
+      <p class="section-desc">Focused 3×2 workflow grid on Home plus centralized utilities (Bulk Delete, Data Sources Remap, AI Vision Keys, Compatibility Rules, Diagnostics) inside <code>All Tools ▾</code> and <code>Tools &amp; Settings</code>.</p>
+    </div>
+
+    <div class="tools-grid">
+      <div class="tool-card is-convert">
+        <div class="tool-card-top">
+          <span class="tool-icon is-logo"><img src="/img/crystal.png" alt="Crystal Reports"></span>
+          <span class="tool-badge">Convert to RDL</span>
+        </div>
+        <div class="tool-title">1. Crystal Reports (.rpt) → RDL</div>
+        <div class="tool-desc">Upload <code>.rpt</code> files or scan local folders on Windows with dual <code>x64</code>/<code>x86</code> workers, 8-phase proving, and fidelity ledger.</div>
+      </div>
+
+      <div class="tool-card is-convert">
+        <div class="tool-card-top">
+          <span class="tool-icon is-logo"><img src="/img/word.svg" alt="Word"></span>
+          <span class="tool-badge">Convert to RDL</span>
+        </div>
+        <div class="tool-title">2. Word (.docx / .rtf) → RDL</div>
+        <div class="tool-desc">Out-of-process <code>net10.0</code> Word worker converting sections, headers, footers, tables, and images into RDL 2016.</div>
+      </div>
+
+      <div class="tool-card is-convert">
+        <div class="tool-card-top">
+          <span class="tool-icon is-logo"><img src="/img/powerpoint.svg" alt="PowerPoint"></span>
+          <span class="tool-badge">Convert to RDL</span>
+        </div>
+        <div class="tool-title">3. PowerPoint (.pptx) → RDL</div>
+        <div class="tool-desc">Out-of-process <code>net10.0</code> PowerPoint worker transforming slides, tables, pictures, and charts into paginated RDL.</div>
+      </div>
+
+      <div class="tool-card">
+        <div class="tool-card-top">
+          <span class="tool-icon is-logo"><img src="/img/ssrs.png" alt="SSRS"></span>
+          <span class="tool-badge">Migrate SSRS</span>
+        </div>
+        <div class="tool-title">4. SSRS / PBIRS Server Migration</div>
+        <div class="tool-desc">Read-only REST v2.0 &amp; SOAP 2010 discovery across SSRS 2012–2022 and PBIRS with Windows SSO, Explicit, or HTTPS Basic auth.</div>
+      </div>
+
+      <div class="tool-card">
+        <div class="tool-card-top">
+          <span class="tool-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          </span>
+          <span class="tool-badge">Migrate RDL</span>
+        </div>
+        <div class="tool-title">5. Local .RDL Folder Importer</div>
+        <div class="tool-desc">Select a local folder directly via browser picker or browse disk folders (<code>/local-folder/upload</code> &amp; <code>/local-folder/browse</code> / <code>/discover</code>) into unified Step 2 assessment.</div>
+      </div>
+
+      <div class="tool-card">
+        <div class="tool-card-top">
+          <span class="tool-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          </span>
+          <span class="tool-badge">Pre-Check</span>
+        </div>
+        <div class="tool-title">6. Quick .RDL Compatibility Scanner</div>
+        <div class="tool-desc">Zero-upload browser XML scan or Deep Server Analysis (<code>POST /api/scanner/analyse</code>) returning tags, params, sources &amp; warnings.</div>
+      </div>
+
+      <div class="tool-card">
+        <div class="tool-card-top">
+          <span class="tool-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+          </span>
+          <span class="tool-badge">SSRS &amp; Studio</span>
+        </div>
+        <div class="tool-title">Data Sources &amp; Embedded Remapper</div>
+        <div class="tool-desc">Built into the SSRS workflow and Tools &amp; Settings studio: validate SQL TLS, bind embedded connections via <code>dsMappings</code>, and bulk remap hosts.</div>
+      </div>
+
+      <div class="tool-card">
+        <div class="tool-card-top">
+          <span class="tool-icon is-orange">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          </span>
+          <span class="tool-badge">Tools &amp; Settings</span>
+        </div>
+        <div class="tool-title">Bold Reports Bulk Delete</div>
+        <div class="tool-desc">Accessible via Tools &amp; Settings or All Tools ▾: connect per request to list and delete Reports, Datasets, Data Sources, and Folders in dependency order.</div>
+      </div>
+
+      <div class="tool-card">
+        <div class="tool-card-top">
+          <span class="tool-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+          </span>
+          <span class="tool-badge">Settings</span>
+        </div>
+        <div class="tool-title">Settings, AI Keys, Rules &amp; Diagnostics</div>
+        <div class="tool-desc">Inside Tools &amp; Settings: BYOK AI keys (Anthropic, OpenAI, Gemini, Azure), 18 <code>CF-*</code>/<code>CR-*</code> rules, live <code>/health</code> checks, HTML print reports &amp; support bundles.</div>
       </div>
     </div>
 
-
-    <!-- 3-Step Guided Workflow Deep Dive -->
-    <div style="margin-bottom: 24px;" id="workflow">
-      <h2 class="section-title">The 3-Step Guided Migration Workflow</h2>
-      <p class="section-desc">Starts cleanly with a Migration Type Chooser, then reveals the 3-step milestone rail, unified Source | Target workspace with contextual drawers, and a single merged <strong>Assess &amp; Verify</strong> table/card stage.</p>
+    <!-- Section 3: System Architecture -->
+    <div class="section-head" id="architecture">
+      <h2 class="section-title">System Architecture &amp; Worker Isolation</h2>
+      <p class="section-desc">How Bold Reports Migrate isolates mutually incompatible converter SDKs, keeps source servers read-only, and persists state in SQLite WAL.</p>
     </div>
 
-    <div class="steps-container">
+    <div class="arch-wrapper">
+      <div class="diagram-flow">
+        <div class="diag-col">
+          <div class="diag-head">
+            <span>1. Source Ingestion</span>
+            <span class="diag-pill">Read-Only</span>
+          </div>
+          <div class="diag-item">
+            <strong>SSRS / PBIRS</strong>
+            REST API v2.0 &amp; SOAP <code>ReportService2010</code> (Windows SSO, Explicit, HTTPS Basic)
+          </div>
+          <div class="diag-item">
+            <strong>Crystal Reports (.rpt)</strong>
+            Folder scan or upload with CFBF OLE verification (<code>SRC-010</code>)
+          </div>
+          <div class="diag-item">
+            <strong>Word &amp; PowerPoint</strong>
+            <code>.docx/.doc/.docm/.rtf</code> &amp; <code>.pptx/.ppt/.pptm</code> container check (<code>OFC-001</code>)
+          </div>
+          <div class="diag-item">
+            <strong>Local .RDL Folder</strong>
+            Unified <code>LocalFolderGuard</code> ingestion of <code>.rdl</code>, <code>.rsds/.rds</code>, <code>.rsd</code>
+          </div>
+        </div>
 
-      <!-- Step 1 -->
+        <div class="diag-arrow">➔</div>
+
+        <div class="diag-col is-core">
+          <div class="diag-head">
+            <span>2. BoldMigrate Engine</span>
+            <span class="diag-pill">Core</span>
+          </div>
+          <div class="diag-item">
+            <strong>Crystal Worker (net48 x64/x86)</strong>
+            <code>crystal-worker/</code> — 8-phase proving, CRPE/RAS STA, formula compiler, Fidelity Ledger
+          </div>
+          <div class="diag-item">
+            <strong>Isolated Office Workers (net10.0)</strong>
+            <code>office-workers/word/</code> &amp; <code>office-workers/ppt/</code> keep Syncfusion 16.x and 28.2.3 isolated
+          </div>
+          <div class="diag-item">
+            <strong>Transform &amp; Rules Engine</strong>
+            XXE-safe <code>System.Xml.Linq</code> upgrades 2008/2010 → 2016 + 18 rules in <code>compatibility-rules.json</code>
+          </div>
+          <div class="diag-item">
+            <strong>Playwright &amp; Local Preview</strong>
+            Headless Chromium + <code>StagedReportServer</code> (15.1.17) + <code>StagedSampleDataBuilder</code>
+          </div>
+          <div class="diag-item">
+            <strong>SQLite WAL &amp; Vault</strong>
+            14 tables (indexed <code>IX_UrlMappings_SourcePath</code>) + <code>InMemory</code> / <code>DpapiLocal</code> secrets
+          </div>
+        </div>
+
+        <div class="diag-arrow">➔</div>
+
+        <div class="diag-col">
+          <div class="diag-head">
+            <span>3. Target Publish</span>
+            <span class="diag-pill">4-Stage DAG</span>
+          </div>
+          <div class="diag-item">
+            <strong>OAuth2 / Bearer JWT</strong>
+            <code>/token</code> or direct Bearer JWT + multi-version Bold Reports REST probing
+          </div>
+          <div class="diag-item">
+            <strong>Dependency Upload</strong>
+            Folders → Data Sources → Shared Datasets → Reports (<code>Skip</code> / <code>Overwrite</code> / <code>Rename</code>)
+          </div>
+          <div class="diag-item">
+            <strong>Embedded Vault Binding</strong>
+            <code>dsMappings</code> binds report-level connections by name without altering staged RDL
+          </div>
+        </div>
+
+        <div class="diag-arrow">➔</div>
+
+        <div class="diag-col">
+          <div class="diag-head">
+            <span>4. Cutover &amp; Audit</span>
+            <span class="diag-pill">Zero Downtime</span>
+          </div>
+          <div class="diag-item">
+            <strong>Indexed URL Shim</strong>
+            Single-query lookup redirects <code>/ReportServer</code> &amp; <code>/Reports/Pages/Report.aspx</code>
+          </div>
+          <div class="diag-item">
+            <strong>Delta Sync</strong>
+            SHA-256 change detection on SSRS while preserving local designer edits
+          </div>
+          <div class="diag-item">
+            <strong>Compliance Pack</strong>
+            HTML print report, <code>.txt</code> report, <code>converted-rdl.zip</code>, <code>summary.html</code>, <code>fidelity.csv</code> &amp; support ZIP
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 4: 3-Step Workflow Deep Dive -->
+    <div class="section-head" id="workflow">
+      <h2 class="section-title">The 3-Step Guided Migration Pipeline</h2>
+      <p class="section-desc">Once you pick a workflow from the 6-card Tool Hub (Screen 1), the Studio reveals the focused 3-step pipeline (Screens 2, 3, and 5) with Screen 4 Compare/Inspect modals.</p>
+    </div>
+
+    <div class="steps-stack">
       <div class="step-card">
         <div class="step-header">
           <div class="step-num-title">
-            <div class="step-badge">1</div>
+            <span class="step-badge">1</span>
             <div>
-              <div class="step-title-text">Source &amp; Target</div>
-              <div class="step-sub-text">Migration Type Chooser ➔ Unified Source | Target Intake for SSRS, Crystal (.rpt), PowerPoint (.pptx), Word (.docx), Local .RDL Folder &amp; Quick Scan</div>
+              <div class="step-title-text">Step 1: Source Intake &amp; Conversion</div>
+              <div class="step-sub-text">Screen 2 — Connect SSRS/PBIRS, ingest Local .RDL Folders, or upload &amp; convert Crystal (.rpt), Word (.docx/.rtf), and PowerPoint (.pptx)</div>
             </div>
           </div>
           <div class="step-chips">
-            <span class="step-chip">Mode Chooser Gate</span>
-            <span class="step-chip">Shared Target Panel</span>
-            <span class="step-chip">REST v2.0 / SOAP 2010</span>
-            <span class="step-chip">Crystal &amp; Data Source Drawers</span>
+            <span class="step-chip">Switch Source ▾</span>
+            <span class="step-chip">Crystal Setup Drawer</span>
+            <span class="step-chip">Evidence: Full/Essential/None</span>
+            <span class="step-chip">Collapsible Target Accordion</span>
           </div>
         </div>
         <div class="step-content-grid">
-          <div class="step-desc">
-            <p>
-              Fresh runs start with the focused <strong>Migration Type Chooser</strong> (or resume straight into active runs). Selecting a migration type reveals the 3-step workspace and contextual drawers across all five migration sources (<strong>SSRS Server</strong>, <strong>Crystal Reports (.rpt)</strong>, <strong>PowerPoint (.pptx)</strong>, <strong>Word (.docx)</strong>, and <strong>Local .RDL Folder</strong>), plus zero-login <strong>Quick .RDL Scan</strong>.
-            </p>
-            <ul class="feature-list">
-              <li><strong>SSRS Source Auto-Detection:</strong> Probes SSRS 2017–2022 / PBIRS via REST API v2.0 and falls back to SOAP <code>ReportingService2010</code> for SSRS 2012–2016.</li>
-              <li><strong>Crystal Setup Drawer &amp; 8-Phase Proving (Windows):</strong> Environment preflight probes, Bold Reports license keys, database logons, CSV folders, Designer/Marker options, and opt-in AI repair live inside a contextual slide-over drawer matching SSRS's Data Sources vault.</li>
-              <li><strong>Contextual Secrets Isolation:</strong> SQL passwords, Bold license keys, Crystal DB logons, and optional Anthropic keys live strictly in <code>ICredentialStore</code> (never SQLite or <code>settings.json</code>).</li>
+          <div>
+            <ul class="bullet-list">
+              <li><strong>SSRS / PBIRS:</strong> Probes REST v2.0 with automatic SOAP <code>ReportService2010</code> fallback; stages items read-only and unlocks the Data Sources vault drawer.</li>
+              <li><strong>Crystal (.rpt, Windows):</strong> Probes <code>x64</code>/<code>x86</code> runtime parity and <code>crpe32.dll</code> STA loading; stores write-only <code>BOLD_LICENSE_KEY</code> &amp; DB logons in <code>ICredentialStore</code>; converts out-of-process with collapsible live worker logs.</li>
+              <li><strong>Word &amp; PowerPoint:</strong> Validates OOXML/CFBF/RTF containers, converts in isolated <code>net10.0</code> workers governed by <code>Conversion.TimeoutSeconds</code>, and records construct fidelity.</li>
+              <li><strong>Local .RDL Folder:</strong> Unified discovery scans <code>.rdl</code> recursively, auto-detects sibling <code>Datasources</code> (<code>.rsds/.rds</code>) &amp; <code>Datasets</code> (<code>.rsd</code>), and stages straight into Step 2.</li>
             </ul>
           </div>
           <div class="step-side-card">
-            <h4>Technical Flow</h4>
-            <div class="code-box">
-POST /api/sources/preflight
+            <h4>Step 1 APIs</h4>
+            <div class="code-box">GET|POST /api/sources/preflight
 POST /api/migration/runs/{id}/connect | connect-destination
-POST /api/migration/runs/{id}/crystal/credentials
-POST /api/migration/runs/{id}/crystal/upload | discover-folder
-POST /api/migration/runs/{id}/crystal/convert
-POST /api/migration/runs/{id}/office/upload?sourceKind=...
-POST /api/migration/runs/{id}/office/convert
-POST /api/migration/runs/{id}/fetch | check
-            </div>
+POST /api/migration/runs/{id}/fetch
+POST /api/migration/runs/{id}/local-folder/discover
+POST /api/migration/runs/{id}/crystal/credentials | upload | discover-folder | convert
+POST /api/migration/runs/{id}/office/upload?sourceKind=... | office/convert</div>
           </div>
         </div>
       </div>
 
-      <!-- Step 2 -->
-      <div class="step-card" id="designer">
+      <div class="step-card">
         <div class="step-header">
           <div class="step-num-title">
-            <div class="step-badge">2</div>
+            <span class="step-badge">2</span>
             <div>
-              <div class="step-title-text">Assess &amp; Verify</div>
-              <div class="step-sub-text">Unified Compatibility Readiness, Conversion Fidelity, Dependency Audit, Playwright Validation &amp; Local Designer</div>
+              <div class="step-title-text">Step 2: Assess, Verify &amp; Compare</div>
+              <div class="step-sub-text">Screens 3 &amp; 4 — Compatibility rules, Construct Fidelity Ledger, Link Verification, Playwright &amp; Local 15.1.17 Viewer/Designer</div>
             </div>
           </div>
           <div class="step-chips">
-            <span class="step-chip">RDL 2008/2010 ➔ 2016</span>
-            <span class="step-chip">Fidelity Ledger &amp; Links</span>
-            <span class="step-chip">Playwright printMode</span>
-            <span class="step-chip">Local Viewer / Designer (15.1.17)</span>
+            <span class="step-chip">6-KPI Filter Row</span>
+            <span class="step-chip">Data Sources Drawer</span>
+            <span class="step-chip">Crystal AI Recovery</span>
+            <span class="step-chip">Viewer Match (AI)</span>
           </div>
         </div>
         <div class="step-content-grid">
-          <div class="step-desc">
-            <p>
-              Unifies compatibility assessment, construct fidelity rollups for every converted source (Crystal, Word, PowerPoint), dependency verification, Playwright render validation, interactive editing, and visual/design comparisons into a single Table/Cards stage <strong>before</strong> publishing anything to Bold Reports Server:
-            </p>
-            <ul class="feature-list">
-              <li><strong>Semantic XML Rewriting &amp; Link Audit:</strong> Strips UTF-8 BOMs, upgrades RDL <code>2008/01</code> and <code>2010/01</code> namespaces to <code>2016/01</code>, checks rules in <code>data/compatibility-rules.json</code> (<code>CF-*</code> / <code>CR-*</code>), audits <code>DataSourceReference</code>/<code>SharedDataSetReference</code>/<code>Subreport</code> dependencies &amp; cycles, and supports one-click XML rebinding plus Crystal <code>reclassify</code>.</li>
-              <li><strong>Headless Playwright &amp; Local Staged Designer (15.1.17):</strong> Renders staged reports concurrently via <code>preview-runner.html</code> (<code>Passed</code>, <code>DataSourceOffline</code>, <code>NeedsManualCheck</code>, <code>Failed</code>), or lets you preview and edit staged SSRS / Crystal-converted RDLs in-browser via <code>StagedReportServer</code> (saving edits back to staging and marking <code>LocalEditPendingUpload</code> for Step 3).</li>
-              <li><strong>Unified Visual, Data &amp; Crystal Compare Modal:</strong> Combines Swipe, Side-by-Side, Canvas Pixel Diff (SSRS, Crystal Design/Preview, or Reference PNG), CSV Data Diff, RDL XML Diff, plus Crystal <strong>Design vs RDL</strong> (with <code>8-design-checks.csv</code>), <strong>Preview Pages</strong>, <strong>Fidelity Ledger</strong>, and <strong>Evidence</strong> (<code>report.html</code>, <code>5-expressions.csv</code>, Bold designer/viewer snapshots).</li>
+          <div>
+            <ul class="bullet-list">
+              <li><strong>Assessment &amp; Link Audit:</strong> Classifies against 18 <code>CF-*</code>/<code>CR-*</code> rules, upgrades RDL 2008/2010 → 2016, verifies <code>DataSourceReference</code>/<code>SharedDataSetReference</code>/<code>Subreport</code> links &amp; cycles with XML rebinding, and shows Construct Fidelity rollups + <code>Export Pack ▾</code> on converted runs.</li>
+              <li><strong>Playwright &amp; Local Staged Preview (15.1.17):</strong> Runs headless Chromium validation, opens reports in the embedded Viewer (with <em>Sample Data (No DB)</em> + JSON/CSV export) or Designer (marking edits <code>LocalEditPendingUpload</code>).</li>
+              <li><strong>Screen 4 Compare &amp; AI:</strong> <em>Swipe Slider</em>, <em>Side-by-Side</em>, <em>Pixel Diff</em> (<code>Fit</code> / <code>100%</code> zoom), <em>RDL XML Diff</em>, <em>Data Diff</em>, <em>Fidelity Ledger</em>, Crystal <em>Design Proof / Preview Pages / Evidence</em>, on-demand SSRS <em>Viewer Match (AI)</em>, and <em>Crystal AI Recovery</em>.</li>
             </ul>
           </div>
           <div class="step-side-card">
-            <h4>Assess &amp; Verify APIs</h4>
-            <div class="code-box">
-GET  /api/migration/runs/{id}/poll
-GET  /api/migration/runs/{id}/reports | fidelity
-POST /api/migration/runs/{id}/reclassify | select-reports
-GET  /api/migration/runs/{id}/dependencies/verify
+            <h4>Step 2 &amp; Compare APIs</h4>
+            <div class="code-box">GET  /api/migration/runs/{id}/reports | fidelity | dependencies/verify
+POST /api/migration/runs/{id}/rebind-reference | reclassify | select-reports
 POST /api/migration/runs/{id}/validate-render?concurrency=5
-GET  /api/migration/runs/{id}/validation-summary
-GET  /api/migration/runs/{id}/reports/{reportId}/rdl | crystal-artifacts
-POST /api/preview/runs/{id}/viewer|designer/...
-            </div>
+GET  /api/migration/runs/{id}/crystal/proof-selection
+GET|POST /api/migration/runs/{id}/crystal/ai-recover
+GET|POST /api/migration/runs/{id}/reports/{reportId}/ai-visual-verdict
+GET  /api/migration/runs/{id}/reports/{reportId}/data-diff | rdl | crystal-artifacts</div>
           </div>
         </div>
       </div>
 
-      <!-- Step 3 -->
-      <div class="step-card" id="shim">
+      <div class="step-card">
         <div class="step-header">
           <div class="step-num-title">
-            <div class="step-badge">3</div>
+            <span class="step-badge">3</span>
             <div>
-              <div class="step-title-text">Publish &amp; Cutover</div>
-              <div class="step-sub-text">4-Stage Dependency Upload, Exports, Pre-Flight Gates, Delta Sync &amp; URL Shim</div>
+              <div class="step-title-text">Step 3: Publish, Cutover &amp; Compliance Pack</div>
+              <div class="step-sub-text">Screen 5 — Dry-Run, Conflict Policy, 4-Stage Upload, Gated Cutover, Indexed URL Shim &amp; Audit Exports</div>
             </div>
           </div>
           <div class="step-chips">
             <span class="step-chip">Skip / Overwrite / Rename</span>
-            <span class="step-chip">Dry-Run Plan</span>
             <span class="step-chip">5 Blocking Gates</span>
-            <span class="step-chip">Exports &amp; Support Bundle</span>
+            <span class="step-chip">HTML Print Report</span>
+            <span class="step-chip">Support Bundle ZIP</span>
           </div>
         </div>
         <div class="step-content-grid">
-          <div class="step-desc">
-            <p>
-              Executes the strict 4-stage dependency upload into Bold Reports Server (<code>Folders ➔ Data Sources ➔ Shared Datasets ➔ Reports</code>), validates pre-flight cutover gates, syncs late source changes, activates legacy SSRS URL redirection, and exports compliance artifacts:
-            </p>
-            <ul class="feature-list">
-              <li><strong>Upload Pipeline &amp; Conflict Policies:</strong> Preview with <code>Dry-Run Plan</code>, choose <code>Skip</code>/<code>Overwrite</code>/<code>Rename</code>, monitor live execution logs, push Step 2 local edits automatically via <code>PUT /v1.0/reports</code>, or inspect/launch uploaded reports directly on Bold Reports Server.</li>
-              <li><strong>Pre-Flight Cutover Gates &amp; Delta Sync:</strong> Verifies uploaded reports, measured validations, zero pending manual reviews, zero failed items, and zero unprocessed selected reports; runs incremental SHA-256 Delta Sync while preserving local edits.</li>
-              <li><strong>Transparent URL Shim:</strong> Intercepts legacy SSRS URLs and redirects safely to Bold Reports:
-                <div class="code-box" style="margin-top:6px;margin-bottom:6px;">
-                  Legacy: /ReportServer?/Finance/MonthlySales&amp;rs:Format=PDF<br>
-                  Shim ➔ /reports/{id}/MonthlySales?exportFormat=PDF
-                </div>
-              </li>
-              <li><strong>Audit &amp; Converted Output Exports:</strong> Download the Migration Run Report (<code>report-pdf</code>), redacted Support Bundle ZIP (including <code>fidelity-findings.json</code> on every converted run, plus <code>crystal-preflight.json</code> for Crystal runs), and the shared Converted Output Package (<code>converted-rdl.zip</code>, <code>fidelity.csv</code>, <code>summary.html</code>, <code>summary.csv</code>).</li>
+          <div>
+            <ul class="bullet-list">
+              <li><strong>Pre-Flight &amp; 4-Stage Upload:</strong> Run <em>Dry-Run</em> against target Bold Reports, select <em>Skip</em>, <em>Overwrite</em>, or <em>Rename</em>, track <em>Folders → Data Sources → Shared Datasets → Reports</em>, Pause/Resume/Retry Failed, and inspect <em>Not Uploaded</em> reasons.</li>
+              <li><strong>Cutover Gates &amp; Delta Sync:</strong> Verifies 5 blocking gates + 1 advisory SSRS URL Shim gate; executes incremental SHA-256 <em>Delta Sync</em> on SSRS/RDL runs while preserving local edits.</li>
+              <li><strong>URL Shim &amp; Compliance Pack:</strong> Single indexed SQLite lookup (<code>IX_UrlMappings_SourcePath</code>) redirects <code>/ReportServer</code> &amp; <code>/Reports/Pages/Report.aspx</code>; export <code>converted-rdl.zip</code>, <code>summary.html</code>, <code>fidelity.csv</code>, HTML Print Summary (<code>report-pdf?format=html</code> / <code>report-summary</code>), <code>migration-report.txt</code>, and redacted <code>support-bundle</code>.</li>
             </ul>
           </div>
           <div class="step-side-card">
-            <h4>Publish &amp; Cutover APIs</h4>
-            <div class="code-box">
-POST /api/migration/runs/{id}/upload/dry-run?conflictPolicy=Skip
+            <h4>Step 3 &amp; Diagnostics APIs</h4>
+            <div class="code-box">POST /api/migration/runs/{id}/upload/dry-run?conflictPolicy=Skip
 POST /api/migration/runs/{id}/upload?conflictPolicy=Skip
-GET  /api/migration/runs/{id}/cutover
+GET  /api/migration/runs/{id}/upload/outcome
+GET|POST /api/migration/runs/{id}/cutover
 POST /api/migration/runs/{id}/delta-sync
-POST /api/migration/runs/{id}/cutover
-GET  /api/migration/runs/{id}/exports/converted-rdl.zip
-GET  /api/diagnostics/runs/{id}/support-bundle
-            </div>
+GET  /api/migration/runs/{id}/exports/{converted-rdl.zip|summary.html|fidelity.csv}
+GET  /api/diagnostics/runs/{id}/report-summary | report-pdf?format=html|txt
+GET  /api/diagnostics/runs/{id}/support-bundle</div>
           </div>
         </div>
       </div>
-
     </div>
 
-
-    <!-- Supported Features & Capabilities Matrix -->
-    <div style="margin-bottom: 24px;" id="matrix">
-      <h2 class="section-title">Supported Features &amp; Compatibility Matrix</h2>
-      <p class="section-desc">Comprehensive reference of supported systems, protocols, RDL elements, and standalone tools.</p>
+    <!-- Section 5: Supported Features & Compatibility Matrix -->
+    <div class="section-head" id="matrix">
+      <h2 class="section-title">Supported Features, Workers &amp; Security Matrix</h2>
+      <p class="section-desc">Authoritative summary of supported platforms, out-of-process workers, BYOK AI providers, and operational safeguards.</p>
     </div>
 
     <div class="table-wrapper">
       <table>
         <thead>
           <tr>
-            <th style="width:24%;">Feature Category</th>
-            <th style="width:36%;">Supported Capabilities</th>
-            <th style="width:20%;">Compatibility Level</th>
-            <th style="width:20%;">Behavior</th>
+            <th style="width:22%;">Category</th>
+            <th style="width:42%;">Supported Capabilities</th>
+            <th style="width:14%;">Status</th>
+            <th style="width:22%;">Operational Notes</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td><strong>Source Platforms</strong></td>
             <td>
-              • SSRS 2017, 2019, 2022 &amp; Power BI Report Server (PBIRS)<br>
-              • SSRS 2012, 2014, 2016 (via SOAP <code>ReportingService2010</code>)<br>
+              • SSRS 2017–2022 &amp; PBIRS (REST v2.0) / SSRS 2012–2016 (SOAP 2010)<br>
               • SAP Crystal Reports (<code>.rpt</code>) via upload or folder scan (Windows)<br>
-              • Microsoft PowerPoint (<code>.pptx</code>) &amp; Word (<code>.docx</code>) via browser upload<br>
-              • Offline Local Folder directory of <code>.rdl</code>, <code>.rsds</code>, <code>.rds</code>, <code>.rsd</code>
+              • Word (<code>.docx</code>, <code>.doc</code>, <code>.docm</code>, <code>.rtf</code>) &amp; PowerPoint (<code>.pptx</code>, <code>.ppt</code>, <code>.pptm</code>)<br>
+              • Local <code>.rdl</code> / <code>.rsds</code> / <code>.rds</code> / <code>.rsd</code> directories
             </td>
             <td><span class="badge-ok">Full Support</span></td>
-            <td>Auto-detects REST/SOAP read-only, validates &amp; proves <code>.rpt</code> via out-of-process <code>x64</code>/<code>x86</code> worker, or ingests local RDL folders recursively.</td>
+            <td>Strict read-only source adapters; OLE/CFBF &amp; OOXML container checks run before staging.</td>
           </tr>
           <tr>
-            <td><strong>Destination Platforms</strong></td>
+            <td><strong>Out-of-Process Workers</strong></td>
             <td>
-              • Bold Reports Enterprise Server (Docker / Linux / Windows IIS)<br>
-              • Multi-tenant sites (<code>/reporting/api/site/{tenant}</code>)
+              • Crystal <code>net48</code> (<code>x64</code> / <code>x86</code>) in <code>crystal-worker/</code><br>
+              • Word <code>net10.0</code> in <code>office-workers/word/</code> (Syncfusion 16.x)<br>
+              • PowerPoint <code>net10.0</code> in <code>office-workers/ppt/</code> (Syncfusion 28.2.3)
             </td>
-            <td><span class="badge-ok">Full Support</span></td>
-            <td>OAuth2 Bearer token via <code>/token</code> or direct Bearer JWT with multi-version route probing.</td>
+            <td><span class="badge-ok">Isolated</span></td>
+            <td><code>CopyOfficeWorkersIfBuilt</code> &amp; Docker publish separate subdirectories to prevent Syncfusion DLL conflicts; Linux apphosts + <code>.dll</code> fallback supported.</td>
           </tr>
           <tr>
-            <td><strong>Authentication &amp; Security</strong></td>
+            <td><strong>RDL &amp; Compatibility Rules</strong></td>
             <td>
-              • Windows Integrated (SSPI/NTLM/Kerberos), Explicit Windows, HTTPS Basic<br>
-              • In-Memory or DPAPI / AES-GCM encrypted credential vault<br>
-              • <code>SecurityMiddleware</code> (CSRF double-submit &amp; optional <code>ApiAccessToken</code>)
-            </td>
-            <td><span class="badge-ok">Full Support</span></td>
-            <td>Secrets never persisted to SQLite or logs (<code>Redactor</code> scrubbing).</td>
-          </tr>
-          <tr>
-            <td><strong>RDL Schema Formats</strong></td>
-            <td>
-              • Microsoft RDL 2008 (<code>.../2008/01/reportdefinition</code>)<br>
-              • Microsoft RDL 2010 (<code>.../2010/01/reportdefinition</code>)<br>
-              • Microsoft RDL 2016 (<code>.../2016/01/reportdefinition</code>)
+              • RDL 2008 / 2010 → 2016 schema upgrade + BOM strip<br>
+              • 18 bundled rules (<code>13 CF-*</code> + <code>5 CR-*</code>) in <code>data/compatibility-rules.json</code><br>
+              • Quick Scanner returns tags, params, datasources, datasets &amp; rule warnings
             </td>
             <td><span class="badge-auto">Auto-Upgraded</span></td>
-            <td><code>System.Xml.Linq</code> XML parser strips BOMs and upgrades RDL 2008/2010 namespaces to 2016.</td>
+            <td>XXE-safe <code>System.Xml.Linq</code> parsing only (never regex); every rule carries a KB article URL.</td>
           </tr>
           <tr>
-            <td><strong>Data Sources &amp; Remapping</strong></td>
+            <td><strong>Preview, Data &amp; Designer</strong></td>
             <td>
-              • SQL Server / Azure SQL, Oracle, PostgreSQL, MySQL, SSAS, ODBC, OLE DB, XML, WebData<br>
-              • Bulk Host / Database / Credential Remapping &amp; SQL TLS trust toggle
+              • Bold Reports <code>15.1.17</code> Viewer &amp; Web Designer + 12 data extensions<br>
+              • <em>Sample Data (No DB)</em> deterministic synthetic rows + JSON/CSV download<br>
+              • Headless Playwright Chromium validation &amp; <code>InkImageComparer</code>
             </td>
-            <td><span class="badge-ok">Full Support</span></td>
-            <td>Live SQL connectivity check in the Step 1 Data Source drawer and dependency-bound upload in Step 3.</td>
+            <td><span class="badge-ok">Local-First</span></td>
+            <td>Zero external demo server fallback; designer edits save to staging and publish in Step 3.</td>
           </tr>
           <tr>
-            <td><strong>Web Report Viewer &amp; Designer</strong></td>
+            <td><strong>BYOK AI Review &amp; Recovery</strong></td>
             <td>
-              • Bold Reports <code>15.1.17</code> Viewer &amp; Designer (Local Staged &amp; Server Modes)<br>
-              • 12 data extensions registered in <code>Program.cs</code>
+              • 4 providers: <em>Anthropic Claude</em> (<code>claude-sonnet-5-5</code> + local key scan), <em>OpenAI</em> (<code>gpt-4o</code>), <em>Google Gemini</em> (<code>gemini-3.8-flash</code> via <code>x-goog-api-key</code> header), <em>Azure OpenAI</em> (HTTPS)<br>
+              • On-demand SSRS <em>Viewer Match (AI)</em> &amp; multi-provider <em>Crystal AI Recovery</em>
             </td>
-            <td><span class="badge-ok">Full Support</span></td>
-            <td>Local edits in Step 2 save back to staging and are pushed cleanly during Step 3 upload.</td>
+            <td><span class="badge-ok">On-Demand</span></td>
+            <td>Keys live strictly in <code>ICredentialStore</code>; Azure endpoints checked by <code>OutboundUrlGuard</code>; AI never alters validation results.</td>
           </tr>
           <tr>
-            <td><strong>Standalone Tools &amp; Settings</strong></td>
+            <td><strong>Security &amp; Cutover</strong></td>
             <td>
-              • Local Folder Import (Streamlined Step 1 + advanced overrides in Settings)<br>
-              • Bulk Delete Items, Bulk Host/DB Remap &amp; Rules/Diagnostics inside <strong>⚙ Settings &amp; Utilities</strong><br>
-              • Offline Compatibility Scanner (<code>/scanner.html</code>)
+              • <code>SecurityMiddleware</code> (CSP, double-submit CSRF, optional <code>ApiAccessToken</code>)<br>
+              • <code>Redactor</code> &amp; <code>CrystalSecretRedactor</code> across logs, remaps &amp; bundles<br>
+              • Indexed <code>UrlShimMiddleware</code> (<code>IX_UrlMappings_SourcePath</code>)
             </td>
-            <td><span class="badge-ok">Full Support</span></td>
-            <td>Keeps the 3-step guided workspace focused while exposing power utilities in a clean modal.</td>
-          </tr>
-          <tr>
-            <td><strong>Cutover &amp; Redirection</strong></td>
-            <td>
-              • Transparent URL Shim reverse redirector<br>
-              • Intercepts <code>/ReportServer</code> and <code>/Reports/Pages/Report.aspx</code><br>
-              • Incremental Delta Sync &amp; Diagnostic Support Bundle ZIP
-            </td>
-            <td><span class="badge-ok">Full Support</span></td>
-            <td>Enforces safe redirect origins and surfaces friendly diagnostic 404s for unmapped paths.</td>
+            <td><span class="badge-ok">Hardened</span></td>
+            <td>Refuses non-loopback host bindings when <code>ApiAccessToken</code> is unset; secrets never touch SQLite or <code>settings.json</code>.</td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <!-- Quick Navigation to Console -->
-    <div style="background:var(--card-bg);border:1px solid var(--card-border);border-radius:12px;padding:32px;text-align:center;">
-      <h3 style="font-size:20px;font-weight:700;color:#fff;margin-bottom:8px;">Ready to run your migration?</h3>
-      <p style="color:var(--text-muted);font-size:14px;max-width:600px;margin:0 auto 20px;">
-        Open the live interactive migration console to connect your servers, inspect your reports, run the batch upload, and launch the embedded Bold Reports designer.
-      </p>
-      <a href="/" class="btn-console" style="padding:10px 24px;font-size:14px;">Open Bold Reports Migrate Console →</a>
+    <!-- Bottom CTA -->
+    <div class="cta-box">
+      <h3>Ready to convert or migrate reports?</h3>
+      <p>Launch the Bold Reports Tool Studio to pick a conversion or migration workflow, scan local .rdl compatibility, or resume your active run.</p>
+      <a href="/" class="btn-studio">Launch Bold Reports Tool Studio →</a>
     </div>
 
-  </div>
+  </main>
 
-  <footer class="footer">
-    <p>Bold Reports Migrate Enterprise Edition · Automated SSRS &amp; PBIRS to Bold Reports Migration Pipeline</p>
-    <p style="margin-top:6px;font-size:12px;">Documentation &amp; Workflow Guide · Generated for Bold Reports Enterprise Server Integration</p>
+  <footer class="guide-footer">
+    <p>Bold Reports Migrate · Bold Reports Tool Studio · Read-Only Source Access · Local Vault Credential Isolation</p>
   </footer>
 
+  <script>
+    (function () {
+      function prefersDark() {
+        return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      }
+      function currentTheme() {
+        return document.documentElement.getAttribute("data-theme") || (prefersDark() ? "dark" : "light");
+      }
+      function paintToggle() {
+        var dark = currentTheme() === "dark";
+        var btn = document.getElementById("btn-theme-toggle");
+        var glyph = document.getElementById("theme-toggle-glyph");
+        var label = document.getElementById("theme-toggle-label");
+        if (btn) {
+          btn.setAttribute("aria-pressed", dark ? "true" : "false");
+          btn.title = dark ? "Switch to the light theme" : "Switch to the dark theme";
+        }
+        if (glyph) glyph.textContent = dark ? "☾" : "☀";
+        if (label) label.textContent = dark ? "Dark theme" : "Light theme";
+      }
+      document.addEventListener("DOMContentLoaded", function () {
+        paintToggle();
+        var btn = document.getElementById("btn-theme-toggle");
+        if (btn) {
+          btn.addEventListener("click", function () {
+            var next = currentTheme() === "dark" ? "light" : "dark";
+            document.documentElement.setAttribute("data-theme", next);
+            try { localStorage.setItem("bm-theme", next); } catch (e) { }
+            paintToggle();
+          });
+        }
+      });
+    })();
+  </script>
 </body>
+
 </html>

@@ -27,7 +27,7 @@ dotnet build src/BoldMigrate.Crystal.Tools/CrystalPreview/CrystalPreview.csproj 
 dotnet build src/BoldMigrate.Workers.Word/BoldMigrate.Workers.Word.csproj --configuration Release
 dotnet build src/BoldMigrate.Workers.Ppt/BoldMigrate.Workers.Ppt.csproj --configuration Release
 
-# Run all 5 test projects (720 tests total on Windows: 168 Core + 114 Engine + 21 Api + 230 Crystal.Engine + 87 Crystal.Worker)
+# Run all 5 test projects (Core, Engine, Api, Crystal.Engine, Crystal.Worker)
 # Crystal.Worker.Tests probes the x86 worker, so build it with -p:Platform=x86 first.
 dotnet test BoldMigrate.slnx
 
@@ -42,7 +42,7 @@ dotnet test tests/BoldMigrate.Crystal.Worker.Tests/BoldMigrate.Crystal.Worker.Te
 dotnet run --project src/BoldMigrate.Api/BoldMigrate.Api.csproj --urls http://localhost:5000
 ```
 
-> **Note on Linux CI:** `net48` Crystal tests require Windows; on `ubuntu-latest` CI runs `Core.Tests`, `Engine.Tests`, and `Api.Tests`. Building `BoldMigrate.Api` copies already-built worker artifacts from `src/BoldMigrate.Workers.Crystal/bin/<Configuration>/` into `crystal-worker/` (`CopyCrystalWorkerIfBuilt`). Build `Workers.Crystal` first (or rely on full solution build order) so `crystal-worker/` stays fresh.
+> **Note on Linux CI & Worker Packaging:** `net48` Crystal tests require Windows; on `ubuntu-latest` CI runs `Core.Tests`, `Engine.Tests`, and `Api.Tests`. Building `BoldMigrate.Api` copies already-built Crystal workers into `crystal-worker/` (`CopyCrystalWorkerIfBuilt`) and already-built Word/PowerPoint workers into isolated `office-workers/word/` and `office-workers/ppt/` subdirectories (`CopyOfficeWorkersIfBuilt`). Build `Workers.Crystal`, `Workers.Word`, and `Workers.Ppt` first (or rely on full solution build order) so staged worker directories stay fresh. In `Debug` builds, both `CrystalWorkerLocator` and `OfficeWorkerLocator` probe `bin/Debug` before `bin/Release`.
 
 ---
 
@@ -56,10 +56,10 @@ dotnet run --project src/BoldMigrate.Api/BoldMigrate.Api.csproj --urls http://lo
 | `BoldMigrate.Workers.Protocol` | `netstandard2.0` | **Zero** dependencies | Shared IPC DTO contract for both worker families — Crystal (`CrystalWorkerRequest`, `CrystalWorkerEvent`, `CrystalPreflightReport`, …) and Office (`OfficeWorkerRequest`, `OfficeWorkerEvent`, `OfficeWorkerResultDto`, `OfficeWorkerFindingDto`) — shared across `net10.0` and `net48`. |
 | `BoldMigrate.Infrastructure` | `net10.0` | `Core` | SQLite EF Core (`MigrationDbContext`, `MigrationStoreRepository`), read-only SSRS adapters, `CrystalFolderSourceAdapter`, `CrystalOleValidator`, `FileSystemStagingStore`, `InMemoryCredentialStore`. |
 | `BoldMigrate.Engine` | `net10.0` | `Core`, `Infrastructure`, `Workers.Protocol` | `MigrationOrchestrator`, `CrystalConversionService`, `CrystalPreflightService`, `CrystalWorkerClient`, `CrystalExportService`, `OfficeConversionService`, `OfficeWorkerClient`, `OfficeWorkerLocator`, `TransformEngine`, `UploadLayer`, `RenderValidationEngine`, `DeltaSyncEngine`, `LocalFolderMigrationService`, `ExpressionTesterEngine`. |
-| `BoldMigrate.Api` | `net10.0` | `Core`, `Infrastructure`, `Engine`, `Workers.Protocol` | ASP.NET Core host (`AssemblyName=BoldMigrate`), controllers, `SecurityMiddleware`, `UrlShimMiddleware`, `StagedReportServer`, `MigrationHealthChecks`, `FileLoggerProvider`, SPA in `wwwroot/`. |
+| `BoldMigrate.Api` | `net10.0` | `Core`, `Infrastructure`, `Engine`, `Workers.Protocol` | ASP.NET Core host (`AssemblyName=BoldMigrate`), controllers, `SecurityMiddleware`, `UrlShimMiddleware` (indexed `FindUrlMappingBySourcePathAsync`), `StagedReportServer`, `MigrationHealthChecks`, `FileLoggerProvider`, SPA in `wwwroot/`. |
 | `BoldMigrate.Crystal.Engine` | `net48` | `Workers.Protocol` + `src/BoldMigrate.Crystal.Assemblies/` | CRPE/RAS STA extraction, Crystal AST formula compiler, `Pipeline`, `Ledger`, `ReportJob`, `DesignComparer`, `ImageComparer`, `AiSession`, `OpenMcdf`, `OpenTelemetry`. |
-| `BoldMigrate.Workers.Crystal` | `net48` (`x64`/`x86`) | `Crystal.Engine`, `Workers.Protocol` | Dual-bitness `--worker` host (`BoldMigrate.Workers.Crystal.exe` / `BoldMigrate.Workers.Crystal.x86.exe`); packages dependencies into `Dependencies/` and child tools into `Dependencies/tools/`. |
-| `BoldMigrate.Workers.Word` / `BoldMigrate.Workers.Ppt` | `net10.0` | `Workers.Protocol` + linked `converters/` sources | One `--worker` host per converter, because `word-to-rdl` (Syncfusion `16.1200.x` + `BoldReports.Wpf` `5.3460`) and `ppt-to-rdl` (Syncfusion `28.2.3` + `BoldReports.Web` `8.1462`) ship mutually unloadable assembly sets. Both link `src/BoldMigrate.Workers.Office.Shared/*.cs`. See ADR-007. |
+| `BoldMigrate.Workers.Crystal` | `net48` (`x64`/`x86`) | `Crystal.Engine`, `Workers.Protocol` | Dual-bitness `--worker` host (`BoldMigrate.Workers.Crystal.exe` / `BoldMigrate.Workers.Crystal.x86.exe`); strips leading UTF-8 BOM on stdin; packages dependencies into `Dependencies/` and child tools into `Dependencies/tools/`. |
+| `BoldMigrate.Workers.Word` / `BoldMigrate.Workers.Ppt` | `net10.0` | `Workers.Protocol` + linked `converters/` sources | One `--worker` host per converter, deployed in isolated `office-workers/{word,ppt}` subdirectories because `word-to-rdl` (Syncfusion `16.1200.x` + `BoldReports.Wpf` `5.3460`) and `ppt-to-rdl` (Syncfusion `28.2.3`) ship mutually incompatible assemblies. `OfficeWorkerLocator` resolves `.exe`, Linux apphost, or `.dll` fallback (`dotnet <worker.dll> --worker`); both link `src/BoldMigrate.Workers.Office.Shared/*.cs` and strip leading UTF-8 BOMs on stdin. See ADR-007. |
 | `BoldMigrate.Crystal.Tools/*` | `net48` / `net8.0` | `CrystalPreview` (`net48` `x64`/`x86` GAC CR), `BoldRender` (`net48` `x64`/`x86` WPF + `BoldReports.WPF.dll`), `BoldDesignerHost` (`net8.0`), `AiAssistant` (`net8.0` Anthropic SDK) | Out-of-process tools deployed under `Workers.Crystal/.../Dependencies/tools/`. |
 
 ### Key Implementation Rules
@@ -104,6 +104,6 @@ dotnet run --project src/BoldMigrate.Api/BoldMigrate.Api.csproj --urls http://lo
 3. Add integration test coverage in `tests/BoldMigrate.Api.Tests/` using `BoldMigrateApiFactory`.
 
 ### Updating SQLite Schema
-`Program.cs` uses `db.Database.EnsureCreated()` paired with explicit `CREATE TABLE IF NOT EXISTS` statements (`FidelityFindings`, `ConversionArtifacts`) and idempotent `EnsureColumnsAsync(...)` (`pragma_table_info` + `ALTER TABLE`) guards across `MigrationRuns`, `CatalogItems`, `ReportRecords`, and `ValidationResults`:
+`Program.cs` uses `db.Database.EnsureCreated()` paired with explicit `CREATE TABLE IF NOT EXISTS` statements (`FidelityFindings`, `ConversionArtifacts`, `AiVisualVerdicts`, `UrlMappings` with `IX_UrlMappings_SourcePath`) and idempotent `EnsureColumnsAsync(...)` (`pragma_table_info` + `ALTER TABLE`) guards across `MigrationRuns`, `CatalogItems`, `ReportRecords`, `ValidationResults`, and `AiVisualVerdicts`:
 - Any new table or index must include a matching `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` guard in `Program.cs`.
 - Any new column added to an existing entity must include a matching tuple in `EnsureColumnsAsync(...)` so existing `boldmigrate.db` files upgrade cleanly without dropping data.
