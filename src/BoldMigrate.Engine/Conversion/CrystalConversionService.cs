@@ -18,6 +18,7 @@ using BoldMigrate.Engine.Upload;
 using BoldMigrate.Infrastructure.Credentials;
 using BoldMigrate.Infrastructure.SourceAdapters;
 using BoldMigrate.Workers.Protocol;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -468,15 +469,7 @@ public class CrystalConversionService : ICrystalConversionService
             {
                 await ConvertSingleReportAsync(runId, reportItem, overrides, mergedDataFolders, detectedBitness, token);
                 var countNow = Interlocked.Increment(ref completed);
-
-                using var progScope = _scopeFactory.CreateScope();
-                var progStore = progScope.ServiceProvider.GetRequiredService<IMigrationStore>();
-                var runRow = await progStore.GetRunAsync(runId, token);
-                if (runRow != null)
-                {
-                    runRow.ConversionPhaseSummary = $"Converting {countNow}/{candidates.Count} Crystal report(s)...";
-                    await progStore.UpdateRunAsync(runRow, token);
-                }
+                await TryUpdatePhaseSummaryAsync(runId, $"Converting {countNow}/{candidates.Count} Crystal report(s)...", token);
             });
 
         using (var doneScope = _scopeFactory.CreateScope())
@@ -607,12 +600,8 @@ public class CrystalConversionService : ICrystalConversionService
         {
             if (ev.Type == "phase" && !string.IsNullOrWhiteSpace(ev.Phase))
             {
-                var r = await store.GetRunAsync(runId, ct);
-                if (r != null)
-                {
-                    r.ConversionPhaseSummary = $"{reportItem.Name}: {ev.Phase}" + (string.IsNullOrWhiteSpace(ev.Detail) ? "" : $" — {ev.Detail}");
-                    await store.UpdateRunAsync(r, ct);
-                }
+                await TryUpdatePhaseSummaryAsync(runId,
+                    $"{reportItem.Name}: {ev.Phase}" + (string.IsNullOrWhiteSpace(ev.Detail) ? "" : $" — {ev.Detail}"), ct);
             }
         }, ct);
 
@@ -809,6 +798,26 @@ public class CrystalConversionService : ICrystalConversionService
         }
 
         await store.UpdateReportRecordAsync(record, ct);
+    }
+
+    // Progress text is cosmetic: a busy SQLite writer must not fail the conversion. A separate
+    // scope keeps a failed save from leaving a modified run entity in the conversion's context.
+    private async Task TryUpdatePhaseSummaryAsync(Guid runId, string summary, CancellationToken ct)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var store = scope.ServiceProvider.GetRequiredService<IMigrationStore>();
+            var run = await store.GetRunAsync(runId, ct);
+            if (run == null) return;
+            run.ConversionPhaseSummary = summary;
+            await store.UpdateRunAsync(run, ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            _sysLogger.LogWarning("Skipped conversion progress update for run {RunId}: {Message}",
+                runId, Redactor.RedactSecrets(ex.InnerException?.Message ?? ex.Message));
+        }
     }
 
     private async Task StageSubreportRdlAsync(

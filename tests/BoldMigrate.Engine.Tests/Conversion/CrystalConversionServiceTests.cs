@@ -64,9 +64,11 @@ public class CrystalConversionServiceTests : IDisposable
     private ServiceProvider BuildServiceProvider(
         ICrystalWorkerClient workerClient,
         ICrystalPreflightService? preflight = null,
-        MigrationSettings? settings = null)
+        MigrationSettings? settings = null,
+        string? dbPathOverride = null,
+        int commandTimeoutSeconds = 30)
     {
-        var dbPath = Path.Combine(_tempRoot, "conv_" + Guid.NewGuid().ToString("N") + ".db");
+        var dbPath = dbPathOverride ?? Path.Combine(_tempRoot, "conv_" + Guid.NewGuid().ToString("N") + ".db");
         var stagingRoot = Path.Combine(_tempRoot, "staging_" + Guid.NewGuid().ToString("N"));
         var vaultDir = Path.Combine(_tempRoot, "vault_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(stagingRoot);
@@ -84,7 +86,7 @@ public class CrystalConversionServiceTests : IDisposable
 
         var services = new ServiceCollection();
         services.AddSingleton(cfg);
-        services.AddDbContext<MigrationDbContext>(opts => opts.UseSqlite($"Data Source={dbPath}"));
+        services.AddDbContext<MigrationDbContext>(opts => opts.UseSqlite($"Data Source={dbPath};Default Timeout={commandTimeoutSeconds}"));
         services.AddScoped<IMigrationStore, MigrationStoreRepository>();
         services.AddSingleton<IStagingStore>(new FileSystemStagingStore(stagingRoot));
         services.AddSingleton<ICredentialStore>(new InMemoryCredentialStore(vaultDir));
@@ -564,6 +566,61 @@ public class CrystalConversionServiceTests : IDisposable
         var afterReclass = await reclassVerifyScope.ServiceProvider.GetRequiredService<IMigrationStore>()
             .GetReportRecordAsync(invoiceItem.Id);
         Assert.Equal(ReportBucket.NeedsReview, afterReclass!.Bucket);
+    }
+
+    [Fact]
+    public async Task ConvertCrystalRunAsync_DatabaseLockedDuringPhaseProgress_StillPersistsConversion()
+    {
+        var dbPath = Path.Combine(_tempRoot, "locked_" + Guid.NewGuid().ToString("N") + ".db");
+        var rdl = "<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition\">" +
+                  "<ReportSections><ReportSection><Body><Height>1in</Height></Body><Width>1in</Width><Page /></ReportSection></ReportSections></Report>";
+
+        var fakeWorker = new FakeCrystalWorkerClient(async (req, emit) =>
+        {
+            // Another writer holds the SQLite write lock while the worker reports progress.
+            using (var locker = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
+            {
+                await locker.OpenAsync();
+                using (var begin = locker.CreateCommand())
+                {
+                    begin.CommandText = "BEGIN IMMEDIATE;";
+                    await begin.ExecuteNonQueryAsync();
+                }
+                await emit(new CrystalWorkerEvent { Type = "phase", Phase = "Extracting", Detail = "locked" });
+                using var commit = locker.CreateCommand();
+                commit.CommandText = "COMMIT;";
+                await commit.ExecuteNonQueryAsync();
+            }
+
+            Directory.CreateDirectory(req.OutputRoot);
+            await File.WriteAllTextAsync(Path.Combine(req.OutputRoot, "Locked.rdl"), rdl);
+            return new CrystalWorkerResultDto
+            {
+                Outcome = "Converted",
+                Verdict = "PASS",
+                ConversionRate = 100,
+                Summary = "ok",
+                Outputs = ["Locked.rdl"]
+            };
+        });
+
+        using var sp = BuildServiceProvider(fakeWorker, dbPathOverride: dbPath, commandTimeoutSeconds: 1);
+        var run = new MigrationRun { Id = Guid.NewGuid(), Name = "Locked", SourceKind = SourceKind.CrystalUpload, Status = RunStatus.Draft };
+        using (var seedScope = sp.CreateScope())
+        {
+            await seedScope.ServiceProvider.GetRequiredService<IMigrationStore>().CreateRunAsync(run);
+            var conv = seedScope.ServiceProvider.GetRequiredService<ICrystalConversionService>();
+            await conv.StageUploadedFilesAsync(run.Id, [("Locked.rpt", CreateValidOleBytes("Locked"))]);
+            await conv.ConvertCrystalRunAsync(run.Id);
+        }
+
+        using var scope = sp.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<IMigrationStore>();
+        Assert.Equal(RunStatus.Analysed, (await store.GetRunAsync(run.Id))!.Status);
+        var item = Assert.Single(await store.GetCatalogItemsAsync(run.Id, ItemType.Report));
+        var rec = await store.GetReportRecordAsync(item.Id);
+        Assert.Equal(ReportState.Analysed, rec!.State);
+        Assert.Equal("Converted", rec.ConversionOutcome);
     }
 
     [Fact]
