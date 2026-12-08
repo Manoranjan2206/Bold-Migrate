@@ -183,6 +183,20 @@ const Api = {
     return await res.json();
   },
 
+  // What this deployment can actually do. The desktop base install ships without the Crystal
+  // worker, so the hub hides that card rather than letting it dead-end at preflight. A null
+  // result means "could not ask" — callers must then leave every card as authored rather than
+  // hiding workflows the server never said were missing.
+  async getCapabilities() {
+    try {
+      const res = await this.request("/api/capabilities");
+      if (res.ok) return await res.json();
+      return null;
+    } catch {
+      return null;
+    }
+  },
+
   // --- AI visual review -------------------------------------------------
   // Keys travel one way only: these calls send them, nothing returns them.
 

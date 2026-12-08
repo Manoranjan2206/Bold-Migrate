@@ -360,6 +360,49 @@ document.addEventListener("DOMContentLoaded", async () => {
 });
 
 let studioHubCat = "all";
+let hostCapabilities = null;
+
+// Which source kinds a workflow launcher needs. A launcher is available when ANY of its kinds is.
+const STUDIO_LAUNCH_SOURCE_KINDS = {
+  crystal: ["CrystalFolder", "CrystalUpload"],
+  word: ["WordUpload"],
+  powerpoint: ["PowerPointUpload"],
+  live: ["SsrsRest", "SsrsSoap"],
+  folder: ["LocalRdlFolder"]
+};
+
+// Hide the launchers whose converter is not deployed (ADR-009). The desktop base install ships
+// without the Crystal worker; the add-on drops it next to the app and this lights the card back up
+// with no new release. If the server cannot be asked, nothing is hidden — a console that silently
+// loses workflows because one request failed is worse than one that offers a dead end.
+async function applyCapabilityGating() {
+  hostCapabilities = await Api.getCapabilities();
+  if (!hostCapabilities || !Array.isArray(hostCapabilities.sourceKinds)) return;
+
+  const installed = new Set(
+    hostCapabilities.sourceKinds.filter(s => s.installed).map(s => s.kind)
+  );
+  const missing = new Map(
+    hostCapabilities.sourceKinds.filter(s => !s.installed).map(s => [s.kind, s])
+  );
+
+  document.querySelectorAll("[data-studio-launch]").forEach(el => {
+    const kinds = STUDIO_LAUNCH_SOURCE_KINDS[el.dataset.studioLaunch];
+    if (!kinds) return;                                  // scanner and other non-source tools
+    if (kinds.some(k => installed.has(k))) return;        // at least one intake works
+
+    el.dataset.unavailable = "1";
+    el.setAttribute("aria-hidden", "true");
+    el.tabIndex = -1;
+
+    const detail = missing.get(kinds[0]);
+    if (detail?.addOn) {
+      el.title = `${detail.addOn} is not installed on this machine.`;
+    }
+  });
+
+  filterToolHub();
+}
 
 function filterToolHub() {
   const grid = document.getElementById("tools-hub-grid");
@@ -374,7 +417,8 @@ function filterToolHub() {
     const text = (card.textContent || "").toLowerCase();
     const catOk = studioHubCat === "all" || cat === studioHubCat;
     const textOk = !query || tags.includes(query) || text.includes(query);
-    const show = catOk && textOk;
+    // A converter the server says is not deployed stays hidden whatever the filter or search says.
+    const show = catOk && textOk && card.dataset.unavailable !== "1";
     card.style.display = show ? "flex" : "none";
     if (show) visible++;
   });
@@ -468,6 +512,9 @@ function bindStudioChrome() {
     const launchEl = ev.target.closest("[data-studio-launch]");
     if (launchEl) {
       closeTopbarMenus();
+      // The hub hides unavailable cards, but the All Tools menu and search can still reach a
+      // launcher for a converter that is not deployed. Refuse it here too.
+      if (launchEl.dataset.unavailable === "1") return;
       launchStudioTool(launchEl.dataset.studioLaunch);
       return;
     }
@@ -759,6 +806,9 @@ async function withButtonProgress(btnOrId, buttonLabel, activityTitle, fn, activ
 }
 
 async function initApp() {
+  // Before anything else, so the hub never paints a workflow this deployment cannot run.
+  await applyCapabilityGating();
+
   try {
     // Resume existing active migration run across reloads; explicit New Run is available in sidebar.
     const existingRun = await Api.getActiveRun();

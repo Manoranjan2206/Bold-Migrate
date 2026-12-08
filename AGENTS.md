@@ -19,7 +19,7 @@ This file defines the workspace architecture, build/test commands, invariants, a
   - `src/BoldMigrate.Workers.Ppt/` (`net10.0`) — Out-of-process PowerPoint worker host (`BoldMigrate.Workers.Ppt.exe`, `--worker`), linking `converters/ppt-to-rdl/PPTRDLConverter/*.cs` in place and referencing Syncfusion `28.2.3` .NET Core packages. Adds `PptFidelityInspector`.
   - `tests/` — Five xUnit test suites: `BoldMigrate.Core.Tests`, `BoldMigrate.Engine.Tests`, `BoldMigrate.Api.Tests` (`net10.0`), plus `BoldMigrate.Crystal.Engine.Tests` and `BoldMigrate.Crystal.Worker.Tests` (`net48`).
 - `data/compatibility-rules.json` — Runtime compatibility rules (`CF-*` and Crystal `CR-*`) loaded by `CompatibilityRulesLoader`.
-- `docs/` — Authoritative documentation (`application-spec.md`, `api-reference.md`, `deployment-and-operations.md`, `developer-guide.md`, `decisions/` — ADR-001 … ADR-008).
+- `docs/` — Authoritative documentation (`application-spec.md`, `api-reference.md`, `deployment-and-operations.md`, `developer-guide.md`, `desktop-app-and-packaging-spec.md`, `decisions/` — ADR-001 … ADR-009).
 
 ## 2. Build, Run & Test Commands
 

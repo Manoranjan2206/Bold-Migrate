@@ -99,5 +99,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\SSRSToBoldReportsMigration
 - **[REST API Reference](docs/api-reference.md)** — Complete endpoint, payload, Crystal conversion/fidelity/export, CSRF, and authentication reference.
 - **[Deployment, Configuration & Operations](docs/deployment-and-operations.md)** — Crystal runtime requirements, licensing, `Conversion.*` settings bounds, Docker, Playwright setup, security hardening, health checks, and error/event catalogues.
 - **[Developer Onboarding Guide](docs/developer-guide.md)** — Solution DAG, coding invariants, schema upgrades, dual-bitness builds, and extension workflows.
-- **[Architecture Decision Records](docs/decisions/)** — Key technical decisions (`ADR-001` through `ADR-008`).
+- **[Windows Desktop App & Packaging Specification](docs/desktop-app-and-packaging-spec.md)** — Proposed WPF + WebView2 desktop release: install layout, server-core refactor, session token, optional data-source extensions, and the Crystal add-on MSI.
+- **[Architecture Decision Records](docs/decisions/)** — Key technical decisions (`ADR-001` through `ADR-009`).
 - **[Agent & Engineer Workspace Instructions](AGENTS.md)** — Repository rules and `.agents/skills/` for engineers and AI agents.
