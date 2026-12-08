@@ -20,6 +20,19 @@ public sealed class SessionTokenMiddleware
     public const string CookieName = "bm_session";
     public const string QueryName = "t";
 
+    /// <summary>
+    /// Tells the console it is running inside the desktop shell, so it can lay itself out as an
+    /// application — sidebar and status bar — rather than as a web page.
+    ///
+    /// Deliberately not HttpOnly: the layout has to be chosen in the document head, before first
+    /// paint, or the web chrome flashes up and is then replaced. This middleware is registered only
+    /// in desktop mode, so the cookie's presence is the host saying so, not the page guessing. It
+    /// carries no secret and gates nothing — the session cookie above is what authorises a request.
+    /// </summary>
+    public const string HostCookieName = "bm_host";
+
+    public const string DesktopHostValue = "desktop";
+
     private readonly RequestDelegate _next;
     private readonly byte[] _token;
 
@@ -46,6 +59,15 @@ public sealed class SessionTokenMiddleware
                 Path = "/",
                 IsEssential = true
             });
+
+            context.Response.Cookies.Append(HostCookieName, DesktopHostValue, new CookieOptions
+            {
+                HttpOnly = false,
+                SameSite = SameSiteMode.Strict,
+                Path = "/",
+                IsEssential = true
+            });
+
             return _next(context);
         }
 

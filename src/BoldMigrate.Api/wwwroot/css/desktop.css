@@ -1,0 +1,399 @@
+/* ============================================================
+   Bold Reports Migrate — Desktop shell chrome (ADR-009)
+
+   Everything here is scoped to html[data-host="desktop"], which only the desktop
+   shell's own middleware sets. In a browser not one rule applies, so the web
+   console keeps the layout it has.
+
+   The screens themselves are shared — this file changes the frame around them:
+   the web top bar gives way to a fixed left sidebar, and a status bar sits along
+   the bottom. The sidebar and status bar are built by js/desktop.js, which drives
+   the existing controls rather than reimplementing them.
+   ============================================================ */
+
+html[data-host="desktop"] {
+  --bmd-sidebar-w: 236px;
+  --bmd-statusbar-h: 30px;
+  --bmd-sidebar-bg: var(--br-navy);
+  --bmd-sidebar-text: var(--br-text-on-dark);
+  --bmd-sidebar-muted: var(--br-text-on-dark-muted);
+  --bmd-sidebar-hover: var(--br-navy-surface);
+  --bmd-sidebar-active: var(--br-navy-active);
+}
+
+/* An installed app occupies its window; it does not scroll as one long page. */
+html[data-host="desktop"],
+html[data-host="desktop"] body {
+  height: 100%;
+  overflow: hidden;
+}
+
+html[data-host="desktop"] body {
+  padding-left: var(--bmd-sidebar-w);
+  padding-bottom: var(--bmd-statusbar-h);
+  min-height: 0;
+}
+
+/* The web top bar is replaced wholesale: its brand "return to studio" button, the
+   All Tools mega-menu and the page-style nav links are the web-page tells the
+   sidebar exists to remove. The markup stays in the DOM because js/desktop.js
+   clicks it — hidden, not deleted. */
+html[data-host="desktop"] .bm-topbar {
+  display: none !important;
+}
+
+/* The sidebar carries the three steps, so the inline rail would say it twice. */
+html[data-host="desktop"] .milestone-rail {
+  display: none !important;
+}
+
+/* A page footer is a web-page tell, and this one repeats links the sidebar now
+   carries (Settings, Compatibility Rules, Diagnostics, Workflow Guide) while
+   sitting directly above the status bar. The status bar is its replacement. */
+html[data-host="desktop"] .bm-studio-footer {
+  display: none !important;
+}
+
+html[data-host="desktop"] .bm-subheader-inner,
+html[data-host="desktop"] .studio-wrap {
+  max-width: none;
+}
+
+/* Only the viewport scrolls. The sidebar, sub-header and status bar stay put, the
+   way an application window behaves. */
+html[data-host="desktop"] #main-viewport {
+  height: calc(100vh - var(--bmd-statusbar-h));
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+html[data-host="desktop"] body:has(.bm-subheader:not([style*="display:none"])) #main-viewport {
+  height: auto;
+}
+
+/* ---------- Sidebar ---------------------------------------------------- */
+
+.bmd-sidebar {
+  display: none;
+}
+
+html[data-host="desktop"] .bmd-sidebar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--bmd-sidebar-w);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: var(--bmd-sidebar-bg);
+  color: var(--bmd-sidebar-text);
+  border-right: 1px solid var(--br-navy-border);
+  font-family: var(--br-font-sans);
+}
+
+.bmd-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 16px 16px 14px;
+  border-bottom: 1px solid var(--br-navy-border);
+  flex: 0 0 auto;
+}
+
+.bmd-brand-logo {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+}
+
+.bmd-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+  min-width: 0;
+}
+
+.bmd-brand-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -0.01em;
+}
+
+.bmd-brand-sub {
+  font-size: 10.5px;
+  color: var(--bmd-sidebar-muted);
+  letter-spacing: 0.02em;
+}
+
+.bmd-nav {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 10px 0 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--br-navy-active) transparent;
+}
+
+.bmd-nav::-webkit-scrollbar { width: 8px; }
+.bmd-nav::-webkit-scrollbar-thumb {
+  background: var(--br-navy-active);
+  border-radius: var(--br-radius-pill);
+}
+
+.bmd-group-title {
+  padding: 12px 16px 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--bmd-sidebar-muted);
+}
+
+.bmd-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--bmd-sidebar-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.bmd-item:hover:not(:disabled) {
+  background: var(--bmd-sidebar-hover);
+  color: #fff;
+}
+
+.bmd-item:focus-visible {
+  outline: 2px solid var(--br-cobalt);
+  outline-offset: -2px;
+}
+
+.bmd-item.is-active {
+  background: var(--bmd-sidebar-active);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* The accent rail marks the active screen — the one affordance a desktop sidebar
+   needs that a row of top-bar links does not have room for. */
+.bmd-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--br-accent);
+}
+
+/* A converter whose worker is not installed stays listed and explains itself,
+   rather than vanishing: the operator should see what the add-on would add. */
+.bmd-item:disabled,
+.bmd-item[data-unavailable="1"] {
+  color: var(--br-text-subtle);
+  cursor: not-allowed;
+}
+
+.bmd-item-icon {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  opacity: 0.85;
+}
+
+.bmd-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bmd-item-num {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  border-radius: var(--br-radius-pill);
+  background: var(--br-navy-active);
+  color: var(--bmd-sidebar-text);
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bmd-item.is-active .bmd-item-num {
+  background: var(--br-accent);
+  color: #fff;
+}
+
+.bmd-item-tag {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: var(--br-radius-pill);
+  background: var(--br-navy-active);
+  color: var(--bmd-sidebar-muted);
+}
+
+.bmd-sidebar-footer {
+  flex: 0 0 auto;
+  padding: 12px 12px 14px;
+  border-top: 1px solid var(--br-navy-border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.bmd-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--br-radius-input);
+  border: 1px solid var(--br-navy-border);
+  background: var(--br-navy-surface);
+  color: var(--bmd-sidebar-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--br-transition);
+}
+
+.bmd-btn:hover {
+  background: var(--br-navy-active);
+  color: #fff;
+}
+
+.bmd-btn.is-primary {
+  background: var(--br-accent);
+  border-color: var(--br-accent);
+  color: #fff;
+}
+
+.bmd-btn.is-primary:hover {
+  background: var(--br-accent-hover);
+  border-color: var(--br-accent-hover);
+}
+
+/* ---------- Status bar ------------------------------------------------- */
+
+.bmd-statusbar {
+  display: none;
+}
+
+html[data-host="desktop"] .bmd-statusbar {
+  position: fixed;
+  left: var(--bmd-sidebar-w);
+  right: 0;
+  bottom: 0;
+  height: var(--bmd-statusbar-h);
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 14px;
+  background: var(--br-surface-alt);
+  border-top: 1px solid var(--br-border);
+  font-family: var(--br-font-sans);
+  font-size: 11.5px;
+  color: var(--br-text-secondary);
+  user-select: none;
+}
+
+.bmd-status-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bmd-status-cell.is-grow {
+  flex: 1 1 auto;
+}
+
+.bmd-status-cell > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bmd-status-label {
+  color: var(--br-text-subtle);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  flex: 0 0 auto;
+}
+
+.bmd-status-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--br-radius-pill);
+  background: var(--br-text-subtle);
+}
+
+.bmd-status-dot.is-idle { background: var(--br-text-subtle); }
+.bmd-status-dot.is-busy { background: var(--br-info); animation: bmd-pulse 1.4s ease-in-out infinite; }
+.bmd-status-dot.is-ok { background: var(--br-success); }
+.bmd-status-dot.is-warn { background: var(--br-warning); }
+.bmd-status-dot.is-error { background: var(--br-danger); }
+
+@keyframes bmd-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bmd-status-dot.is-busy { animation: none; }
+}
+
+.bmd-status-btn {
+  border: 0;
+  background: transparent;
+  color: var(--br-text-secondary);
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 3px 7px;
+  border-radius: var(--br-radius-sm);
+  cursor: pointer;
+}
+
+.bmd-status-btn:hover {
+  background: var(--br-surface-hover);
+  color: var(--br-text);
+}
+
+/* ---------- Narrow windows -------------------------------------------- */
+
+/* The shell's minimum width is 1024, but the window can still be dragged narrow
+   on a small display. Collapse to icons rather than letting the sidebar eat the
+   workspace. */
+@media (max-width: 1100px) {
+  html[data-host="desktop"] { --bmd-sidebar-w: 56px; }
+  html[data-host="desktop"] .bmd-brand-text,
+  html[data-host="desktop"] .bmd-group-title,
+  html[data-host="desktop"] .bmd-item-label,
+  html[data-host="desktop"] .bmd-item-tag,
+  html[data-host="desktop"] .bmd-btn span { display: none; }
+  html[data-host="desktop"] .bmd-item { justify-content: center; padding: 9px 0; }
+  html[data-host="desktop"] .bmd-brand { justify-content: center; padding: 14px 0; }
+}

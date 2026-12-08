@@ -5,7 +5,7 @@
         Title="Bold Reports Migrate"
         Height="900" Width="1440"
         MinHeight="640" MinWidth="1024"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="Manual">
   <Grid>
     <wv2:WebView2 x:Name="webView" />
     <Border x:Name="startupPanel" Background="#FF1B1F27">

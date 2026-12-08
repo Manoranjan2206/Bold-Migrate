@@ -39,7 +39,11 @@ public sealed class MigrateAppPaths
     public static MigrateAppPaths ForCurrentProcess() =>
         Create(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.ProcessId);
 
-    internal static MigrateAppPaths Create(string localAppData, int processId)
+    /// <summary>
+    /// Builds the layout under an arbitrary root. Tests use it to keep off the real
+    /// <c>%LOCALAPPDATA%</c>; the app itself goes through <see cref="ForCurrentProcess"/>.
+    /// </summary>
+    public static MigrateAppPaths Create(string localAppData, int processId)
     {
         var dataRoot = Path.Combine(localAppData, AppFolderName);
         var instanceName = InstancePrefix + processId.ToString(System.Globalization.CultureInfo.InvariantCulture);

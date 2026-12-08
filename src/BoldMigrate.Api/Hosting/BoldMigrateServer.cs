@@ -223,7 +223,16 @@ public static class BoldMigrateServer
             .AddCheck<MigrationHealthChecks>("boldmigrate");
 
         // Controllers & CORS
+        //
+        // AddApplicationPart is load-bearing for the desktop shell. MVC discovers controllers from
+        // the entry assembly and its dependency closure; in the shell the entry assembly is
+        // BoldReportsMigrate.exe (WPF) and the controllers live here in BoldMigrate.dll, which is
+        // merely referenced. Without the explicit part, MVC finds no controllers at all and every
+        // /api/* request falls through to MapFallbackToFile — answering 200 with index.html, so the
+        // console loads, looks healthy, and nothing works. Naming the part is harmless for the web
+        // host, where this assembly is already the entry assembly.
         builder.Services.AddControllers()
+            .AddApplicationPart(typeof(BoldMigrateServer).Assembly)
             .AddJsonOptions(options =>
             {
                 options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;

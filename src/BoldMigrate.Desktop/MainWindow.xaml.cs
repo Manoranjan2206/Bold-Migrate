@@ -18,10 +18,40 @@ public partial class MainWindow : Window
 
     private App? _app;
     private bool _closeConfirmed;
+    private CoreWebView2Environment? _environment;
 
     public MainWindow()
     {
         InitializeComponent();
+        FitToWorkArea();
+    }
+
+    /// <summary>
+    /// Sizes and places the window inside the monitor's work area before it is shown.
+    ///
+    /// The XAML's preferred 1440x900 is larger than a 1536x864 laptop screen once the taskbar is
+    /// taken out, and WindowStartupLocation="CenterScreen" centres on the screen rather than the
+    /// work area: the result is a negative Top, which puts the title bar — and with it the close
+    /// button — above the top of the display, leaving no way to close the window by mouse. The
+    /// minimums are clamped too, or they would push the height back out on a smaller screen.
+    /// </summary>
+    private void FitToWorkArea()
+    {
+        var work = SystemParameters.WorkArea;
+        if (work.Width <= 0 || work.Height <= 0)
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            return;
+        }
+
+        MinWidth = Math.Min(MinWidth, work.Width);
+        MinHeight = Math.Min(MinHeight, work.Height);
+
+        Width = Math.Max(MinWidth, Math.Min(Width, work.Width));
+        Height = Math.Max(MinHeight, Math.Min(Height, work.Height));
+
+        Left = work.Left + Math.Max(0, (work.Width - Width) / 2);
+        Top = work.Top + Math.Max(0, (work.Height - Height) / 2);
     }
 
     internal async Task LoadConsoleAsync(App app)
@@ -35,11 +65,11 @@ public partial class MainWindow : Window
 
         startupStatus.Text = "Opening the console...";
 
-        var environment = await CoreWebView2Environment.CreateAsync(
+        _environment = await CoreWebView2Environment.CreateAsync(
             browserExecutableFolder: null,
             userDataFolder: app.Paths.BrowserDataFolder);
 
-        await webView.EnsureCoreWebView2Async(environment);
+        await webView.EnsureCoreWebView2Async(_environment);
 
         var core = webView.CoreWebView2;
         core.Settings.AreDefaultContextMenusEnabled = true;
@@ -48,6 +78,7 @@ public partial class MainWindow : Window
 
         core.NavigationStarting += OnNavigationStarting;
         core.NewWindowRequested += OnNewWindowRequested;
+        core.WebMessageReceived += OnWebMessageReceived;
         core.NavigationCompleted += (_, _) => startupPanel.Visibility = Visibility.Collapsed;
 
         // The token on this first navigation sets the session cookie; every later request carries it.
@@ -65,19 +96,127 @@ public partial class MainWindow : Window
         if (_app?.BaseUri == null) return;
         if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var target)) return;
 
-        if (target.IsLoopback && target.Port == _app.BaseUri.Port) return;
+        if (IsOwnHost(target)) return;
 
         e.Cancel = true;
         OpenExternally(target);
     }
 
-    private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    /// <summary>
+    /// A page of the console itself — the workflow guide is the one that exists — must not be
+    /// handed to the operator's browser: it is served by this process behind the session cookie,
+    /// so it would arrive there as a 403. It opens in a window of the app instead, sharing this
+    /// WebView2 environment and therefore the cookie. Anything off this host still leaves.
+    /// </summary>
+    private async void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
-        if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var target))
+
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var target)) return;
+
+        if (!IsOwnHost(target))
         {
             OpenExternally(target);
+            return;
         }
+
+        using var deferral = e.GetDeferral();
+        await OpenInAppWindowAsync(target);
+    }
+
+    private bool IsOwnHost(Uri target) =>
+        _app?.BaseUri != null && target.IsLoopback && target.Port == _app.BaseUri.Port;
+
+    private async Task OpenInAppWindowAsync(Uri target)
+    {
+        if (_environment == null) return;
+
+        var view = new Microsoft.Web.WebView2.Wpf.WebView2();
+        var work = SystemParameters.WorkArea;
+
+        var window = new Window
+        {
+            Title = "Bold Reports Migrate",
+            Owner = this,
+            Width = Math.Min(1100, work.Width),
+            Height = Math.Min(820, work.Height),
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = view
+        };
+
+        window.Closed += (_, _) => view.Dispose();
+        window.Show();
+
+        await view.EnsureCoreWebView2Async(_environment);
+
+        var core = view.CoreWebView2;
+        core.Settings.IsStatusBarEnabled = false;
+        core.NavigationStarting += OnNavigationStarting;
+        core.NewWindowRequested += OnNewWindowRequested;
+        core.Navigate(target.AbsoluteUri);
+    }
+
+    /// <summary>
+    /// The console's bridge to the things only the shell can do. Today that is one thing: the
+    /// Windows folder dialog, which replaces the in-app disk browser the web build has to use.
+    ///
+    /// Only the console runs in this WebView2, and it is already behind the session token, but the
+    /// bridge is deliberately narrow anyway: it returns a path the operator chose in a modal
+    /// dialog, and exposes no way to read, write or enumerate the disk without that choice.
+    /// </summary>
+    private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        JsonElement message;
+        try
+        {
+            using var document = JsonDocument.Parse(e.WebMessageAsJson);
+            message = document.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (message.ValueKind != JsonValueKind.Object) return;
+        if (!message.TryGetProperty("id", out var idElement) ||
+            idElement.ValueKind != JsonValueKind.Number ||
+            !idElement.TryGetInt32(out var id))
+        {
+            return;
+        }
+
+        var type = message.TryGetProperty("type", out var typeElement) ? typeElement.GetString() : null;
+
+        if (type == "pickFolder")
+        {
+            PickFolder(id, message);
+        }
+    }
+
+    private void PickFolder(int id, JsonElement message)
+    {
+        var title = message.TryGetProperty("title", out var t) ? t.GetString() : null;
+        var initial = message.TryGetProperty("initial", out var i) ? i.GetString() : null;
+
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = string.IsNullOrWhiteSpace(title) ? "Select a folder" : title,
+            Multiselect = false
+        };
+
+        if (!string.IsNullOrWhiteSpace(initial) && System.IO.Directory.Exists(initial))
+        {
+            dialog.InitialDirectory = initial;
+        }
+
+        var chosen = dialog.ShowDialog(this) == true;
+
+        Reply(new { id, ok = chosen, path = chosen ? dialog.FolderName : null });
+    }
+
+    private void Reply(object payload)
+    {
+        webView.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(payload));
     }
 
     private static void OpenExternally(Uri target)
