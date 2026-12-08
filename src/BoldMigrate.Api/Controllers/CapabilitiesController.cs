@@ -19,11 +19,16 @@ public class CapabilitiesController : ControllerBase
 {
     private readonly CrystalWorkerLocator _crystal;
     private readonly OfficeWorkerLocator _office;
+    private readonly ICrystalRuntimeDetector _crystalRuntime;
 
-    public CapabilitiesController(CrystalWorkerLocator crystal, OfficeWorkerLocator office)
+    public CapabilitiesController(
+        CrystalWorkerLocator crystal,
+        OfficeWorkerLocator office,
+        ICrystalRuntimeDetector? crystalRuntime = null)
     {
         _crystal = crystal;
         _office = office;
+        _crystalRuntime = crystalRuntime ?? new SystemCrystalRuntimeDetector();
     }
 
     [HttpGet]
@@ -32,7 +37,26 @@ public class CapabilitiesController : ControllerBase
         var crystalPaths = SafeLocate(() => _crystal.Locate());
         var officePaths = SafeLocate(() => _office.Locate());
 
-        var crystalInstalled = crystalPaths?.HasAnyWorker == true;
+        var isWindows = OperatingSystem.IsWindows();
+        var workerInstalled = crystalPaths?.HasAnyWorker == true;
+        var runtimeProbe = SafeLocate(() => _crystalRuntime.Probe()) ?? new CrystalRuntimeProbeResult(false, null);
+        var runtimeInstalled = isWindows && runtimeProbe.AssembliesInstalled;
+        var crystalInstalled = isWindows && workerInstalled && runtimeInstalled;
+
+        string? crystalReason = crystalInstalled
+            ? null
+            : (!isWindows || !workerInstalled ? "CRY-001" : "CRY-002");
+        string? crystalAddOn = crystalInstalled
+            ? null
+            : (!isWindows || !workerInstalled ? "Crystal Reports Converter" : "SAP Crystal Reports Runtime");
+        string? crystalMissingMessage = crystalInstalled
+            ? null
+            : !isWindows
+                ? "Crystal Reports conversion requires Windows with SAP Crystal Reports Runtime packages installed."
+                : !workerInstalled
+                    ? "Crystal Reports converter worker binaries are not deployed alongside the application."
+                    : "SAP Crystal Reports runtime assemblies (CrystalDecisions.CrystalReports.Engine) were not detected on this system. Install the SAP Crystal Reports runtime package (64-bit or 32-bit SP32+) and click Re-check.";
+
         var wordInstalled = !string.IsNullOrEmpty(officePaths?.WordExePath);
         var pptInstalled = !string.IsNullOrEmpty(officePaths?.PptExePath);
 
@@ -40,9 +64,9 @@ public class CapabilitiesController : ControllerBase
         {
             Descriptor(SourceKind.SsrsRest, true, null, null),
             Descriptor(SourceKind.SsrsSoap, true, null, null),
+            Descriptor(SourceKind.CrystalFolder, crystalInstalled, crystalReason, crystalAddOn),
+            Descriptor(SourceKind.CrystalUpload, crystalInstalled, crystalReason, crystalAddOn),
             Descriptor(SourceKind.LocalRdlFolder, true, null, null),
-            Descriptor(SourceKind.CrystalFolder, crystalInstalled, "CRY-001", "Crystal Reports Converter"),
-            Descriptor(SourceKind.CrystalUpload, crystalInstalled, "CRY-001", "Crystal Reports Converter"),
             Descriptor(SourceKind.WordUpload, wordInstalled, "OFC-004", null),
             Descriptor(SourceKind.PowerPointUpload, pptInstalled, "OFC-004", null)
         };
@@ -52,15 +76,21 @@ public class CapabilitiesController : ControllerBase
             host = new
             {
                 mode = IsDesktopHost ? "desktop" : "web",
-                platform = OperatingSystem.IsWindows() ? "windows" : "other",
+                platform = isWindows ? "windows" : "other",
                 version = typeof(CapabilitiesController).Assembly.GetName().Version?.ToString() ?? "0.0.0"
             },
             sourceKinds,
             crystal = new
             {
                 installed = crystalInstalled,
-                // Crystal needs Windows for crpe32.dll regardless of whether a worker is deployed.
-                supportedOnThisOs = OperatingSystem.IsWindows(),
+                // Crystal needs Windows + CRRuntime assemblies + worker binaries.
+                supportedOnThisOs = isWindows,
+                workerInstalled,
+                runtimeInstalled,
+                runtimeBitness = runtimeProbe.Bitness,
+                reason = crystalReason,
+                missingPackagesMessage = crystalMissingMessage,
+                installUrl = "https://support.boldreports.com/kb/crystal-reports-runtime",
                 x64 = !string.IsNullOrEmpty(crystalPaths?.X64ExePath),
                 x86 = !string.IsNullOrEmpty(crystalPaths?.X86ExePath),
                 discoverySource = crystalPaths?.DiscoverySource

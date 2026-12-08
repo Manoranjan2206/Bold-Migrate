@@ -790,11 +790,11 @@
     <section class="hero" id="overview">
       <div class="hero-badge">
         <span class="hero-dot" aria-hidden="true"></span>
-        <span>Bold Reports Tool Studio · RPT / DOCX / PPTX / SSRS → RDL 2016 → Bold Reports</span>
+        <span>Bold Reports Tool Studio · SSRS / RPT / RDL / DOCX / PPTX → Bold Reports</span>
       </div>
       <h1>Bold Reports Migrate <span>Studio &amp; Pipeline Guide</span></h1>
       <p>
-        A local-first, read-only enterprise conversion and migration studio for <strong>SAP Crystal Reports (<code>.rpt</code>)</strong>, <strong>Microsoft Word (<code>.docx</code>/<code>.rtf</code>)</strong>, <strong>PowerPoint (<code>.pptx</code>)</strong>, <strong>SSRS / PBIRS</strong> servers, and <strong>local <code>.rdl</code> folders</strong> — combining out-of-process conversion, construct fidelity tracking, Playwright &amp; local Bold Reports <code>15.1.17</code> verification, BYOK AI assistance, and dependency-ordered publishing.
+        A local-first, read-only enterprise conversion and migration studio for <strong>SSRS / PBIRS</strong> servers, <strong>SAP Crystal Reports (<code>.rpt</code>)</strong>, <strong>local <code>.rdl</code> folders</strong>, <strong>Microsoft Word (<code>.docx</code>/<code>.rtf</code>)</strong>, and <strong>PowerPoint (<code>.pptx</code>)</strong> — combining construct fidelity tracking, isolated in-process Word/PPT plugins, Playwright &amp; local Bold Reports <code>15.1.17</code> verification, BYOK AI assistance, and dependency-ordered publishing.
       </p>
 
       <div class="stats-row">
@@ -835,7 +835,7 @@
         <p class="screen-sub">Clean 3×2 workflow launcher with zero visual clutter — advanced tools and AI keys live inside Tools &amp; Settings.</p>
         <ul class="bullet-list">
           <li><strong>Instant Search &amp; 4 Category Pills:</strong> Filter across <em>All Workflows</em>, <em>Convert to RDL</em>, <em>Migrate RDL / SSRS</em>, and <em>Pre-Check Scanner</em>.</li>
-          <li><strong>6-Card Aligned Grid:</strong> Crystal Reports, Word, PowerPoint, SSRS / PBIRS Server, Local .RDL Folder (with folder picker &amp; disk browser), and Quick .RDL Scanner.</li>
+          <li><strong>6-Card Aligned Grid:</strong> SSRS / PBIRS Server, Crystal Reports, Local .RDL Folder (with folder picker &amp; disk browser), Word, PowerPoint, and Quick .RDL Scanner.</li>
           <li><strong>Active Run Recovery Banner:</strong> Automatically surfaces an in-progress run with <em>Resume Run →</em> or <em>Start Fresh</em>.</li>
         </ul>
       </article>
@@ -933,40 +933,22 @@
     </div>
 
     <div class="tools-grid">
-      <div class="tool-card is-convert">
-        <div class="tool-card-top">
-          <span class="tool-icon is-logo"><img src="/img/crystal.png" alt="Crystal Reports"></span>
-          <span class="tool-badge">Convert to RDL</span>
-        </div>
-        <div class="tool-title">1. Crystal Reports (.rpt) → RDL</div>
-        <div class="tool-desc">Upload <code>.rpt</code> files or scan local folders on Windows with dual <code>x64</code>/<code>x86</code> workers, 8-phase proving, and fidelity ledger.</div>
-      </div>
-
-      <div class="tool-card is-convert">
-        <div class="tool-card-top">
-          <span class="tool-icon is-logo"><img src="/img/word.svg" alt="Word"></span>
-          <span class="tool-badge">Convert to RDL</span>
-        </div>
-        <div class="tool-title">2. Word (.docx / .rtf) → RDL</div>
-        <div class="tool-desc">Out-of-process <code>net10.0</code> Word worker converting sections, headers, footers, tables, and images into RDL 2016.</div>
-      </div>
-
-      <div class="tool-card is-convert">
-        <div class="tool-card-top">
-          <span class="tool-icon is-logo"><img src="/img/powerpoint.svg" alt="PowerPoint"></span>
-          <span class="tool-badge">Convert to RDL</span>
-        </div>
-        <div class="tool-title">3. PowerPoint (.pptx) → RDL</div>
-        <div class="tool-desc">Out-of-process <code>net10.0</code> PowerPoint worker transforming slides, tables, pictures, and charts into paginated RDL.</div>
-      </div>
-
       <div class="tool-card">
         <div class="tool-card-top">
           <span class="tool-icon is-logo"><img src="/img/ssrs.png" alt="SSRS"></span>
           <span class="tool-badge">Migrate SSRS</span>
         </div>
-        <div class="tool-title">4. SSRS / PBIRS Server Migration</div>
+        <div class="tool-title">1. SSRS / PBIRS Server Migration</div>
         <div class="tool-desc">Read-only REST v2.0 &amp; SOAP 2010 discovery across SSRS 2012–2022 and PBIRS with Windows SSO, Explicit, or HTTPS Basic auth.</div>
+      </div>
+
+      <div class="tool-card is-convert">
+        <div class="tool-card-top">
+          <span class="tool-icon is-logo"><img src="/img/crystal.png" alt="Crystal Reports"></span>
+          <span class="tool-badge">Convert to RDL</span>
+        </div>
+        <div class="tool-title">2. Crystal Reports (.rpt) → RDL</div>
+        <div class="tool-desc">Upload <code>.rpt</code> files or scan local folders on Windows with dual <code>x64</code>/<code>x86</code> workers, 8-phase proving, and fidelity ledger (requires SAP Crystal Reports runtime installed).</div>
       </div>
 
       <div class="tool-card">
@@ -976,8 +958,26 @@
           </span>
           <span class="tool-badge">Migrate RDL</span>
         </div>
-        <div class="tool-title">5. Local .RDL Folder Importer</div>
-        <div class="tool-desc">Select a local folder directly via browser picker or browse disk folders (<code>/local-folder/upload</code> &amp; <code>/local-folder/browse</code> / <code>/discover</code>) into unified Step 2 assessment.</div>
+        <div class="tool-title">3. Local .RDL Folder Importer</div>
+        <div class="tool-desc">Select a local folder directly via browser/native picker or browse disk folders (<code>/local-folder/upload</code> &amp; <code>/local-folder/browse</code> / <code>/discover</code>) into unified Step 2 assessment.</div>
+      </div>
+
+      <div class="tool-card is-convert">
+        <div class="tool-card-top">
+          <span class="tool-icon is-logo"><img src="/img/word.svg" alt="Word"></span>
+          <span class="tool-badge">Convert to RDL</span>
+        </div>
+        <div class="tool-title">4. Word (.docx / .rtf) → RDL</div>
+        <div class="tool-desc">Isolated <code>net10.0</code> Word plugin converting sections, headers, footers, tables, and images into RDL 2016 in-process.</div>
+      </div>
+
+      <div class="tool-card is-convert">
+        <div class="tool-card-top">
+          <span class="tool-icon is-logo"><img src="/img/powerpoint.svg" alt="PowerPoint"></span>
+          <span class="tool-badge">Convert to RDL</span>
+        </div>
+        <div class="tool-title">5. PowerPoint (.pptx) → RDL</div>
+        <div class="tool-desc">Isolated <code>net10.0</code> PowerPoint plugin transforming slides, tables, pictures, and charts into paginated RDL in-process.</div>
       </div>
 
       <div class="tool-card">

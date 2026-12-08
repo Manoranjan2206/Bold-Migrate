@@ -137,6 +137,7 @@ public partial class MainWindow : Window
         var window = new Window
         {
             Title = "Bold Reports Migrate",
+            Icon = Icon,
             Owner = this,
             Width = Math.Min(1100, work.Width),
             Height = Math.Min(820, work.Height),
@@ -144,6 +145,7 @@ public partial class MainWindow : Window
             Content = view
         };
 
+        var hasRenderedContent = false;
         window.Closed += (_, _) => view.Dispose();
         window.Show();
 
@@ -153,6 +155,36 @@ public partial class MainWindow : Window
         core.Settings.IsStatusBarEnabled = false;
         core.NavigationStarting += OnNavigationStarting;
         core.NewWindowRequested += OnNewWindowRequested;
+        core.NavigationCompleted += (_, navArgs) =>
+        {
+            if (navArgs.IsSuccess)
+            {
+                hasRenderedContent = true;
+                if (!string.IsNullOrWhiteSpace(core.DocumentTitle))
+                {
+                    window.Title = core.DocumentTitle;
+                }
+            }
+        };
+        core.DownloadStarting += (_, dlArgs) =>
+        {
+            // Keep WebView2's native Save/Download flow, but close blank popup windows opened solely
+            // by window.open / target="_blank" export links so no empty window stays stranded.
+            if (!hasRenderedContent)
+            {
+                var dlOp = dlArgs.DownloadOperation;
+                dlOp.StateChanged += (_, _) =>
+                {
+                    if (dlOp.State != CoreWebView2DownloadState.InProgress)
+                    {
+                        Dispatcher.BeginInvoke(() =>
+                        {
+                            if (window.IsVisible) window.Close();
+                        });
+                    }
+                };
+            }
+        };
         core.Navigate(target.AbsoluteUri);
     }
 
@@ -229,6 +261,9 @@ public partial class MainWindow : Window
         miStep1.IsChecked = activeStep == "connections";
         miStep2.IsChecked = activeStep == "assess";
         miStep3.IsChecked = activeStep == "publish";
+
+        var windowTitle = message.TryGetProperty("windowTitle", out var wt) ? wt.GetString() : null;
+        Title = string.IsNullOrWhiteSpace(windowTitle) ? "Bold Reports Migrate" : windowTitle;
     }
 
     private void ApplyCapabilities(JsonElement message)
@@ -236,11 +271,34 @@ public partial class MainWindow : Window
         var version = message.TryGetProperty("version", out var v) ? v.GetString() : null;
         statusVersion.Text = string.IsNullOrWhiteSpace(version) ? string.Empty : "v" + version;
 
-        if (message.TryGetProperty("installed", out var i) && i.TryGetInt32(out var installed) &&
-            message.TryGetProperty("total", out var n) && n.TryGetInt32(out var total))
+        var summary = message.TryGetProperty("summary", out var sumEl) ? sumEl.GetString() : null;
+        var crystalRuntimeMissing = message.TryGetProperty("crystalRuntimeMissing", out var crm)
+            && crm.ValueKind == JsonValueKind.True;
+        var crystalInstalled = message.TryGetProperty("crystalInstalled", out var ci)
+            && ci.ValueKind == JsonValueKind.True;
+
+        if (!string.IsNullOrWhiteSpace(summary))
         {
-            statusConverters.Text = $"{installed} of {total} converters";
+            statusConverters.Text = summary;
+            statusConverters.Foreground = new System.Windows.Media.SolidColorBrush(
+                crystalRuntimeMissing
+                    ? System.Windows.Media.Color.FromRgb(0xD9, 0x77, 0x06)
+                    : crystalInstalled
+                        ? System.Windows.Media.Color.FromRgb(0x10, 0xB9, 0x81)
+                        : System.Windows.Media.Color.FromRgb(0x64, 0x74, 0x8B));
         }
+        else if (message.TryGetProperty("installed", out var i) && i.TryGetInt32(out var installed) &&
+                 message.TryGetProperty("total", out var n) && n.TryGetInt32(out var total))
+        {
+            statusConverters.Text = $"{installed} of {total} workflows ready";
+        }
+    }
+
+    private async void OnStatusConvertersClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (webView.CoreWebView2 == null) return;
+        await webView.CoreWebView2.ExecuteScriptAsync(
+            "window.BmDesktop && window.BmDesktop.openRuntimeStatus && window.BmDesktop.openRuntimeStatus()");
     }
 
     // ------------------------------------------------------------------ menu

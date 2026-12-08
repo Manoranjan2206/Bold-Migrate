@@ -158,13 +158,22 @@
     // not inRun, or it would be greyed out on the very screen offering the resume.
     const hasRun = text !== "" && !/^Select a migration workflow/i.test(text);
 
+    const modeEl = document.getElementById("s1-active-mode-title");
+    const modeLabel = modeEl ? modeEl.textContent.trim() : "";
+    const stepLabels = { connections: "1. Connect", assess: "2. Assess", publish: "3. Publish" };
+    const stepLabel = activeStep ? stepLabels[activeStep] : "";
+    const windowTitle = inRun && modeLabel
+      ? `Bold Reports Migrate — ${modeLabel}${stepLabel ? ` (${stepLabel})` : ""}`
+      : "Bold Reports Migrate";
+
     return {
       type: "status",
       text: text,
       activity: activity,
       inRun: inRun,
       hasRun: hasRun,
-      activeStep: activeStep
+      activeStep: activeStep,
+      windowTitle: windowTitle
     };
   }
 
@@ -179,6 +188,38 @@
     host.postMessage(state);
   }
 
+  function formatCapabilitySummary(caps) {
+    if (!caps) return null;
+    const kinds = caps.sourceKinds || [];
+    const crystal = caps.crystal || {};
+    const office = caps.office || {};
+
+    let summary;
+    let crystalRuntimeMissing = false;
+    if (!crystal.installed) {
+      crystalRuntimeMissing = !!(crystal.supportedOnThisOs && crystal.workerInstalled && !crystal.runtimeInstalled);
+      const crystalWhy = crystalRuntimeMissing
+        ? "Crystal disabled (runtime missing)"
+        : "Crystal unavailable";
+      const readyList = ["SSRS", "RDL"];
+      if (office.word) readyList.push("Word");
+      if (office.powerPoint) readyList.push("PPT");
+      summary = `${crystalWhy} · ${readyList.join(", ")} ready`;
+    } else {
+      summary = "All workflows ready (SSRS · Crystal · RDL · Word · PPT)";
+    }
+
+    return {
+      type: "capabilities",
+      version: (caps.host && caps.host.version) || "",
+      installed: kinds.filter((k) => k.installed).length,
+      total: kinds.length,
+      crystalInstalled: !!crystal.installed,
+      crystalRuntimeMissing: crystalRuntimeMissing,
+      summary: summary
+    };
+  }
+
   function postCapabilities() {
     if (!host) return;
     if (typeof Api === "undefined" || typeof Api.getCapabilities !== "function") return;
@@ -187,14 +228,8 @@
     // lexical binding and never a property of window — testing window.Api here
     // would always be false.
     Api.getCapabilities().then(function (caps) {
-      if (!caps) return;
-      const kinds = caps.sourceKinds || [];
-      host.postMessage({
-        type: "capabilities",
-        version: (caps.host && caps.host.version) || "",
-        installed: kinds.filter((k) => k.installed).length,
-        total: kinds.length
-      });
+      const payload = formatCapabilitySummary(caps);
+      if (payload) host.postMessage(payload);
     });
   }
 
@@ -257,7 +292,9 @@
 
     const PICKERS = [
       { button: "btn-lf-browse-disk", input: "lf-report-folder", title: "Select the folder holding the .rdl exports" },
-      { button: "btn-crystal-browse-disk", input: "crystal-folder-path", title: "Select the folder holding the .rpt reports" }
+      { button: "btn-crystal-browse-disk", input: "crystal-folder-path", title: "Select the folder holding the .rpt reports" },
+      { button: "btn-studio-lf-ds-browse", input: "lf-ds-folder", title: "Select the folder holding .rsds / .rds data sources" },
+      { button: "btn-studio-lf-dset-browse", input: "lf-dset-folder", title: "Select the folder holding .rsd datasets" }
     ];
 
     PICKERS.forEach(function (p) {
@@ -335,6 +372,24 @@
         console.warn("[desktop] command '" + command + "' failed:", err);
         return false;
       }
+    },
+
+    /** Pushes refreshed capability summaries to the WPF status bar without double-fetching. */
+    refreshCapabilities: function (caps) {
+      if (!host) return;
+      const payload = formatCapabilitySummary(caps);
+      if (payload) host.postMessage(payload);
+    },
+
+    /** Opens the Crystal runtime install prompt or refreshes diagnostics when triggered from WPF status bar. */
+    openRuntimeStatus: function () {
+      if (typeof hostCapabilities !== "undefined" && hostCapabilities?.crystal && !hostCapabilities.crystal.installed) {
+        if (typeof showCrystalPackagesPrompt === "function") {
+          showCrystalPackagesPrompt();
+          return true;
+        }
+      }
+      return openSettingsTab("diagnostics");
     },
 
     /** Lets the host ask for the current state, e.g. right after the page loads. */

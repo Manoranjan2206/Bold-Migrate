@@ -93,7 +93,12 @@
       </StatusBarItem>
       <StatusBarItem HorizontalAlignment="Right" DockPanel.Dock="Right">
         <StackPanel Orientation="Horizontal">
-          <TextBlock x:Name="statusConverters" Foreground="#64748B" Margin="0,0,14,0" />
+          <TextBlock x:Name="statusConverters"
+                     Foreground="#64748B"
+                     Margin="0,0,14,0"
+                     Cursor="Hand"
+                     ToolTip="Click to view runtime readiness or Crystal package details"
+                     MouseLeftButtonUp="OnStatusConvertersClick" />
           <TextBlock x:Name="statusVersion" Foreground="#94A3B8" Margin="0,0,6,0" />
         </StackPanel>
       </StatusBarItem>
@@ -103,6 +108,10 @@
       <wv2:WebView2 x:Name="webView" />
       <Border x:Name="startupPanel" Background="#FF1B1F27">
         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+          <Image Source="boldicon.ico"
+                 Width="56" Height="56"
+                 Margin="0,0,0,14"
+                 RenderOptions.BitmapScalingMode="HighQuality" />
           <TextBlock Text="Bold Reports Migrate"
                      Foreground="#FFF2F4F8" FontSize="22" FontWeight="SemiBold"
                      HorizontalAlignment="Center" />

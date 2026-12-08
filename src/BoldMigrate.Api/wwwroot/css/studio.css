@@ -365,6 +365,64 @@ button.kpi:focus-visible {
   animation: none;
 }
 
+/* Disabled Converter / Missing Runtime State */
+.hub-card.is-disabled {
+  background: var(--br-surface-alt);
+  border-color: var(--br-border);
+  opacity: 0.84;
+  cursor: pointer;
+}
+
+.hub-card.is-disabled:hover {
+  transform: none;
+  border-color: var(--br-warning-border);
+  box-shadow: var(--br-shadow-sm);
+}
+
+.hub-card.is-disabled .hub-card-icon {
+  filter: grayscale(0.75);
+  opacity: 0.72;
+}
+
+.hub-card.is-disabled .hub-card-badge,
+.hub-card-badge.is-warn {
+  background: var(--br-warning-bg);
+  border-color: var(--br-warning-border);
+  color: var(--br-warning-text);
+}
+
+.hub-card.is-disabled:hover .hub-card-title {
+  color: var(--br-text);
+}
+
+.hub-card.is-disabled .hub-card-cta {
+  color: var(--br-warning-text);
+}
+
+.hub-card-notice {
+  display: block;
+  margin-top: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--br-warning-bg);
+  border: 1px solid var(--br-warning-border);
+  color: var(--br-warning-text);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.bm-mega-item.is-disabled,
+.bm-menu-item.is-disabled {
+  opacity: 0.65;
+}
+
+.land-drop.is-disabled {
+  opacity: 0.52;
+  pointer-events: none;
+  filter: grayscale(0.6);
+}
+
 .m-step.done .m-num {
   position: relative;
   color: transparent;

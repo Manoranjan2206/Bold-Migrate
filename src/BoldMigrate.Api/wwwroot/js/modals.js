@@ -104,17 +104,19 @@ function bindModalAccessibility() {
       return;
     }
     const orderedClosers = [
+      ["modal-folder-browser", typeof closeLocalFolderBrowserModal === "function" ? closeLocalFolderBrowserModal : null],
       ["modal-visual-compare", closeVisualCompareModal],
       ["modal-snapshot-zoom", closeSnapshotZoom],
       ["modal-render-logs", closeRenderLogsModal],
       ["modal-rdl-diff", closeRdlDiffModal],
       ["modal-interactive-designer", closeInteractiveDesigner],
       ["modal-interactive-viewer", closeInteractiveViewer],
-      ["modal-delete-reports", closeDeleteReportsModal]
+      ["modal-delete-reports", closeDeleteReportsModal],
+      ["modal-settings-utilities", typeof closeSettingsModal === "function" ? closeSettingsModal : null]
     ];
     for (const [id, fn] of orderedClosers) {
       const el = document.getElementById(id);
-      if (el && el.style.display && el.style.display !== "none") {
+      if (fn && el && el.style.display && el.style.display !== "none") {
         fn();
         return;
       }

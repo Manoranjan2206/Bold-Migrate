@@ -25,10 +25,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/css/tokens.css?v=7.3">
-  <link rel="stylesheet" href="/css/app.css?v=7.3">
+  <link rel="stylesheet" href="/css/tokens.css?v=7.7">
+  <link rel="stylesheet" href="/css/app.css?v=7.7">
   <!-- Desktop shell chrome. Inert unless <html data-host="desktop">, so the web build is untouched. -->
-  <link rel="stylesheet" href="/css/desktop.css?v=7.6">
+  <link rel="stylesheet" href="/css/desktop.css?v=7.7">
   <!-- Bold Reports Designer Dependencies Styles -->
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/codemirror.min.css" rel="stylesheet" integrity="sha384-T6md2jYuokZmxpt4u/OxutZZs2NFnA/5oVdjrDkapBl/HHH3NfxhUMbFxEv5NTlh" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/addon/hint/show-hint.min.css" rel="stylesheet" integrity="sha384-v0iorViqQ20Pln37W34iDndUvqACK4iV/c59VYgs+n5WOAHoWSLULs41ILqFDLED" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -62,6 +62,21 @@
           <div class="bm-mega-menu" id="topbar-all-tools-menu" role="menu">
             <div class="bm-mega-grid">
               <div>
+                <div class="bm-mega-col-title">Migrate &amp; Assess RDL</div>
+                <button type="button" class="bm-mega-item" data-studio-launch="live">
+                  <span class="bm-mega-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/></svg></span>
+                  <span><strong class="bm-mega-item-title">SSRS / PBIRS Server</strong><span class="bm-mega-item-sub">Read-only REST / SOAP</span></span>
+                </button>
+                <button type="button" class="bm-mega-item" data-studio-launch="folder">
+                  <span class="bm-mega-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+                  <span><strong class="bm-mega-item-title">Local .RDL Folder</strong><span class="bm-mega-item-sub">Select folder or scan path</span></span>
+                </button>
+                <button type="button" class="bm-mega-item" data-studio-launch="scanner">
+                  <span class="bm-mega-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+                  <span><strong class="bm-mega-item-title">Quick .RDL Scanner</strong><span class="bm-mega-item-sub">Pre-check compatibility rules</span></span>
+                </button>
+              </div>
+              <div>
                 <div class="bm-mega-col-title">Convert to RDL</div>
                 <button type="button" class="bm-mega-item" data-studio-launch="crystal">
                   <span class="bm-mega-item-icon is-orange"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
@@ -74,21 +89,6 @@
                 <button type="button" class="bm-mega-item" data-studio-launch="powerpoint">
                   <span class="bm-mega-item-icon is-orange"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></span>
                   <span><strong class="bm-mega-item-title">PowerPoint (.pptx)</strong><span class="bm-mega-item-sub">Slides &amp; charts to RDL</span></span>
-                </button>
-              </div>
-              <div>
-                <div class="bm-mega-col-title">Migrate SSRS &amp; Local</div>
-                <button type="button" class="bm-mega-item" data-studio-launch="live">
-                  <span class="bm-mega-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/></svg></span>
-                  <span><strong class="bm-mega-item-title">SSRS / PBIRS Server</strong><span class="bm-mega-item-sub">Read-only REST / SOAP</span></span>
-                </button>
-                <button type="button" class="bm-mega-item" data-studio-launch="folder">
-                  <span class="bm-mega-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
-                  <span><strong class="bm-mega-item-title">Local .RDL Folder</strong><span class="bm-mega-item-sub">Select folder or scan path</span></span>
-                </button>
-                <button type="button" class="bm-mega-item" data-studio-launch="scanner">
-                  <span class="bm-mega-item-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
-                  <span><strong class="bm-mega-item-title">Quick .RDL Scanner</strong><span class="bm-mega-item-sub">Pre-check compatibility rules</span></span>
                 </button>
               </div>
               <div>
@@ -182,11 +182,11 @@
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div class="bm-switch-menu" id="switch-source-menu" role="menu">
+          <button type="button" class="bm-menu-item" data-switch-source="live">SSRS / PBIRS Server</button>
           <button type="button" class="bm-menu-item" data-switch-source="crystal">Crystal Reports (.rpt) to RDL</button>
+          <button type="button" class="bm-menu-item" data-switch-source="folder">Local .RDL Folder</button>
           <button type="button" class="bm-menu-item" data-switch-source="word">Word (.docx / .rtf) to RDL</button>
           <button type="button" class="bm-menu-item" data-switch-source="powerpoint">PowerPoint (.pptx) to RDL</button>
-          <button type="button" class="bm-menu-item" data-switch-source="live">SSRS / PBIRS Server</button>
-          <button type="button" class="bm-menu-item" data-switch-source="folder">Local .RDL Folder</button>
         </div>
       </div>
     </div>
@@ -227,18 +227,18 @@
               <span class="hub-flow-dot" aria-hidden="true"></span>
               <span>Bold Reports Tool Studio</span>
               <span style="color:var(--br-border-strong);">|</span>
-              <span class="hub-flow-pipe">RPT / DOCX / PPTX / SSRS → RDL 2016 → Bold Reports</span>
+              <span class="hub-flow-pipe">SSRS / RPT / RDL / DOCX / PPTX → Bold Reports</span>
             </div>
             <h1 class="hub-title">Report Conversion &amp; Migration Workflows</h1>
             <p class="hub-subtitle">
-              Convert Crystal Reports, Word, and PowerPoint to RDL, migrate SSRS or local RDL folders, verify visually, and publish cleanly.
+              Migrate SSRS or local RDL folders, convert Crystal Reports, Word, and PowerPoint to RDL 2016, verify visually, and publish cleanly.
             </p>
 
             <div class="hub-search-wrap">
               <span class="hub-search-icon" aria-hidden="true">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
               </span>
-              <input type="search" id="tool-hub-search" class="hub-search-input" placeholder="Filter workflows (.rpt, .docx, .pptx, SSRS, local .rdl, scanner)..." aria-label="Search conversion and migration workflows">
+              <input type="search" id="tool-hub-search" class="hub-search-input" placeholder="Filter workflows (SSRS, .rpt, local .rdl, .docx, .pptx, scanner)..." aria-label="Search conversion and migration workflows">
             </div>
 
             <div class="hub-filter-pills" id="tool-hub-filters" role="tablist" aria-label="Filter workflows by category">
@@ -266,48 +266,9 @@
             </div>
           </div>
 
-          <!-- 6-Card (3x2 Balanced Desktop) Core Grid -->
+          <!-- 6-Card (3x2 Balanced Desktop) Core Grid: SSRS -> Crystal -> RDL -> Word -> PPT -> Scanner -->
           <div class="hub-grid" id="tools-hub-grid">
-            <!-- 1. Crystal Reports -->
-            <button type="button" class="hub-card is-convert" id="choice-crystal" data-hub-cat="convert" data-studio-launch="crystal" data-keywords="crystal reports rpt rdl converter 8-phase proving fidelity ledger">
-              <div>
-                <div class="hub-card-top">
-                  <span class="hub-card-icon has-logo is-crop"><img src="/img/crystal.png" alt="" width="44" height="44"></span>
-                  <span class="hub-card-badge">Converter</span>
-                </div>
-                <strong class="hub-card-title">Crystal Reports (.rpt) to RDL</strong>
-                <span class="hub-card-desc">Upload .rpt files or select a local folder with 8-phase proving &amp; fidelity ledger.</span>
-              </div>
-              <span class="hub-card-cta">Open converter →</span>
-            </button>
-
-            <!-- 2. Word Documents -->
-            <button type="button" class="hub-card is-convert" id="choice-word" data-hub-cat="convert" data-studio-launch="word" data-keywords="word docx rtf rdl converter document fidelity">
-              <div>
-                <div class="hub-card-top">
-                  <span class="hub-card-icon has-logo"><img src="/img/word.svg" alt="" width="44" height="44"></span>
-                  <span class="hub-card-badge">Converter</span>
-                </div>
-                <strong class="hub-card-title">Word (.docx / .rtf) to RDL</strong>
-                <span class="hub-card-desc">Convert Word documents into structured RDL 2016 reports with fidelity audit.</span>
-              </div>
-              <span class="hub-card-cta">Open converter →</span>
-            </button>
-
-            <!-- 3. PowerPoint Decks -->
-            <button type="button" class="hub-card is-convert" id="choice-powerpoint" data-hub-cat="convert" data-studio-launch="powerpoint" data-keywords="powerpoint pptx rdl converter slides charts tables smartart">
-              <div>
-                <div class="hub-card-top">
-                  <span class="hub-card-icon has-logo"><img src="/img/powerpoint.svg" alt="" width="44" height="44"></span>
-                  <span class="hub-card-badge">Converter</span>
-                </div>
-                <strong class="hub-card-title">PowerPoint (.pptx) to RDL</strong>
-                <span class="hub-card-desc">Transform slides, charts, tables, and SmartArt into paginated RDL reports.</span>
-              </div>
-              <span class="hub-card-cta">Open converter →</span>
-            </button>
-
-            <!-- 4. SSRS / PBIRS Server Migration -->
+            <!-- 1. SSRS / PBIRS Server Migration -->
             <button type="button" class="hub-card" id="choice-live" data-hub-cat="migrate" data-studio-launch="live" data-keywords="ssrs pbirs server migration rest soap publish data sources bold reports">
               <div>
                 <div class="hub-card-top">
@@ -320,7 +281,21 @@
               <span class="hub-card-cta">Connect SSRS →</span>
             </button>
 
-            <!-- 5. Local .RDL Folder Importer -->
+            <!-- 2. Crystal Reports -->
+            <button type="button" class="hub-card is-convert" id="choice-crystal" data-hub-cat="convert" data-studio-launch="crystal" data-keywords="crystal reports rpt rdl converter 8-phase proving fidelity ledger">
+              <div>
+                <div class="hub-card-top">
+                  <span class="hub-card-icon has-logo is-crop"><img src="/img/crystal.png" alt="" width="44" height="44"></span>
+                  <span class="hub-card-badge" id="choice-crystal-badge">Converter</span>
+                </div>
+                <strong class="hub-card-title">Crystal Reports (.rpt) to RDL</strong>
+                <span class="hub-card-desc">Upload .rpt files or select a local folder with 8-phase proving &amp; fidelity ledger.</span>
+                <span class="hub-card-notice" id="crystal-card-runtime-note" style="display:none;"></span>
+              </div>
+              <span class="hub-card-cta" id="choice-crystal-cta">Open converter →</span>
+            </button>
+
+            <!-- 3. Local .RDL Folder Importer -->
             <button type="button" class="hub-card" id="choice-folder" data-hub-cat="migrate" data-studio-launch="folder" data-keywords="local rdl folder select browse importer rsds rsd unified 3-step">
               <div>
                 <div class="hub-card-top">
@@ -331,6 +306,32 @@
                 <span class="hub-card-desc">Select a local folder or browse .rdl, .rsds, and .rsd exports into a unified 3-step run.</span>
               </div>
               <span class="hub-card-cta">Select folder →</span>
+            </button>
+
+            <!-- 4. Word Documents -->
+            <button type="button" class="hub-card is-convert" id="choice-word" data-hub-cat="convert" data-studio-launch="word" data-keywords="word docx rtf rdl converter document fidelity">
+              <div>
+                <div class="hub-card-top">
+                  <span class="hub-card-icon has-logo"><img src="/img/word.svg" alt="" width="44" height="44"></span>
+                  <span class="hub-card-badge" id="choice-word-badge">Converter</span>
+                </div>
+                <strong class="hub-card-title">Word (.docx / .rtf) to RDL</strong>
+                <span class="hub-card-desc">Convert Word documents into structured RDL 2016 reports with fidelity audit.</span>
+              </div>
+              <span class="hub-card-cta">Open converter →</span>
+            </button>
+
+            <!-- 5. PowerPoint Decks -->
+            <button type="button" class="hub-card is-convert" id="choice-powerpoint" data-hub-cat="convert" data-studio-launch="powerpoint" data-keywords="powerpoint pptx rdl converter slides charts tables smartart">
+              <div>
+                <div class="hub-card-top">
+                  <span class="hub-card-icon has-logo"><img src="/img/powerpoint.svg" alt="" width="44" height="44"></span>
+                  <span class="hub-card-badge" id="choice-powerpoint-badge">Converter</span>
+                </div>
+                <strong class="hub-card-title">PowerPoint (.pptx) to RDL</strong>
+                <span class="hub-card-desc">Transform slides, charts, tables, and SmartArt into paginated RDL reports.</span>
+              </div>
+              <span class="hub-card-cta">Open converter →</span>
             </button>
 
             <!-- 6. Quick .RDL Compatibility Scanner -->
@@ -470,6 +471,19 @@
                 </div>
               </div>
 
+              <div class="note note-err" id="crystal-runtime-disabled-banner" style="display:none;margin-bottom:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                  <div style="flex:1;min-width:220px;">
+                    <strong style="display:block;margin-bottom:2px;">SAP Crystal Reports Runtime Packages Required</strong>
+                    <span id="crystal-runtime-disabled-msg" style="font-size:12.5px;">SAP Crystal Reports runtime assemblies were not found on this system, so Crystal conversion is disabled. Install the SAP Crystal Reports runtime package (64-bit or 32-bit SP32+) and click Re-check.</span>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;flex-shrink:0;">
+                    <a class="btn2 btn-sm" href="https://support.boldreports.com/kb/crystal-reports-runtime" target="_blank" rel="noopener noreferrer">Install Guide ↗</a>
+                    <button type="button" class="btn-cobalt btn-sm" id="btn-crystal-runtime-recheck">↻ Re-check Runtime</button>
+                  </div>
+                </div>
+              </div>
+
               <div id="crystal-input-upload" style="margin-bottom:12px;">
                 <div class="land-drop" id="crystal-dropzone">
                   <input type="file" id="crystal-file-input" style="display:none;" accept=".rpt" multiple>
@@ -538,7 +552,7 @@
                   <input type="file" id="powerpoint-file-input" style="display:none;" accept=".pptx,.ppt,.pptm" multiple>
                   <input type="file" id="powerpoint-folder-input" style="display:none;" webkitdirectory directory multiple>
                   <strong style="font-size:14px;display:block;">Drop <code>.pptx</code> decks here or choose files / folder</strong>
-                  <p class="sub" style="margin:4px 0 12px;font-size:12.5px;">Max 50 MB / file · up to 100 files per batch · converted cleanly to RDL 2016.</p>
+                  <p class="sub" style="margin:4px 0 12px;font-size:12.5px;">Max 100 MB / file · up to 400 MB per batch · converted cleanly to RDL 2016.</p>
                   <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
                     <button type="button" class="btn-cobalt btn-sm" id="btn-powerpoint-pick-files">Choose .PPTX Files</button>
                     <button type="button" class="btn2 btn-sm" id="btn-powerpoint-pick-folder">Choose Folder</button>
@@ -575,7 +589,7 @@
                   <input type="file" id="word-file-input" style="display:none;" accept=".docx,.doc,.docm,.rtf" multiple>
                   <input type="file" id="word-folder-input" style="display:none;" webkitdirectory directory multiple>
                   <strong style="font-size:14px;display:block;">Drop <code>.docx</code> / <code>.rtf</code> documents here or choose files / folder</strong>
-                  <p class="sub" style="margin:4px 0 12px;font-size:12.5px;">Max 50 MB / file · up to 100 files per batch · headers, footers, tables &amp; images map to RDL 2016.</p>
+                  <p class="sub" style="margin:4px 0 12px;font-size:12.5px;">Max 100 MB / file · up to 400 MB per batch · headers, footers, tables &amp; images map to RDL 2016.</p>
                   <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;">
                     <button type="button" class="btn-cobalt btn-sm" id="btn-word-pick-files">Choose .DOCX Files</button>
                     <button type="button" class="btn2 btn-sm" id="btn-word-pick-folder">Choose Folder</button>
@@ -1473,7 +1487,7 @@
   <!-- =========================================================================
        SCREEN 6: STANDALONE UTILITIES & SETTINGS STUDIO (268px Left Rail)
        ========================================================================= -->
-  <div id="modal-settings-utilities" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Utilities and Settings Studio" style="display:none;z-index:190;">
+  <div id="modal-settings-utilities" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Utilities and Settings Studio" style="display:none;z-index:220;">
     <div class="modal-dialog modal-dialog-wide" id="studio-settings-dialog">
       <div class="modal-header-clean" style="background:var(--br-surface-alt);">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -2302,21 +2316,21 @@
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-viewer.min.js"></script>
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-designer.min.js"></script>
 
-  <script src="/js/api.js?v=7.4"></script>
-  <script src="/js/scanner.js?v=7.4"></script>
-  <script src="/js/app.js?v=7.4"></script>
-  <script src="/js/modals.js?v=7.4"></script>
-  <script src="/js/connections.js?v=7.6"></script>
-  <script src="/js/office.js?v=7.4"></script>
-  <script src="/js/library.js?v=7.4"></script>
-  <script src="/js/validation.js?v=7.4"></script>
-  <script src="/js/migration.js?v=7.4"></script>
-  <script src="/js/tools.js?v=7.4"></script>
-  <script src="/js/ai.js?v=7.4"></script>
-  <script src="/js/bolddelete.js?v=7.4"></script>
+  <script src="/js/api.js?v=7.7"></script>
+  <script src="/js/scanner.js?v=7.7"></script>
+  <script src="/js/app.js?v=7.7"></script>
+  <script src="/js/modals.js?v=7.7"></script>
+  <script src="/js/connections.js?v=7.7"></script>
+  <script src="/js/office.js?v=7.7"></script>
+  <script src="/js/library.js?v=7.7"></script>
+  <script src="/js/validation.js?v=7.7"></script>
+  <script src="/js/migration.js?v=7.7"></script>
+  <script src="/js/tools.js?v=7.7"></script>
+  <script src="/js/ai.js?v=7.7"></script>
+  <script src="/js/bolddelete.js?v=7.7"></script>
   <!-- Builds the desktop sidebar and status bar. No-ops in the browser. Loads last so every
        control it delegates to already exists. -->
-  <script src="/js/desktop.js?v=7.6"></script>
+  <script src="/js/desktop.js?v=7.7"></script>
 </body>
 
 </html>

@@ -123,4 +123,48 @@ public class CapabilitiesEndpointTests
         Assert.Contains("CrystalFolder", kinds);
         Assert.Contains("CrystalUpload", kinds);
     }
+
+    [Fact]
+    public async Task ReportsCrystalDisabledWithInstallGuidanceWhenRuntimeAssembliesAreMissing()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var fakeWorkerDir = Path.Combine(Path.GetTempPath(), "BoldMigrate_FakeCrystalWorker_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(fakeWorkerDir);
+        File.WriteAllText(Path.Combine(fakeWorkerDir, CrystalWorkerLocator.X64ExecutableName), "stub");
+
+        using var root = new BoldMigrateApiFactory();
+        using var overridden = root.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton(new CrystalWorkerLocator(fakeWorkerDir));
+                services.AddSingleton<ICrystalRuntimeDetector>(new StubCrystalRuntimeDetector(false, null));
+            });
+        });
+
+        try
+        {
+            using var client = overridden.CreateClient();
+            var res = await client.GetAsync("/api/capabilities");
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+            var crystal = doc.RootElement.GetProperty("crystal");
+            Assert.True(crystal.GetProperty("workerInstalled").GetBoolean());
+            Assert.False(crystal.GetProperty("runtimeInstalled").GetBoolean());
+            Assert.False(crystal.GetProperty("installed").GetBoolean());
+            Assert.Equal("CRY-002", crystal.GetProperty("reason").GetString());
+            Assert.Contains("SAP Crystal Reports", crystal.GetProperty("missingPackagesMessage").GetString() ?? string.Empty);
+        }
+        finally
+        {
+            try { Directory.Delete(fakeWorkerDir, recursive: true); } catch { }
+        }
+    }
+
+    private sealed class StubCrystalRuntimeDetector(bool installed, string? bitness) : ICrystalRuntimeDetector
+    {
+        public CrystalRuntimeProbeResult Probe() => new(installed, bitness);
+    }
 }

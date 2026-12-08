@@ -1517,6 +1517,13 @@ function bindCrystalConnectionsEvents() {
 
   document.getElementById("btn-crystal-preflight")?.addEventListener("click", () => runCrystalPreflight(true, "btn-crystal-preflight"));
   document.getElementById("btn-crystal-drawer-preflight")?.addEventListener("click", () => runCrystalPreflight(true, "btn-crystal-drawer-preflight"));
+  document.getElementById("btn-crystal-runtime-recheck")?.addEventListener("click", async () => {
+    const btn = document.getElementById("btn-crystal-runtime-recheck");
+    await withButtonProgress(btn, "Checking...", "Re-checking Crystal Runtime", async () => {
+      if (typeof refreshCapabilitiesAndGate === "function") await refreshCapabilitiesAndGate();
+      await runCrystalPreflight(false);
+    });
+  });
   document.getElementById("btn-crystal-save-creds")?.addEventListener("click", () => saveCrystalCredsAction(false));
   document.getElementById("btn-crystal-convert")?.addEventListener("click", startCrystalDiscoveryAndConversion);
 
@@ -1689,6 +1696,36 @@ function syncCrystalOptionDefaultsFromSettings(s) {
   syncCrystalSetupSummaryStrip();
 }
 
+function syncCrystalRuntimeGateUI(caps = null) {
+  const c = (caps && caps.crystal) || (typeof hostCapabilities !== "undefined" ? hostCapabilities?.crystal : null);
+  const preflightFailsRuntime = crystalPreflightLoaded &&
+    (crystalLastPreflightReport?.probes || []).some(p =>
+      (p.id === "os" || p.id === "crystal-runtime" || p.id === "crpe32" || p.id === "worker-tools") &&
+      (p.status || "").toLowerCase() === "fail");
+
+  const disabled = (c && c.installed === false) || preflightFailsRuntime;
+  const banner = document.getElementById("crystal-runtime-disabled-banner");
+  const msgEl = document.getElementById("crystal-runtime-disabled-msg");
+  const convertBtn = document.getElementById("btn-crystal-convert");
+  const dropzone = document.getElementById("crystal-dropzone");
+  const pickFiles = document.getElementById("btn-crystal-pick-files");
+  const pickFolder = document.getElementById("btn-crystal-pick-folder");
+  const folderPath = document.getElementById("crystal-folder-path");
+  const browseDisk = document.getElementById("btn-crystal-browse-disk");
+
+  if (banner) {
+    banner.style.display = disabled ? "block" : "none";
+  }
+  if (msgEl && c?.missingPackagesMessage) {
+    msgEl.textContent = c.missingPackagesMessage;
+  }
+  [convertBtn, pickFiles, pickFolder, browseDisk].forEach(el => {
+    if (el) el.disabled = !!disabled;
+  });
+  if (folderPath) folderPath.disabled = !!disabled;
+  if (dropzone) dropzone.classList.toggle("is-disabled", !!disabled);
+}
+
 async function runCrystalPreflight(showProgress = true, btnId = "btn-crystal-preflight") {
   const listEl = document.getElementById("crystal-preflight-list");
   const pillEl = document.getElementById("crystal-preflight-pill");
@@ -1714,12 +1751,14 @@ async function runCrystalPreflight(showProgress = true, btnId = "btn-crystal-pre
       crystalPreflightLoaded = true;
       renderCrystalPreflightReport(report);
       syncCrystalSetupSummaryStrip();
+      syncCrystalRuntimeGateUI();
     } catch (err) {
       setPreflightPills("pill fail", "Check Failed");
       if (listEl) {
         listEl.innerHTML = `<div class="crystal-probe-row is-fail"><div><strong>Preflight Error</strong><div style="margin-top:2px;">${escapeHtml(err.message)}</div></div></div>`;
       }
       syncCrystalSetupSummaryStrip();
+      syncCrystalRuntimeGateUI();
     }
   };
 

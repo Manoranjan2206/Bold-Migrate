@@ -371,13 +371,12 @@ const STUDIO_LAUNCH_SOURCE_KINDS = {
   folder: ["LocalRdlFolder"]
 };
 
-// Hide the launchers whose converter is not deployed (ADR-009). The desktop base install ships
-// without the Crystal worker; the add-on drops it next to the app and this lights the card back up
-// with no new release. If the server cannot be asked, nothing is hidden — a console that silently
-// loses workflows because one request failed is worse than one that offers a dead end.
-async function applyCapabilityGating() {
+// Mark launchers whose converter or system runtime is absent without removing Crystal
+// from the grid: keep Crystal visible and clearly explain why it is disabled and what runtime
+// package to install.
+async function refreshCapabilitiesAndGate() {
   hostCapabilities = await Api.getCapabilities();
-  if (!hostCapabilities || !Array.isArray(hostCapabilities.sourceKinds)) return;
+  if (!hostCapabilities || !Array.isArray(hostCapabilities.sourceKinds)) return hostCapabilities;
 
   const installed = new Set(
     hostCapabilities.sourceKinds.filter(s => s.installed).map(s => s.kind)
@@ -386,22 +385,112 @@ async function applyCapabilityGating() {
     hostCapabilities.sourceKinds.filter(s => !s.installed).map(s => [s.kind, s])
   );
 
-  document.querySelectorAll("[data-studio-launch]").forEach(el => {
-    const kinds = STUDIO_LAUNCH_SOURCE_KINDS[el.dataset.studioLaunch];
-    if (!kinds) return;                                  // scanner and other non-source tools
-    if (kinds.some(k => installed.has(k))) return;        // at least one intake works
+  const crystalInfo = hostCapabilities.crystal || {};
+
+  document.querySelectorAll("[data-studio-launch], [data-switch-source]").forEach(el => {
+    const mode = el.dataset.studioLaunch || el.dataset.switchSource;
+    const kinds = STUDIO_LAUNCH_SOURCE_KINDS[mode];
+    if (!kinds) return;
+
+    const ok = kinds.some(k => installed.has(k));
+    if (ok) {
+      delete el.dataset.unavailable;
+      el.classList.remove("is-disabled");
+      el.removeAttribute("aria-disabled");
+      if (mode === "crystal") {
+        const badge = document.getElementById("choice-crystal-badge");
+        const note = document.getElementById("crystal-card-runtime-note");
+        const cta = document.getElementById("choice-crystal-cta");
+        if (badge) {
+          badge.className = "hub-card-badge";
+          badge.textContent = "Converter";
+        }
+        if (note) {
+          note.style.display = "none";
+          note.textContent = "";
+        }
+        if (cta) cta.textContent = "Open converter →";
+        el.title = "Open Crystal Reports (.rpt) converter";
+      }
+      return;
+    }
 
     el.dataset.unavailable = "1";
-    el.setAttribute("aria-hidden", "true");
-    el.tabIndex = -1;
+    el.classList.add("is-disabled");
+    el.setAttribute("aria-disabled", "true");
 
-    const detail = missing.get(kinds[0]);
-    if (detail?.addOn) {
-      el.title = `${detail.addOn} is not installed on this machine.`;
+    if (mode === "crystal") {
+      const missingRuntime = crystalInfo.supportedOnThisOs && crystalInfo.workerInstalled && !crystalInfo.runtimeInstalled;
+      const badgeText = !crystalInfo.supportedOnThisOs
+        ? "Windows Only"
+        : (missingRuntime ? "Runtime Required" : "Worker Missing");
+      const msgText = crystalInfo.missingPackagesMessage
+        || "SAP Crystal Reports runtime assemblies were not detected on this system. Install the runtime package to enable conversion.";
+      el.title = msgText;
+
+      if (el.id === "choice-crystal") {
+        const badge = document.getElementById("choice-crystal-badge");
+        const note = document.getElementById("crystal-card-runtime-note");
+        const cta = document.getElementById("choice-crystal-cta");
+        if (badge) {
+          badge.className = "hub-card-badge is-warn";
+          badge.textContent = badgeText;
+        }
+        if (note) {
+          note.style.display = "block";
+          note.textContent = msgText;
+        }
+        if (cta) cta.textContent = "Install runtime packages →";
+      }
+    } else {
+      const detail = missing.get(kinds[0]);
+      el.title = `${detail?.addOn || "Converter"} is not deployed in this installation.`;
     }
   });
 
+  if (typeof syncCrystalRuntimeGateUI === "function") {
+    syncCrystalRuntimeGateUI(hostCapabilities);
+  }
+  if (typeof window.BmDesktop?.refreshCapabilities === "function") {
+    window.BmDesktop.refreshCapabilities(hostCapabilities);
+  }
+
   filterToolHub();
+  return hostCapabilities;
+}
+
+async function applyCapabilityGating() {
+  return refreshCapabilitiesAndGate();
+}
+
+async function showCrystalPackagesPrompt() {
+  const caps = hostCapabilities?.crystal || {};
+  const installUrl = caps.installUrl || "https://support.boldreports.com/kb/crystal-reports-runtime";
+  const reasonMsg = caps.missingPackagesMessage
+    || "SAP Crystal Reports runtime assemblies (CrystalDecisions.CrystalReports.Engine) were not detected on this system.";
+
+  const retry = await showConfirmDialog({
+    title: "SAP Crystal Reports Runtime Packages Required",
+    message:
+      `${reasonMsg}\n\n` +
+      `Required package:\n` +
+      `• SAP Crystal Reports runtime engine for .NET Framework (CRRuntime 64-bit or 32-bit SP32+)\n\n` +
+      `After installing the package, click "Re-check Runtime" or inspect the Crystal Runtime KB (${installUrl}).`,
+    confirmText: "Re-check Runtime",
+    cancelText: "Open Install Guide"
+  });
+
+  if (retry) {
+    const updated = await refreshCapabilitiesAndGate();
+    if (updated?.crystal?.installed) {
+      showToast("SAP Crystal Reports runtime detected! Crystal Reports conversion is now enabled.");
+      selectMigrationType("crystal", true);
+    } else {
+      showToast("SAP Crystal Reports runtime assemblies are still not detected on this system.", true);
+    }
+  } else {
+    window.open(installUrl, "_blank", "noopener");
+  }
 }
 
 function filterToolHub() {
@@ -417,8 +506,10 @@ function filterToolHub() {
     const text = (card.textContent || "").toLowerCase();
     const catOk = studioHubCat === "all" || cat === studioHubCat;
     const textOk = !query || tags.includes(query) || text.includes(query);
-    // A converter the server says is not deployed stays hidden whatever the filter or search says.
-    const show = catOk && textOk && card.dataset.unavailable !== "1";
+    // A converter the server says is not deployed (other than Crystal, which shows an inline
+    // install notice when system assemblies are missing) stays hidden under search/filter.
+    const keepDisabledCard = card.id === "choice-crystal";
+    const show = catOk && textOk && (card.dataset.unavailable !== "1" || keepDisabledCard);
     card.style.display = show ? "flex" : "none";
     if (show) visible++;
   });
@@ -512,15 +603,20 @@ function bindStudioChrome() {
     const launchEl = ev.target.closest("[data-studio-launch]");
     if (launchEl) {
       closeTopbarMenus();
-      // The hub hides unavailable cards, but the All Tools menu and search can still reach a
-      // launcher for a converter that is not deployed. Refuse it here too.
-      if (launchEl.dataset.unavailable === "1") return;
+      if (launchEl.dataset.unavailable === "1") {
+        if (launchEl.dataset.studioLaunch === "crystal") showCrystalPackagesPrompt();
+        return;
+      }
       launchStudioTool(launchEl.dataset.studioLaunch);
       return;
     }
     const switchEl = ev.target.closest("[data-switch-source]");
     if (switchEl) {
       closeTopbarMenus();
+      if (switchEl.dataset.unavailable === "1") {
+        if (switchEl.dataset.switchSource === "crystal") showCrystalPackagesPrompt();
+        return;
+      }
       selectMigrationType(switchEl.dataset.switchSource, true);
       return;
     }

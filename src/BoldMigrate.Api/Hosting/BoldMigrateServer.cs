@@ -202,6 +202,7 @@ public static class BoldMigrateServer
             builder.Services.AddSingleton<OfficeWorkerLocator>();
         }
 
+        builder.Services.AddSingleton<ICrystalRuntimeDetector, SystemCrystalRuntimeDetector>();
         builder.Services.AddSingleton<ICrystalPreflightService, CrystalPreflightService>();
         builder.Services.AddSingleton<ICrystalWorkerClient, CrystalWorkerClient>();
         builder.Services.AddScoped<ICrystalConversionService, CrystalConversionService>();
