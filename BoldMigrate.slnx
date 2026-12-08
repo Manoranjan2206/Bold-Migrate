@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/BoldMigrate.Api/BoldMigrate.Api.csproj" />
     <Project Path="src/BoldMigrate.Core/BoldMigrate.Core.csproj" />
+    <Project Path="src/BoldMigrate.Desktop/BoldMigrate.Desktop.csproj" />
     <Project Path="src/BoldMigrate.Crystal.Engine/BoldMigrate.Crystal.Engine.csproj" />
     <Project Path="src/BoldMigrate.Crystal.Tools/AiAssistant/RptToRdlAi.csproj" />
     <Project Path="src/BoldMigrate.Crystal.Tools/BoldDesignerHost/BoldDesignerHost.csproj" />

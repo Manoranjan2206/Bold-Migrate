@@ -83,18 +83,25 @@ public class RenderValidationEngine
 
     private readonly BoldMigrate.Core.Configuration.MigrationSettings _settings;
 
+    /// <summary>
+    /// Null outside the desktop shell, where nothing gates the loopback host.
+    /// </summary>
+    private readonly LoopbackSessionCookie? _sessionCookie;
+
     public RenderValidationEngine(
         IServiceScopeFactory scopeFactory,
         IStagingStore staging,
         IRenderLogStore renderLogs,
         BoldMigrate.Core.Configuration.MigrationSettings settings,
-        ILogger<RenderValidationEngine> logger)
+        ILogger<RenderValidationEngine> logger,
+        LoopbackSessionCookie? sessionCookie = null)
     {
         _scopeFactory = scopeFactory;
         _staging = staging;
         _renderLogs = renderLogs;
         _settings = settings;
         _logger = logger;
+        _sessionCookie = sessionCookie;
     }
 
     /// <summary>
@@ -579,6 +586,27 @@ public class RenderValidationEngine
                 {
                     ViewportSize = new ViewportSize { Width = 1280, Height = 900 }
                 });
+
+                // In the desktop shell every request to this host must carry the session cookie,
+                // and a fresh Playwright context has none — so the runner page below is answered
+                // 403, never sets data-render-status, and the report fails as "the viewer never
+                // began rendering". Seeding the context fixes that for the runner page and for the
+                // API calls it makes. The token goes here rather than into the runner URL, which is
+                // logged for every report.
+                if (_sessionCookie != null)
+                {
+                    await context.AddCookiesAsync(new[]
+                    {
+                        new Cookie
+                        {
+                            Name = _sessionCookie.Name,
+                            Value = _sessionCookie.Value,
+                            Url = baseUrl,
+                            SameSite = SameSiteAttribute.Strict
+                        }
+                    });
+                }
+
                 page = await context.NewPageAsync();
 
                 var runnerUrl = $"{baseUrl.TrimEnd('/')}/preview-runner.html?runId={runId}&reportId={report.Id}&reportPath={Uri.EscapeDataString(report.SourcePath)}";

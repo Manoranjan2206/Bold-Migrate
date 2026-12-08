@@ -12,6 +12,14 @@
         var saved = localStorage.getItem("bm-theme");
         if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved);
       } catch (e) { }
+      try {
+        // bm_host is set by the desktop shell's own middleware, so this is the host telling the
+        // console what it is rather than the page guessing. It must run here, before first paint,
+        // or the web top bar appears and is then swapped for the desktop chrome.
+        if (/(?:^|;\s*)bm_host=desktop(?:;|$)/.test(document.cookie)) {
+          document.documentElement.setAttribute("data-host", "desktop");
+        }
+      } catch (e) { }
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,6 +27,8 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="/css/tokens.css?v=7.3">
   <link rel="stylesheet" href="/css/app.css?v=7.3">
+  <!-- Desktop shell chrome. Inert unless <html data-host="desktop">, so the web build is untouched. -->
+  <link rel="stylesheet" href="/css/desktop.css?v=7.6">
   <!-- Bold Reports Designer Dependencies Styles -->
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/codemirror.min.css" rel="stylesheet" integrity="sha384-T6md2jYuokZmxpt4u/OxutZZs2NFnA/5oVdjrDkapBl/HHH3NfxhUMbFxEv5NTlh" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/addon/hint/show-hint.min.css" rel="stylesheet" integrity="sha384-v0iorViqQ20Pln37W34iDndUvqACK4iV/c59VYgs+n5WOAHoWSLULs41ILqFDLED" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -2304,6 +2314,9 @@
   <script src="/js/tools.js?v=7.4"></script>
   <script src="/js/ai.js?v=7.4"></script>
   <script src="/js/bolddelete.js?v=7.4"></script>
+  <!-- Builds the desktop sidebar and status bar. No-ops in the browser. Loads last so every
+       control it delegates to already exists. -->
+  <script src="/js/desktop.js?v=7.6"></script>
 </body>
 
 </html>

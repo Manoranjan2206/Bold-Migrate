@@ -1,0 +1,123 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Windows shell: WPF + WebView2 hosting the shared in-process Kestrel server
+    (BoldMigrate.Api/Hosting/BoldMigrateServer.cs). See ADR-009. The web host and the Linux
+    container are untouched by this project; they keep running the same server core through
+    BoldMigrate.Api's own Program.cs.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!--
+      Not used by the shell itself: the SSAS data provider references System.Windows.Forms for its
+      sign-in prompt, and a self-contained WPF build would otherwise leave Windows Forms out.
+    -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>BoldMigrate.Desktop</RootNamespace>
+    <AssemblyName>BoldReportsMigrate</AssemblyName>
+    <Platforms>AnyCPU;x64</Platforms>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <!--
+      Release is self-contained so the installed app needs no separate .NET install, and so the
+      packaging step can take bin\Release\ as-is. Debug stays framework-dependent for fast builds.
+    -->
+    <SelfContained Condition="'$(Configuration)' == 'Release'">true</SelfContained>
+    <SelfContained Condition="'$(Configuration)' != 'Release'">false</SelfContained>
+    <!-- Keep a flat bin\<Configuration>\ layout for the installer. -->
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BoldMigrate.Api\BoldMigrate.Api.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3124.44" />
+  </ItemGroup>
+
+  <!-- Keep WPF type names unambiguous even though Windows Forms is referenced (see UseWindowsForms). -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+  </ItemGroup>
+
+  <!--
+    The web SDK keeps wwwroot and the linked rules file in BoldMigrate.Api's own output; a project
+    reference does not carry them across. The shell serves them from its own base directory, so
+    they are copied here explicitly.
+  -->
+  <ItemGroup>
+    <None Include="..\BoldMigrate.Api\wwwroot\**\*"
+          Link="wwwroot\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\data\compatibility-rules.json"
+          Link="data\compatibility-rules.json"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\BoldMigrate.Api\appsettings.json"
+          Link="appsettings.json"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!--
+    Word links legacy Syncfusion assemblies while Ppt uses Syncfusion 28.2.3, so each worker MUST
+    remain in its own subdirectory to avoid DLL filename collisions. Mirrors
+    CopyOfficeWorkersIfBuilt in BoldMigrate.Api.csproj; OfficeWorkerLocator probes
+    <AppBase>/office-workers/{word,ppt}.
+  -->
+  <Target Name="CopyOfficeWorkersToShell" AfterTargets="Build;Publish">
+    <PropertyGroup>
+      <_WordWorkerBinDir>$(MSBuildThisFileDirectory)..\BoldMigrate.Workers.Word\bin\$(Configuration)\</_WordWorkerBinDir>
+      <_PptWorkerBinDir>$(MSBuildThisFileDirectory)..\BoldMigrate.Workers.Ppt\bin\$(Configuration)\</_PptWorkerBinDir>
+    </PropertyGroup>
+
+    <ItemGroup Condition="Exists('$(_WordWorkerBinDir)BoldMigrate.Workers.Word.dll')">
+      <_WordFiles Include="$(_WordWorkerBinDir)**\*" Exclude="$(_WordWorkerBinDir)Logs\**\*;$(_WordWorkerBinDir)publish\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WordFiles)"
+          DestinationFiles="@(_WordFiles->'$(OutputPath)office-workers\word\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_WordWorkerBinDir)BoldMigrate.Workers.Word.dll')" />
+    <Copy SourceFiles="@(_WordFiles)"
+          DestinationFiles="@(_WordFiles->'$(PublishDir)office-workers\word\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_WordWorkerBinDir)BoldMigrate.Workers.Word.dll') And '$(PublishDir)' != ''" />
+
+    <ItemGroup Condition="Exists('$(_PptWorkerBinDir)BoldMigrate.Workers.Ppt.dll')">
+      <_PptFiles Include="$(_PptWorkerBinDir)**\*" Exclude="$(_PptWorkerBinDir)Logs\**\*;$(_PptWorkerBinDir)publish\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_PptFiles)"
+          DestinationFiles="@(_PptFiles->'$(OutputPath)office-workers\ppt\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_PptWorkerBinDir)BoldMigrate.Workers.Ppt.dll')" />
+    <Copy SourceFiles="@(_PptFiles)"
+          DestinationFiles="@(_PptFiles->'$(PublishDir)office-workers\ppt\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_PptWorkerBinDir)BoldMigrate.Workers.Ppt.dll') And '$(PublishDir)' != ''" />
+  </Target>
+
+  <!--
+    Crystal is an add-on (ADR-009): the base install ships no net48 binaries. If a developer has
+    built the worker locally it is staged into Crystal Worker\, which CrystalWorkerLocator probes,
+    so a dev machine behaves like a machine with the add-on installed.
+  -->
+  <Target Name="CopyCrystalWorkerIfBuilt" AfterTargets="Build;Publish">
+    <PropertyGroup>
+      <_CrystalBinDir>$(MSBuildThisFileDirectory)..\BoldMigrate.Workers.Crystal\bin\$(Configuration)\</_CrystalBinDir>
+    </PropertyGroup>
+    <ItemGroup Condition="Exists('$(_CrystalBinDir)BoldMigrate.Workers.Crystal.exe')">
+      <_CrystalFiles Include="$(_CrystalBinDir)**\*" Exclude="$(_CrystalBinDir)Logs\**\*;$(_CrystalBinDir).env" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_CrystalFiles)"
+          DestinationFiles="@(_CrystalFiles->'$(OutputPath)crystal-worker\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(_CrystalBinDir)BoldMigrate.Workers.Crystal.exe')" />
+  </Target>
+
+</Project>

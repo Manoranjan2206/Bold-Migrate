@@ -1,0 +1,78 @@
+/* ============================================================
+   Bold Reports Migrate — desktop layout adjustments (ADR-009)
+
+   Scoped to html[data-host="desktop"], which only the desktop shell's own
+   middleware sets. In a browser not one rule here applies.
+
+   The shell's chrome is native WPF — menu bar above the web content, status bar
+   below it — so this file does almost nothing: it removes the web page's own
+   chrome, which the native chrome replaces, and lets the content fill the window.
+
+   What is deliberately NOT here is a left navigation panel. The three run steps
+   are linear progress, not destinations, so they stay in the horizontal rail at
+   the top of the content where the web console already puts them. Commands and
+   configuration live in the menu bar. Nothing else in this app is a permanent
+   navigation target, so a sidebar would only be the old top bar stood on its end.
+   ============================================================ */
+
+html[data-host="desktop"] {
+  --bmd-chrome-gap: 0px;
+}
+
+/* The window scrolls its content area, not the document: the menu bar and status
+   bar are native and already fixed, so the page must not add a second scrollbar. */
+html[data-host="desktop"],
+html[data-host="desktop"] body {
+  height: 100%;
+  overflow: hidden;
+}
+
+html[data-host="desktop"] body {
+  min-height: 0;
+}
+
+/* The web top bar is the page's own chrome: brand "return to studio" button, the
+   All Tools mega-dropdown, page-style nav links, theme toggle. All of it is in
+   the native menu bar now. The markup stays in the DOM because the menu drives
+   it — hidden, not deleted. */
+html[data-host="desktop"] .bm-topbar {
+  display: none !important;
+}
+
+/* A page footer is a web-page tell, and this one repeats what the menu bar and
+   the status bar carry. */
+html[data-host="desktop"] .bm-studio-footer {
+  display: none !important;
+}
+
+/* The run context bar — breadcrumb, source name, the three-step rail and Switch
+   Source — is the one piece of page chrome that earns its place: it belongs to
+   the run, changes with it, and reads as a wizard header. It keeps the rail. */
+html[data-host="desktop"] .bm-subheader-inner,
+html[data-host="desktop"] .studio-wrap {
+  max-width: none;
+}
+
+html[data-host="desktop"] .bm-subheader {
+  position: sticky;
+  top: 0;
+  z-index: 55;
+}
+
+/* Only the viewport scrolls, the way an application window behaves. */
+html[data-host="desktop"] #main-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* The web build leaves room at the bottom of the page for its footer; the native
+   status bar sits outside the web content, so that room is wasted here. */
+html[data-host="desktop"] .studio-wrap {
+  padding-bottom: 20px;
+}
+
+html[data-host="desktop"] .studio-wrap.is-home {
+  padding-bottom: 20px;
+}
