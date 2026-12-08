@@ -1257,6 +1257,34 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
 
             var run = await store.GetRunAsync(runId, ct) ?? throw new KeyNotFoundException("Run not found.");
             var previousStatus = run.Status;
+
+            // The destination is whatever the operator connected to in Step 1, and nothing else.
+            //
+            // This used to read `run.DestinationServerUrl` with a fallback to `run.SourceServerUrl`,
+            // so a run with no destination connected aimed the entire upload at the read-only SSRS
+            // source: it POSTed category, data-source and report creation calls at it and collected
+            // an IIS 404 for every one. Writing to the source server is the one thing this product
+            // must never do (AGENTS.md invariant 1), and those requests only failed because SSRS has
+            // no such API — not because anything stopped them. A fallback that silently picks a
+            // DIFFERENT SERVER cannot be right, so an unconnected destination stops the upload here
+            // with something the operator can act on.
+            if (string.IsNullOrWhiteSpace(run.DestinationServerUrl))
+            {
+                logger.Log(LogLevel.Error, "UPLD-FAIL", runId,
+                    "No Bold Reports server is connected for this run. Connect the target server in " +
+                    "Step 1 and try again. The upload does not fall back to the source server.", step: 5);
+                return;
+            }
+
+            var token = _credStore.GetDestinationToken();
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                logger.Log(LogLevel.Error, "UPLD-FAIL", runId,
+                    "The Bold Reports session for this run has no token. Re-connect the target server " +
+                    "in Step 1 and try again.", step: 5);
+                return;
+            }
+
             run.Status = RunStatus.Uploading;
             run.CurrentStep = 5;
             await store.UpdateRunAsync(run, ct);
@@ -1264,9 +1292,7 @@ public class MigrationOrchestrator : BackgroundService, IMigrationOrchestrator
             var policy = Upload.UploadLayer.ParseConflictPolicy(conflictPolicy ?? _settings.UploadConflictPolicy);
             logger.Log(LogLevel.Information, "UPLD-STAGE", runId, $"Starting 4-stage upload to Bold Reports Server (conflict policy: {policy}).", step: 5);
 
-            var destUrl = !string.IsNullOrEmpty(run.DestinationServerUrl) ? run.DestinationServerUrl : run.SourceServerUrl;
-            var token = _credStore.GetDestinationToken();
-            using var destClient = new DestinationClient(destUrl, token);
+            using var destClient = new DestinationClient(run.DestinationServerUrl, token);
 
             try
             {

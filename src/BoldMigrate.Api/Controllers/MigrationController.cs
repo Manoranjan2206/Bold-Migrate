@@ -2620,9 +2620,12 @@ public class MigrationController : ControllerBase
         var run = await _store.GetRunAsync(id, ct);
         if (run == null) return NotFound(new { message = "Run not found." });
 
-        var destUrl = !string.IsNullOrWhiteSpace(run.DestinationServerUrl) ? run.DestinationServerUrl : run.SourceServerUrl;
+        // Same rule as the real upload in MigrationOrchestrator.StartUploadAsync: the destination is
+        // the Bold Reports server the operator connected, never the source server. A dry run that
+        // fell back to the source would describe actions against the wrong machine entirely.
+        var destUrl = run.DestinationServerUrl;
         if (string.IsNullOrWhiteSpace(destUrl))
-            return BadRequest(new { message = "Destination Bold Reports URL is not configured for this run." });
+            return BadRequest(new { message = "No Bold Reports server is connected for this run. Connect the target server in Step 1 first." });
 
         var policy = UploadLayer.ParseConflictPolicy(conflictPolicy ?? _settings.UploadConflictPolicy);
         var token = _credStore.GetDestinationToken();
