@@ -1075,7 +1075,12 @@ function toggleDestAuthFields() {
 }
 
 async function testSsrsConnection() {
-  if (!currentRun) return;
+  // Same reasoning as testDestConnection below: a silent return leaves the operator clicking a
+  // button that never reports anything.
+  if (!currentRun) {
+    showToast("Start or resume a migration run before testing the source connection.", true);
+    return;
+  }
   if (!validateRequiredInput("conn-ssrs-url", "Please enter your SSRS Report Server URL.")) return;
   const url = document.getElementById("conn-ssrs-url").value.trim();
   const mode = document.getElementById("conn-ssrs-auth").value;
@@ -1113,7 +1118,13 @@ async function testSsrsConnection() {
 }
 
 async function testDestConnection(triggerBtnId = "btn-test-dest") {
-  if (!currentRun) return;
+  // A bare `return` here made the button do nothing at all — no request, no pill, no message, and
+  // nothing in the server log, because the request was never sent. "Connect" appearing to be
+  // ignored is the worst possible failure for the one control that gates publishing, so say so.
+  if (!currentRun) {
+    showToast("Start or resume a migration run before connecting the Bold Reports server.", true);
+    return;
+  }
   if (!validateRequiredInput("conn-dest-url", "Please enter your Bold Reports Server URL.")) return;
   const url = (document.getElementById("conn-dest-url")?.value || "").trim();
   const mode = document.getElementById("conn-dest-auth-mode")?.value || "credentials";
