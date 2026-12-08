@@ -153,6 +153,18 @@ public static class BoldMigrateServer
         builder.Services.AddScoped<BoldMigrate.Core.Interfaces.IStagedReportRenderer, BoldMigrate.Api.Preview.StagedReportRenderer>();
         builder.Services.AddScoped<ValidationEngine>();
         builder.Services.AddScoped<RenderValidationEngine>();
+
+        // Desktop shell only: let the render validator's browser past the session gate. Playwright
+        // opens each report in a fresh context with no cookies, so without this every request it
+        // makes to this host is refused and every report times out as "the viewer never began
+        // rendering". Registered only in desktop mode, so the web host is unchanged.
+        if (!string.IsNullOrWhiteSpace(options.SessionToken))
+        {
+            builder.Services.AddSingleton(new LoopbackSessionCookie(
+                SessionTokenMiddleware.CookieName,
+                options.SessionToken!));
+        }
+
         builder.Services.AddScoped<DeltaSyncEngine>();
         builder.Services.AddScoped<BoldMigrate.Api.Preview.StagedReportSession>();
         builder.Services.AddScoped<LocalFolderMigrationService>();

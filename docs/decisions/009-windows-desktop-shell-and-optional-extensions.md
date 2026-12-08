@@ -62,6 +62,8 @@ This supersedes the `ApiAccessToken` bind guard **for the desktop shell only**. 
 
 The existing double-submit CSRF check and the `X-BoldMigrate-Csrf` contract in `wwwroot/js/api.js` are unchanged; the session token sits in front of them.
 
+**The gate also faces inwards, and that has to be handled deliberately.** This product drives its own HTTP host from inside its own process: `RenderValidationEngine` opens each report in a Playwright browser context, which starts with no cookies and is therefore refused like any other caller. The first symptom was not a `403` anywhere an operator could see — it was every report failing validation with *"the viewer never began rendering within 60s"*, because an empty `403` body simply never sets `data-render-status` and the wait times out. Any future in-process consumer of our own host must be given the cookie the same way: `LoopbackSessionCookie`, registered only when a session token exists, seeded into the browser context with `AddCookiesAsync`. It is deliberately **not** appended to the runner URL as `?t=`, for the reason ADR-005 gives about the Gemini key — that URL is logged once per report.
+
 ### 5. Optional Data-Source Extensions Driven by `ExtensionsInfo.xml`
 The hard-coded thirteen-entry `ReportConfig.DefaultSettings.RegisterExtensions(...)` call is replaced by the mechanism the Designer already uses:
 
