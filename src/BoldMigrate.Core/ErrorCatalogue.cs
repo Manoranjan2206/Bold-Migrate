@@ -167,13 +167,13 @@ public static class ErrorCatalogue
         [Ofc003] = new(
             Ofc003,
             "Office Conversion",
-            "The Office converter worker process failed or exited unexpectedly",
+            "The Office converter failed unexpectedly",
             "The Office converter stopped while converting '{fileName}'. Check the run log for the underlying error, then retry the conversion."),
         [Ofc004] = new(
             Ofc004,
             "Office Conversion",
-            "No Office converter worker executable was found",
-            "The Word and PowerPoint converter workers were not found next to Bold Migrate. Build or deploy BoldMigrate.Workers.Word and BoldMigrate.Workers.Ppt, or set BOLDMIGRATE_OFFICE_WORKER_DIR to the folder holding them, then retry."),
+            "No Office converter assembly was found",
+            "The Word and PowerPoint converter assemblies (BoldMigrate.Workers.Word.dll / BoldMigrate.Workers.Ppt.dll) were not found next to Bold Migrate. Build or deploy them under office-workers\\, or set BOLDMIGRATE_OFFICE_WORKER_DIR to the folder holding them, then retry."),
 
         // Destination
         [Dst001] = new(

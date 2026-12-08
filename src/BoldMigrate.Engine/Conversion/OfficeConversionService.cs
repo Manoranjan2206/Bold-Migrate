@@ -36,7 +36,7 @@ public interface IOfficeConversionService
         CancellationToken ct = default);
 
     /// <summary>
-    /// Converts every staged Office document in the run to RDL 2016 through the out-of-process workers.
+    /// Converts every staged Office document in the run to RDL 2016 through the isolated in-process converter plugins.
     /// </summary>
     Task ConvertOfficeRunAsync(
         Guid runId,

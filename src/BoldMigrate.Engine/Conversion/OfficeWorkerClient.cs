@@ -1,6 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Text;
-using System.Text.Json;
+using System.Threading.Channels;
 using BoldMigrate.Core;
 using BoldMigrate.Core.Enums;
 using BoldMigrate.Engine.Logging;
@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace BoldMigrate.Engine.Conversion;
 
 /// <summary>
-/// Outcome of one out-of-process Office document conversion.
+/// Outcome of one isolated Office document conversion.
 /// </summary>
 public sealed class OfficeWorkerExecutionResult
 {
@@ -30,18 +30,14 @@ public interface IOfficeWorkerClient
 }
 
 /// <summary>
-/// Executes out-of-process Word and PowerPoint conversions via the <c>--worker</c> stdin/stdout
-/// JSON protocol, streaming stdout events and draining stderr concurrently to prevent pipe deadlocks.
-/// The workers run in their own processes because each converter ships a different, mutually
-/// incompatible Syncfusion assembly version.
+/// Executes Word and PowerPoint document conversions inside the host process using isolated
+/// <see cref="OfficePluginLoadContext"/> instances, so Word (Syncfusion 16.x) and PowerPoint
+/// (Syncfusion 28.2.3) keep separate dependency graphs with no separate worker <c>.exe</c>s.
 /// </summary>
 public class OfficeWorkerClient : IOfficeWorkerClient
 {
-    internal static readonly JsonSerializerOptions ProtocolJsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true
-    };
+    private static readonly ConcurrentDictionary<string, Lazy<IOfficeConverterPlugin>> PluginCache =
+        new(StringComparer.OrdinalIgnoreCase);
 
     private readonly OfficeWorkerLocator _locator;
     private readonly ILogger<OfficeWorkerClient> _logger;
@@ -63,8 +59,8 @@ public class OfficeWorkerClient : IOfficeWorkerClient
         var sw = Stopwatch.StartNew();
 
         var paths = _locator.Locate();
-        var workerExe = OfficeWorkerLocator.ResolveExecutable(paths, sourceKind);
-        if (string.IsNullOrEmpty(workerExe) || !File.Exists(workerExe))
+        var pluginDll = OfficeWorkerLocator.ResolveExecutable(paths, sourceKind);
+        if (string.IsNullOrEmpty(pluginDll) || !File.Exists(pluginDll))
         {
             return BuildAbortResult(
                 ErrorCatalogue.Ofc004,
@@ -77,75 +73,26 @@ public class OfficeWorkerClient : IOfficeWorkerClient
         linkedCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
         var token = linkedCts.Token;
 
-        var requestJson = JsonSerializer.Serialize(request, ProtocolJsonOptions);
-
-        var isManagedDll = workerExe.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
-        var psi = new ProcessStartInfo(isManagedDll ? ResolveDotNetHost() : workerExe)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-            WorkingDirectory = Path.GetDirectoryName(workerExe) ?? AppContext.BaseDirectory
-        };
-        if (isManagedDll)
-        {
-            psi.ArgumentList.Add(workerExe);
-        }
-        psi.ArgumentList.Add("--worker");
-
-        using var process = new Process { StartInfo = psi };
         var findings = new List<OfficeWorkerFindingDto>();
         var logs = new List<string>();
         OfficeWorkerResultDto? finalResult = null;
         string? lastError = null;
         string? lastErrorCode = null;
 
+        var channel = Channel.CreateUnbounded<OfficeWorkerEvent>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            SingleWriter = false
+        });
+
         try
         {
-            process.Start();
+            var plugin = GetOrLoadPlugin(pluginDll);
 
-            await process.StandardInput.WriteAsync(requestJson);
-            await process.StandardInput.FlushAsync(token);
-            process.StandardInput.Close();
-
-            var stderrTask = Task.Run(async () =>
+            var drainTask = Task.Run(async () =>
             {
-                var sb = new StringBuilder();
-                while (!token.IsCancellationRequested)
+                await foreach (var ev in channel.Reader.ReadAllAsync(token).ConfigureAwait(false))
                 {
-                    var errLine = await process.StandardError.ReadLineAsync(token);
-                    if (errLine == null) break;
-                    sb.AppendLine(Redactor.RedactSecrets(errLine));
-                }
-                return sb.ToString();
-            }, token);
-
-            var stdoutTask = Task.Run(async () =>
-            {
-                while (!token.IsCancellationRequested)
-                {
-                    var line = await process.StandardOutput.ReadLineAsync(token);
-                    if (line == null) break;
-                    if (string.IsNullOrWhiteSpace(line)) continue;
-
-                    OfficeWorkerEvent? ev;
-                    try
-                    {
-                        ev = JsonSerializer.Deserialize<OfficeWorkerEvent>(line, ProtocolJsonOptions);
-                    }
-                    catch (JsonException jex)
-                    {
-                        _logger.LogDebug(jex, "Ignoring non-protocol line from Office worker stdout.");
-                        continue;
-                    }
-
-                    if (ev == null) continue;
-
                     if (ev.Message != null) ev.Message = Redactor.RedactSecrets(ev.Message);
                     if (ev.Detail != null) ev.Detail = Redactor.RedactSecrets(ev.Detail);
 
@@ -179,20 +126,27 @@ public class OfficeWorkerClient : IOfficeWorkerClient
 
                     if (onEvent != null)
                     {
-                        await onEvent(ev);
+                        await onEvent(ev).ConfigureAwait(false);
                     }
                 }
             }, token);
 
-            await Task.WhenAll(stdoutTask, stderrTask);
-            await process.WaitForExitAsync(token);
-
-            var stderrText = (await stderrTask).Trim();
-            if (!string.IsNullOrWhiteSpace(stderrText))
+            var execTask = Task.Run(() =>
             {
-                logs.Add("[stderr] " + stderrText);
-            }
+                try
+                {
+                    return plugin.Execute(request, ev => channel.Writer.TryWrite(ev));
+                }
+                finally
+                {
+                    channel.Writer.TryComplete();
+                }
+            }, CancellationToken.None);
 
+            var directResult = await execTask.WaitAsync(token).ConfigureAwait(false);
+            await drainTask.ConfigureAwait(false);
+
+            finalResult ??= directResult;
             if (finalResult != null)
             {
                 if (finalResult.Summary != null)
@@ -206,9 +160,7 @@ public class OfficeWorkerClient : IOfficeWorkerClient
                 return outcome;
             }
 
-            var crashMsg = lastError ?? (string.IsNullOrWhiteSpace(stderrText)
-                ? $"Office converter worker exited with code {process.ExitCode} without emitting a final result."
-                : stderrText);
+            var crashMsg = lastError ?? "Office converter completed without emitting a final result.";
             var aborted = BuildAbortResult(
                 lastErrorCode ?? ErrorCatalogue.Ofc003,
                 Redactor.RedactSecrets(crashMsg),
@@ -219,10 +171,10 @@ public class OfficeWorkerClient : IOfficeWorkerClient
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            TryKill(process);
+            channel.Writer.TryComplete();
             var timedOut = BuildAbortResult(
                 ErrorCatalogue.Ofc003,
-                $"Office conversion worker timed out after {request.TimeoutSeconds}s.",
+                $"Office conversion timed out after {request.TimeoutSeconds}s.",
                 sw.ElapsedMilliseconds,
                 timedOut: true);
             timedOut.Findings.AddRange(findings);
@@ -231,14 +183,14 @@ public class OfficeWorkerClient : IOfficeWorkerClient
         }
         catch (OperationCanceledException)
         {
-            TryKill(process);
+            channel.Writer.TryComplete();
             throw;
         }
         catch (Exception ex)
         {
-            TryKill(process);
+            channel.Writer.TryComplete();
             var safe = Redactor.RedactSecrets(ex.Message);
-            _logger.LogError(ex, "Office worker conversion error: {Message}", safe);
+            _logger.LogError(ex, "Office converter error: {Message}", safe);
             var errRes = BuildAbortResult(ErrorCatalogue.Ofc003, safe, sw.ElapsedMilliseconds);
             errRes.Findings.AddRange(findings);
             errRes.Logs.AddRange(logs);
@@ -246,27 +198,46 @@ public class OfficeWorkerClient : IOfficeWorkerClient
         }
     }
 
-    private static string ResolveDotNetHost()
+    private static IOfficeConverterPlugin GetOrLoadPlugin(string pluginAssemblyPath)
     {
-        var processPath = Environment.ProcessPath;
-        if (!string.IsNullOrEmpty(processPath) &&
-            string.Equals(Path.GetFileNameWithoutExtension(processPath), "dotnet", StringComparison.OrdinalIgnoreCase))
-        {
-            return processPath;
-        }
-        return "dotnet";
-    }
-
-    private static void TryKill(Process process)
-    {
+        var fullPath = Path.GetFullPath(pluginAssemblyPath);
         try
         {
-            process.Kill(entireProcessTree: true);
+            return PluginCache.GetOrAdd(
+                fullPath,
+                static path => new Lazy<IOfficeConverterPlugin>(
+                    () => LoadPluginCore(path),
+                    LazyThreadSafetyMode.ExecutionAndPublication)).Value;
         }
         catch
         {
-            // The worker may already have exited; nothing further to do.
+            PluginCache.TryRemove(fullPath, out _);
+            throw;
         }
+    }
+
+    private static IOfficeConverterPlugin LoadPluginCore(string fullPluginPath)
+    {
+        var loadContext = new OfficePluginLoadContext(fullPluginPath);
+        var assembly = loadContext.LoadFromAssemblyPath(fullPluginPath);
+        var pluginType = assembly.GetTypes().FirstOrDefault(t =>
+            !t.IsAbstract &&
+            !t.IsInterface &&
+            typeof(IOfficeConverterPlugin).IsAssignableFrom(t));
+
+        if (pluginType == null)
+        {
+            throw new InvalidOperationException(
+                $"No IOfficeConverterPlugin implementation was found in '{Path.GetFileName(fullPluginPath)}'.");
+        }
+
+        if (Activator.CreateInstance(pluginType) is not IOfficeConverterPlugin instance)
+        {
+            throw new InvalidOperationException(
+                $"Could not instantiate '{pluginType.FullName}' from '{Path.GetFileName(fullPluginPath)}'.");
+        }
+
+        return instance;
     }
 
     private static OfficeWorkerExecutionResult BuildAbortResult(

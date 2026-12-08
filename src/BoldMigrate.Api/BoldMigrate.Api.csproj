@@ -38,6 +38,16 @@
     <ProjectReference Include="..\BoldMigrate.Infrastructure\BoldMigrate.Infrastructure.csproj" />
     <ProjectReference Include="..\BoldMigrate.Engine\BoldMigrate.Engine.csproj" />
     <ProjectReference Include="..\BoldMigrate.Workers.Protocol\BoldMigrate.Workers.Protocol.csproj" />
+    <ProjectReference Include="..\BoldMigrate.Workers.Word\BoldMigrate.Workers.Word.csproj"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      Private="false"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
+    <ProjectReference Include="..\BoldMigrate.Workers.Ppt\BoldMigrate.Workers.Ppt.csproj"
+                      ReferenceOutputAssembly="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      Private="false"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
   </ItemGroup>
 
   <ItemGroup>
@@ -55,43 +65,43 @@
       <_CrystalWorkerFiles Include="$(_WorkerBinDir)**\*" Exclude="$(_WorkerBinDir)Logs\**\*;$(_WorkerBinDir).env" />
     </ItemGroup>
     <Copy SourceFiles="@(_CrystalWorkerFiles)"
-          DestinationFiles="@(_CrystalWorkerFiles->'$(OutputPath)crystal-worker\%(RecursiveDir)%(Filename)%(Extension)')"
+          DestinationFiles="@(_CrystalWorkerFiles->'$([MSBuild]::EnsureTrailingSlash('$(OutputPath)'))crystal-worker\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true"
           Condition="Exists('$(_WorkerBinDir)BoldMigrate.Workers.Crystal.exe')" />
     <Copy SourceFiles="@(_CrystalWorkerFiles)"
-          DestinationFiles="@(_CrystalWorkerFiles->'$(PublishDir)crystal-worker\%(RecursiveDir)%(Filename)%(Extension)')"
+          DestinationFiles="@(_CrystalWorkerFiles->'$([MSBuild]::EnsureTrailingSlash('$(PublishDir)'))crystal-worker\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true"
           Condition="Exists('$(_WorkerBinDir)BoldMigrate.Workers.Crystal.exe') And '$(PublishDir)' != ''" />
   </Target>
 
-  <!-- Word links legacy Syncfusion assemblies while Ppt uses Syncfusion 28.2.3 NuGet packages,
-       so each worker MUST remain in its own subdirectory to avoid DLL filename collisions. -->
+  <!-- Word uses Syncfusion 16.x / legacy BoldReports.WPF assemblies while Ppt uses Syncfusion 28.2.3 packages,
+       so each plugin MUST remain in its own subdirectory for isolated AssemblyLoadContext loading. -->
   <Target Name="CopyOfficeWorkersIfBuilt" AfterTargets="Build;Publish">
     <PropertyGroup>
       <_WordWorkerBinDir>$(MSBuildThisFileDirectory)..\BoldMigrate.Workers.Word\bin\$(Configuration)\</_WordWorkerBinDir>
       <_PptWorkerBinDir>$(MSBuildThisFileDirectory)..\BoldMigrate.Workers.Ppt\bin\$(Configuration)\</_PptWorkerBinDir>
     </PropertyGroup>
     <ItemGroup Condition="Exists('$(_WordWorkerBinDir)BoldMigrate.Workers.Word.dll')">
-      <_WordWorkerFiles Include="$(_WordWorkerBinDir)**\*" Exclude="$(_WordWorkerBinDir)Logs\**\*;$(_WordWorkerBinDir)publish\**\*" />
+      <_WordWorkerFiles Include="$(_WordWorkerBinDir)**\*" Exclude="$(_WordWorkerBinDir)Logs\**\*;$(_WordWorkerBinDir)publish\**\*;$(_WordWorkerBinDir)*.exe" />
     </ItemGroup>
     <Copy SourceFiles="@(_WordWorkerFiles)"
-          DestinationFiles="@(_WordWorkerFiles->'$(OutputPath)office-workers\word\%(RecursiveDir)%(Filename)%(Extension)')"
+          DestinationFiles="@(_WordWorkerFiles->'$([MSBuild]::EnsureTrailingSlash('$(OutputPath)'))office-workers\word\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true"
           Condition="Exists('$(_WordWorkerBinDir)BoldMigrate.Workers.Word.dll')" />
     <Copy SourceFiles="@(_WordWorkerFiles)"
-          DestinationFiles="@(_WordWorkerFiles->'$(PublishDir)office-workers\word\%(RecursiveDir)%(Filename)%(Extension)')"
+          DestinationFiles="@(_WordWorkerFiles->'$([MSBuild]::EnsureTrailingSlash('$(PublishDir)'))office-workers\word\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true"
           Condition="Exists('$(_WordWorkerBinDir)BoldMigrate.Workers.Word.dll') And '$(PublishDir)' != ''" />
 
     <ItemGroup Condition="Exists('$(_PptWorkerBinDir)BoldMigrate.Workers.Ppt.dll')">
-      <_PptWorkerFiles Include="$(_PptWorkerBinDir)**\*" Exclude="$(_PptWorkerBinDir)Logs\**\*;$(_PptWorkerBinDir)publish\**\*" />
+      <_PptWorkerFiles Include="$(_PptWorkerBinDir)**\*" Exclude="$(_PptWorkerBinDir)Logs\**\*;$(_PptWorkerBinDir)publish\**\*;$(_PptWorkerBinDir)*.exe" />
     </ItemGroup>
     <Copy SourceFiles="@(_PptWorkerFiles)"
-          DestinationFiles="@(_PptWorkerFiles->'$(OutputPath)office-workers\ppt\%(RecursiveDir)%(Filename)%(Extension)')"
+          DestinationFiles="@(_PptWorkerFiles->'$([MSBuild]::EnsureTrailingSlash('$(OutputPath)'))office-workers\ppt\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true"
           Condition="Exists('$(_PptWorkerBinDir)BoldMigrate.Workers.Ppt.dll')" />
     <Copy SourceFiles="@(_PptWorkerFiles)"
-          DestinationFiles="@(_PptWorkerFiles->'$(PublishDir)office-workers\ppt\%(RecursiveDir)%(Filename)%(Extension)')"
+          DestinationFiles="@(_PptWorkerFiles->'$([MSBuild]::EnsureTrailingSlash('$(PublishDir)'))office-workers\ppt\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true"
           Condition="Exists('$(_PptWorkerBinDir)BoldMigrate.Workers.Ppt.dll') And '$(PublishDir)' != ''" />
   </Target>

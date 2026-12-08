@@ -124,7 +124,7 @@ public class OfficeConversionServiceTests : IDisposable
     }
 
     [Fact]
-    public void OfficeWorkerLocator_ResolvesExplicitDirectoryAndPerKindExecutable()
+    public void OfficeWorkerLocator_ResolvesExplicitDirectoryAndPerKindPlugin()
     {
         var dir = Path.Combine(_tempRoot, "office_workers");
         Directory.CreateDirectory(dir);
@@ -149,7 +149,7 @@ public class OfficeConversionServiceTests : IDisposable
     }
 
     [Fact]
-    public void OfficeWorkerLocator_ResolvesSplitSubdirs_ExtensionlessHosts_AndDllFallback()
+    public void OfficeWorkerLocator_ResolvesSplitSubdirs_And_IsolatesEmptyOverride()
     {
         var splitRoot = Path.Combine(_tempRoot, "office_split");
         var wordDir = Path.Combine(splitRoot, "word");
@@ -157,11 +157,8 @@ public class OfficeConversionServiceTests : IDisposable
         Directory.CreateDirectory(wordDir);
         Directory.CreateDirectory(pptDir);
 
-        // Word as extensionless Linux apphost + managed DLL; Ppt as managed DLL only (UseAppHost=false)
-        var wordHost = Path.Combine(wordDir, "BoldMigrate.Workers.Word");
         var wordDll = Path.Combine(wordDir, "BoldMigrate.Workers.Word.dll");
         var pptDll = Path.Combine(pptDir, "BoldMigrate.Workers.Ppt.dll");
-        File.WriteAllText(wordHost, "elf-stub");
         File.WriteAllText(wordDll, "dll-stub");
         File.WriteAllText(pptDll, "dll-stub");
 
@@ -169,7 +166,7 @@ public class OfficeConversionServiceTests : IDisposable
 
         Assert.NotNull(paths);
         Assert.Equal("ExplicitOverride", paths!.DiscoverySource);
-        Assert.Equal(wordHost, paths.WordExePath);
+        Assert.Equal(wordDll, paths.WordExePath);
         Assert.Equal(pptDll, paths.PptExePath);
 
         // An empty explicit override must stay isolated and never fall through to repo binaries.
@@ -179,61 +176,53 @@ public class OfficeConversionServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task OfficeWorker_StripsLeadingUtf8Bom_And_SupportsManagedDllFallback()
+    public async Task OfficeWorkerClient_LoadsAndRunsWordAndPptInIsolatedLoadContexts()
     {
         var paths = new OfficeWorkerLocator().Locate();
         Assert.NotNull(paths);
         Assert.NotNull(paths!.WordExePath);
         Assert.NotNull(paths.PptExePath);
 
-        // 1. Send a probe payload prefixed with a literal UTF-8 BOM (0xEF 0xBB 0xBF) to the Word worker.
-        var psi = new System.Diagnostics.ProcessStartInfo(paths.WordExePath!, "--worker")
+        var client = new OfficeWorkerClient(new OfficeWorkerLocator(), NullLogger<OfficeWorkerClient>.Instance);
+
+        // 1. Both plugins respond to probe requests inside their isolated AssemblyLoadContexts.
+        var wordProbe = await client.ConvertAsync(new OfficeWorkerRequest { Command = "probe" }, SourceKind.WordUpload);
+        var pptProbe = await client.ConvertAsync(new OfficeWorkerRequest { Command = "probe" }, SourceKind.PowerPointUpload);
+        Assert.Equal("ACCEPTED", wordProbe.Result.Verdict);
+        Assert.Equal("ACCEPTED", pptProbe.Result.Verdict);
+
+        // 2. Convert real Word and PowerPoint sample files back-to-back in the same process
+        //    to prove Syncfusion 16.x + BoldReports.WPF 5.x (Word) and Syncfusion 28.2.3 (PPT)
+        //    stay isolated without spawning separate .exe processes.
+        var wordSample = Path.Combine(AppContext.BaseDirectory, "TestData", "Simple.docx");
+        var pptSample = Path.Combine(AppContext.BaseDirectory, "TestData", "CompanySales.pptx");
+        Assert.True(File.Exists(wordSample), $"Missing test fixture: {wordSample}");
+        Assert.True(File.Exists(pptSample), $"Missing test fixture: {pptSample}");
+
+        var wordOutDir = Path.Combine(_tempRoot, "word_out");
+        var pptOutDir = Path.Combine(_tempRoot, "ppt_out");
+
+        var wordConv = await client.ConvertAsync(new OfficeWorkerRequest
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            WorkingDirectory = Path.GetDirectoryName(paths.WordExePath)!
-        };
+            InputPath = wordSample,
+            OutputRoot = wordOutDir,
+            OutputFileName = "simple.rdl"
+        }, SourceKind.WordUpload);
 
-        using (var proc = System.Diagnostics.Process.Start(psi)!)
+        var pptConv = await client.ConvertAsync(new OfficeWorkerRequest
         {
-            byte[] bom = [0xEF, 0xBB, 0xBF];
-            byte[] json = Encoding.UTF8.GetBytes("""{"command":"probe"}""");
-            await proc.StandardInput.BaseStream.WriteAsync(bom);
-            await proc.StandardInput.BaseStream.WriteAsync(json);
-            await proc.StandardInput.BaseStream.FlushAsync();
-            proc.StandardInput.Close();
+            InputPath = pptSample,
+            OutputRoot = pptOutDir,
+            OutputFileName = "sales.rdl"
+        }, SourceKind.PowerPointUpload);
 
-            var stdout = await proc.StandardOutput.ReadToEndAsync();
-            var stderr = await proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
+        Assert.Equal("Converted", wordConv.Result.Outcome);
+        Assert.True(File.Exists(Path.Combine(wordOutDir, "simple.rdl")));
+        Assert.Contains("<Report", await File.ReadAllTextAsync(Path.Combine(wordOutDir, "simple.rdl")), StringComparison.Ordinal);
 
-            Assert.Equal(0, proc.ExitCode);
-            Assert.Contains("ACCEPTED", stdout, StringComparison.Ordinal);
-            Assert.True(string.IsNullOrWhiteSpace(stderr), $"Unexpected worker stderr: {stderr}");
-        }
-
-        // 2. Verify OfficeWorkerClient can invoke the .dll via dotnet fallback when no apphost is present.
-        var dllDir = Path.Combine(_tempRoot, "ppt_dll_only");
-        var sourcePptDir = Path.GetDirectoryName(paths.PptExePath!)!;
-        Directory.CreateDirectory(dllDir);
-        foreach (var file in Directory.GetFiles(sourcePptDir))
-        {
-            var name = Path.GetFileName(file);
-            if (name.Equals(OfficeWorkerLocator.PptExecutableName, StringComparison.OrdinalIgnoreCase)
-                || name.Equals("BoldMigrate.Workers.Ppt", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-            File.Copy(file, Path.Combine(dllDir, name), overwrite: true);
-        }
-
-        var client = new OfficeWorkerClient(new OfficeWorkerLocator(dllDir), NullLogger<OfficeWorkerClient>.Instance);
-        var probeRes = await client.ConvertAsync(new OfficeWorkerRequest { Command = "probe" }, SourceKind.PowerPointUpload);
-        Assert.Equal("ACCEPTED", probeRes.Result.Verdict);
+        Assert.Equal("Converted", pptConv.Result.Outcome);
+        Assert.True(File.Exists(Path.Combine(pptOutDir, "sales.rdl")));
+        Assert.Contains("<Report", await File.ReadAllTextAsync(Path.Combine(pptOutDir, "sales.rdl")), StringComparison.Ordinal);
     }
 
     [Fact]

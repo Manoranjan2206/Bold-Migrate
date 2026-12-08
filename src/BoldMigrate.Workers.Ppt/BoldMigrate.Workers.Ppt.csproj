@@ -1,39 +1,30 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <OutputType>Library</OutputType>
     <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>BoldMigrate.Workers.Ppt</AssemblyName>
     <RootNamespace>BoldMigrate.Workers.Ppt</RootNamespace>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <OutputPath>bin\$(Configuration)\</OutputPath>
-    <!-- The vendored PowerPoint converter sources predate nullable annotations and modern analyzers. -->
+    <!-- The migrated PowerPoint converter sources predate nullable annotations and modern analyzers. -->
     <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604;CS8618;CS8625;CS8765;CS0168;CS0219;CS0414;CA1416</NoWarn>
   </PropertyGroup>
 
-  <!--
-    The PowerPoint -> RDL conversion core is compiled straight out of converters/ppt-to-rdl so that
-    folder stays the single source of truth. Only the worker shell lives in this project.
-  -->
   <ItemGroup>
     <Compile Include="..\BoldMigrate.Workers.Office.Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
-    <Compile Include="..\..\converters\ppt-to-rdl\PPTRDLConverter\PresentationToRdlConverter.cs" Link="Converter\PresentationToRdlConverter.cs" />
-    <Compile Include="..\..\converters\ppt-to-rdl\PPTRDLConverter\RDLHelper.cs" Link="Converter\RDLHelper.cs" />
-    <Compile Include="..\..\converters\ppt-to-rdl\PPTRDLConverter\RectangleF.cs" Link="Converter\RectangleF.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\BoldMigrate.Workers.Protocol\BoldMigrate.Workers.Protocol.csproj" />
   </ItemGroup>
 
-  <!--
-    Syncfusion 28.2.3 .NET Core packages match the 28.2.3 assembly set the MVC converter ships with.
-    They are kept in a separate process from the Word worker, whose Syncfusion assemblies are a
-    different major version and cannot be loaded side by side.
-  -->
+  <!-- Syncfusion 28.2.3 .NET Core packages kept in an isolated load context away from Word's 16.x set. -->
   <ItemGroup>
     <PackageReference Include="BitMiracle.LibTiff.NET" Version="2.4.649" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="8.3.0.1" />

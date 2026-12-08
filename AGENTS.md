@@ -1,4 +1,4 @@
-﻿# AGENTS.md — Bold Reports Migrate Engineering Guidelines
+# AGENTS.md — Bold Reports Migrate Engineering Guidelines
 
 This file defines the workspace architecture, build/test commands, invariants, and specialized agent skills for engineers and AI agents working on **Bold Reports Migrate**.
 
@@ -14,9 +14,9 @@ This file defines the workspace architecture, build/test commands, invariants, a
   - `src/BoldMigrate.Workers.Crystal/` (`net48`, `x64`/`x86`) — Out-of-process dual-bitness worker host (`BoldMigrate.Workers.Crystal.exe` / `BoldMigrate.Workers.Crystal.x86.exe`, `--worker`, `CrystalWorkerHost`), packaging dependencies under `Dependencies/` and tools under `Dependencies/tools/`.
   - `src/BoldMigrate.Crystal.Tools/` — External tools built under worker `Dependencies/tools/`: `CrystalPreview` (`net48` `x64`/`x86`), `BoldRender` (`net48` `x64`/`x86` WPF), `BoldDesignerHost` (`net8.0`), and opt-in `AiAssistant` / `RptToRdlAi` (`net8.0`).
   - `src/BoldMigrate.Crystal.Assemblies/` — Prebuilt `net48` Crystal (`CrystalDecisions.*`) and Bold Reports (`Bold.Licensing.dll`, `BoldReports.WPF.dll`, `Newtonsoft.Json.dll`) assemblies referenced by `Crystal.Engine`, `BoldRender`, and `Workers.Ppt`.
-  - `src/BoldMigrate.Workers.Office.Shared/` — Source-only folder (no `.csproj`) linked into both Office workers: `OfficeWorkerShell` (argument/path validation, rate & verdict computation, failure frames), `OfficeWorkerContext`, `OfficeMapStatus`/`OfficeErrorCodes`, `OfficeSecretRedactor`.
-  - `src/BoldMigrate.Workers.Word/` (`net10.0`) — Out-of-process Word worker host (`BoldMigrate.Workers.Word.exe`, `--worker`), linking `converters/word-to-rdl/web/*.cs` in place and referencing the prebuilt DLLs in `converters/word-to-rdl/Assemblies/`. Adds `LoggerManager` (log4net shim) and `WordFidelityInspector`.
-  - `src/BoldMigrate.Workers.Ppt/` (`net10.0`) — Out-of-process PowerPoint worker host (`BoldMigrate.Workers.Ppt.exe`, `--worker`), linking `converters/ppt-to-rdl/PPTRDLConverter/*.cs` in place and referencing Syncfusion `28.2.3` .NET Core packages. Adds `PptFidelityInspector`.
+  - `src/BoldMigrate.Workers.Office.Shared/` — Source-only folder (no `.csproj`) linked into both Office plugins: `OfficeWorkerShell` (argument/path validation, rate & verdict computation, failure frames), `OfficeWorkerContext`, `OfficeMapStatus`/`OfficeErrorCodes`, `OfficeSecretRedactor`.
+  - `src/BoldMigrate.Workers.Word/` (`net10.0`, library) — Word RDL converter plugin (`BoldMigrate.Workers.Word.dll`, `WordConverterPlugin : IOfficeConverterPlugin`) loaded in-process via isolated `OfficePluginLoadContext`. Owns its `Converter/` sources and `Assemblies/` (`Syncfusion.*` `16.1200.x` / `BoldReports.WPF` `5.3460`), plus `LoggerManager` (`AsyncLocal`) and `WordFidelityInspector`.
+  - `src/BoldMigrate.Workers.Ppt/` (`net10.0`, library) — PowerPoint RDL converter plugin (`BoldMigrate.Workers.Ppt.dll`, `PptConverterPlugin : IOfficeConverterPlugin`) loaded in-process via isolated `OfficePluginLoadContext`. Owns its `Converter/` sources and Syncfusion `28.2.3` .NET Core packages + `BoldReports.WPF` `5.3460`. Adds `PptFidelityInspector`.
   - `tests/` — Five xUnit test suites: `BoldMigrate.Core.Tests`, `BoldMigrate.Engine.Tests`, `BoldMigrate.Api.Tests` (`net10.0`), plus `BoldMigrate.Crystal.Engine.Tests` and `BoldMigrate.Crystal.Worker.Tests` (`net48`).
 - `data/compatibility-rules.json` — Runtime compatibility rules (`CF-*` and Crystal `CR-*`) loaded by `CompatibilityRulesLoader`.
 - `docs/` — Authoritative documentation (`application-spec.md`, `api-reference.md`, `deployment-and-operations.md`, `developer-guide.md`, `desktop-app-and-packaging-spec.md`, `decisions/` — ADR-001 … ADR-009).
@@ -25,12 +25,8 @@ This file defines the workspace architecture, build/test commands, invariants, a
 
 ```powershell
 # Build full solution (.NET 10, netstandard2.0, net8.0 tools, x64 net48 Crystal worker/tools,
-# and the net10.0 Word/PowerPoint converter workers)
+# and auto-built net10.0 Word/PowerPoint isolated plugin libraries under office-workers/)
 dotnet build BoldMigrate.slnx
-
-# Build the Office converter workers on their own (they link converters/ sources in place)
-dotnet build src/BoldMigrate.Workers.Word/BoldMigrate.Workers.Word.csproj --configuration Release
-dotnet build src/BoldMigrate.Workers.Ppt/BoldMigrate.Workers.Ppt.csproj --configuration Release
 
 # Build x86 Crystal worker & tools on Windows (for 32-bit SAP CRRuntime parity)
 dotnet build src/BoldMigrate.Workers.Crystal/BoldMigrate.Workers.Crystal.csproj --configuration Release -p:Platform=x86
@@ -65,7 +61,7 @@ Before concluding any code change, run `dotnet test` and confirm zero failures a
    - AI restructure (ADR-008) edits a **candidate**, never the staged RDL: the model returns edits that `RdlEditApplier` applies with a parser and checks (queries/data sources unchanged, no unknown field, no duplicate name), connection strings are withheld from what is sent, and only an operator's Accept replaces the staged RDL, keeping the original for Revert. It never rewrites the fidelity ledger or conversion rate.
 10. **Evidence Is Measured or Absent, Never Zero (ADR-006):** A metric a conversion tier did not measure is recorded as absent (`DesignImageScore = -1`), never as a passing or failing number. The default proving selection MUST keep its random control sample of clean reports, seeded from the run id — without it, "clean in pass A" is only what pass A said about itself. ADR-004's one-report-per-worker rule stands: do not make a worker outlive its report without the benchmark in ADR-006.
 11. **Embedded Data Sources Bind by Name, Never by Rewrite:** A report-level connection with stored credentials is bound to a server-side data source through `dsMappings` (`{Name = <RDL DataSource Name>, DataSourceName = <server name>}`), so the uploaded RDL is byte-for-byte what was staged and the password stays in the vault and on the server. Credentials are keyed `EmbeddedDataSourceScanner.CredentialKey(reportId, dataSourceName)`. `EmbeddedDataSourceScanner.Read` returns the **raw** connection string for the upload's use — call `.Redacted()` before it reaches a response, a log or a screen. An embedded connection with no stored credentials MUST be left exactly as it was.
-12. **Converter Sources Are Linked, Not Copied (ADR-007):** `src/BoldMigrate.Workers.Word` and `src/BoldMigrate.Workers.Ppt` compile `converters/word-to-rdl/` and `converters/ppt-to-rdl/` sources via `<Compile Include .. Link=..>`. Never copy those sources into `src/`, and keep any edit to a converter file guarded (e.g. `#if NETFRAMEWORK`) so each converter's own build stays unchanged. Never touch either converter's `Assemblies/`, `Properties/`, or `PPTRDLConverter/Uploads/`.
+12. **Isolated Office Converter Plugins (No Separate Office `.exe`s):** `src/BoldMigrate.Workers.Word` and `src/BoldMigrate.Workers.Ppt` compile as `net10.0` class libraries (`OutputType=Library`, built automatically via `BoldMigrate.Api.csproj` into `office-workers/word/` and `office-workers/ppt/`) and are loaded in-process through `OfficePluginLoadContext` (`AssemblyLoadContext`) so Syncfusion `16.x`, Syncfusion `28.2.3`, and `BoldReports.AspNet.Core` `15.1.17` never share default load-context assemblies. Keep both plugins isolated in separate subdirectories and never leak their `BoldReports.WPF`/`Syncfusion` references into `BoldMigrate.Api` or `BoldMigrate.Engine`.
 13. **Converted Sources Share One Path:** Branch on `SourceKind.IsConverted()` (server) / `isConvertedRun()` (SPA) for behaviour common to Crystal, Word and PowerPoint runs — fidelity ledger, reclassify, export package, no URL shim or delta sync. Reserve `IsCrystal()` / `isCrystalRun()` for Crystal-only artifacts (design/preview proof pairs, Crystal evidence, preflight).
 
 ## 4. Workspace Skills & Specialist Agents

@@ -222,7 +222,7 @@ Nothing in the base install is rebuilt to enable Crystal. That is the point of d
 ## 7. Build & Packaging
 
 1. **Version and copyright** from a single `AssemblyInfo.cs` consumed by `Directory.Build.props`, as the Designer does.
-2. **Build order:** `BoldMigrate.Workers.Word` and `BoldMigrate.Workers.Ppt` (Release) → `BoldMigrate.Desktop` (Release, self-contained). The existing `CopyOfficeWorkersIfBuilt` target already stages the workers into `office-workers\word` and `office-workers\ppt`; `CopyCrystalWorkerIfBuilt` stays a no-op because the `net48` projects are not built.
+2. **Single build:** Building or publishing `BoldMigrate.Desktop` (or `BoldMigrate.Api`) automatically builds the isolated `BoldMigrate.Workers.Word` and `BoldMigrate.Workers.Ppt` libraries and stages their assemblies (with no separate `.exe`s) into `office-workers\word` and `office-workers\ppt`. `CopyCrystalWorkerIfBuilt` stages `crystal-worker\` only when the `net48` Crystal worker has been built locally.
 3. **Playwright Chromium** pre-installed into the output so the MSI carries it and the first run needs no download. `RenderValidationEngine` keeps its auto-install fallback for the console and container paths.
 4. **Strong-name signing** of app assemblies in Release, then Authenticode signing of the MSI.
 5. **MSI authoring** by the build team, reusing the Report Designer installer's license-prompt mechanism driven by `ExtensionsInfo.xml`.

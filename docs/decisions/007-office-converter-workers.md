@@ -1,7 +1,7 @@
 # ADR-007: Out-of-Process `net10.0` Word and PowerPoint Converter Workers with Linked Converter Sources
 
 ## Status
-Accepted (Implemented under `src/BoldMigrate.Workers.Word/`, `src/BoldMigrate.Workers.Ppt/`, `src/BoldMigrate.Workers.Office.Shared/`, and `src/BoldMigrate.Engine/Conversion/Office*.cs`)
+Updated — Originally implemented as separate `--worker` executables linked against `converters/`, now consolidated into `src/BoldMigrate.Workers.Word/`, `src/BoldMigrate.Workers.Ppt/`, `src/BoldMigrate.Workers.Office.Shared/`, and `src/BoldMigrate.Engine/Conversion/OfficePluginLoadContext.cs` as isolated in-process `AssemblyLoadContext` class libraries (and `converters/` was removed).
 
 ## Date
 2026-12-04

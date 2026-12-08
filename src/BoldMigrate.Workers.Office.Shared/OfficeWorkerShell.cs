@@ -1,106 +1,46 @@
 using System.Diagnostics;
-using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using BoldMigrate.Workers.Protocol;
 
 namespace BoldMigrate.Workers.Office;
 
 /// <summary>
-/// Shared stdin/stdout JSON protocol host for the Word and PowerPoint converter workers.
-/// Stdout carries newline-delimited <see cref="OfficeWorkerEvent"/> frames and nothing else;
-/// every other console write is redirected to stderr so the protocol stream stays parseable.
+/// Shared execution shell for the Word and PowerPoint RDL converter plugins.
+/// Validates requests, drives fidelity inspection and conversion, computes rate/verdict metrics,
+/// and streams <see cref="OfficeWorkerEvent"/> notifications without mutating process-wide console streams.
 /// </summary>
 internal static class OfficeWorkerShell
 {
-    internal static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        WriteIndented = false
-    };
-
-    /// <summary>
-    /// Runs the worker. Returns 0 whenever a protocol result frame was emitted (including
-    /// failures, which are reported in the frame rather than through the exit code).
-    /// </summary>
-    internal static int Run(
-        string[] args,
+    internal static OfficeWorkerResultDto Execute(
+        OfficeWorkerRequest request,
         string workerName,
         string[] supportedExtensions,
-        Action<OfficeWorkerRequest, OfficeWorkerContext> convert)
+        Action<OfficeWorkerRequest, OfficeWorkerContext> convert,
+        Action<OfficeWorkerEvent>? onEvent = null)
     {
-        if (args is { Length: > 0 } && !args.Contains("--worker", StringComparer.OrdinalIgnoreCase))
-        {
-            Console.Error.WriteLine($"{workerName}: this executable is driven over the --worker stdin/stdout JSON protocol.");
-            return 2;
-        }
-
-        var protocolOut = Console.Out;
-        Console.InputEncoding = Encoding.UTF8;
-        Console.OutputEncoding = new UTF8Encoding(false);
-        Console.SetOut(Console.Error);
-
-        var writeGate = new object();
-        void Emit(OfficeWorkerEvent ev)
-        {
-            var line = JsonSerializer.Serialize(ev, JsonOptions);
-            lock (writeGate)
-            {
-                protocolOut.WriteLine(line);
-                protocolOut.Flush();
-            }
-        }
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(convert);
 
         var sw = Stopwatch.StartNew();
 
-        OfficeWorkerRequest? request;
-        try
-        {
-            var inputJson = Console.In.ReadToEnd().TrimStart('\uFEFF');
-            if (string.IsNullOrWhiteSpace(inputJson))
-            {
-                EmitFailure(Emit, OfficeErrorCodes.WorkerFault, "Empty worker request payload.", sw);
-                return 0;
-            }
-
-            request = JsonSerializer.Deserialize<OfficeWorkerRequest>(inputJson, JsonOptions);
-        }
-        catch (JsonException ex)
-        {
-            EmitFailure(Emit, OfficeErrorCodes.WorkerFault,
-                "Invalid worker request JSON: " + OfficeSecretRedactor.RedactSecrets(ex.Message), sw);
-            return 0;
-        }
-
-        if (request == null)
-        {
-            EmitFailure(Emit, OfficeErrorCodes.WorkerFault, "Worker request deserialized to null.", sw);
-            return 0;
-        }
+        void Emit(OfficeWorkerEvent ev) => onEvent?.Invoke(ev);
 
         if (string.Equals(request.Command, "probe", StringComparison.OrdinalIgnoreCase))
         {
-            Emit(new OfficeWorkerEvent
+            var probeResult = new OfficeWorkerResultDto
             {
-                Type = "result",
-                Result = new OfficeWorkerResultDto
-                {
-                    Outcome = "Converted",
-                    Verdict = "ACCEPTED",
-                    Summary = $"{workerName} is available. Supported source formats: {string.Join(", ", supportedExtensions)}.",
-                    DurationMs = sw.ElapsedMilliseconds
-                }
-            });
-            return 0;
+                Outcome = "Converted",
+                Verdict = "ACCEPTED",
+                Summary = $"{workerName} is available. Supported source formats: {string.Join(", ", supportedExtensions)}.",
+                DurationMs = sw.ElapsedMilliseconds
+            };
+            Emit(new OfficeWorkerEvent { Type = "result", Result = probeResult });
+            return probeResult;
         }
 
         var validationError = ValidateRequest(request, supportedExtensions);
         if (validationError != null)
         {
-            EmitFailure(Emit, OfficeErrorCodes.UnreadableSource, validationError, sw);
-            return 0;
+            return EmitFailure(Emit, OfficeErrorCodes.UnreadableSource, validationError, sw);
         }
 
         var context = new OfficeWorkerContext(Emit);
@@ -113,9 +53,12 @@ internal static class OfficeWorkerShell
         }
         catch (Exception ex)
         {
-            EmitFailure(Emit, OfficeErrorCodes.WorkerFault,
-                $"{workerName} failed: " + OfficeSecretRedactor.RedactSecrets(ex.Message), sw, context);
-            return 0;
+            return EmitFailure(
+                Emit,
+                OfficeErrorCodes.WorkerFault,
+                $"{workerName} failed: " + OfficeSecretRedactor.RedactSecrets(ex.Message),
+                sw,
+                context);
         }
 
         var confirmedOutputs = context.Outputs
@@ -124,13 +67,17 @@ internal static class OfficeWorkerShell
 
         if (confirmedOutputs.Count == 0)
         {
-            EmitFailure(Emit, OfficeErrorCodes.NoOutput,
-                "The converter did not produce an RDL definition for this document.", sw, context);
-            return 0;
+            return EmitFailure(
+                Emit,
+                OfficeErrorCodes.NoOutput,
+                "The converter did not produce an RDL definition for this document.",
+                sw,
+                context);
         }
 
-        Emit(new OfficeWorkerEvent { Type = "result", Result = BuildResult(context, confirmedOutputs, sw) });
-        return 0;
+        var result = BuildResult(context, confirmedOutputs, sw);
+        Emit(new OfficeWorkerEvent { Type = "result", Result = result });
+        return result;
     }
 
     private static string? ValidateRequest(OfficeWorkerRequest request, string[] supportedExtensions)
@@ -143,7 +90,7 @@ internal static class OfficeWorkerShell
         var ext = Path.GetExtension(request.InputPath);
         if (!supportedExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
         {
-            return $"'{ext}' is not a source format this worker converts ({string.Join(", ", supportedExtensions)}).";
+            return $"'{ext}' is not a source format this converter handles ({string.Join(", ", supportedExtensions)}).";
         }
 
         if (string.IsNullOrWhiteSpace(request.OutputRoot) || !Path.IsPathRooted(request.OutputRoot))
@@ -221,7 +168,7 @@ internal static class OfficeWorkerShell
         };
     }
 
-    private static void EmitFailure(
+    private static OfficeWorkerResultDto EmitFailure(
         Action<OfficeWorkerEvent> emit,
         string code,
         string message,
@@ -230,19 +177,18 @@ internal static class OfficeWorkerShell
     {
         var safe = OfficeSecretRedactor.RedactSecrets(message);
         emit(new OfficeWorkerEvent { Type = "error", Code = code, Level = "Error", Message = safe });
-        emit(new OfficeWorkerEvent
+
+        var result = new OfficeWorkerResultDto
         {
-            Type = "result",
-            Result = new OfficeWorkerResultDto
-            {
-                Outcome = "Failed",
-                Verdict = "FAILED",
-                Summary = safe,
-                BlockReasonCode = code,
-                Reasons = new List<string> { safe },
-                Outputs = context?.Outputs ?? new List<string>(),
-                DurationMs = sw.ElapsedMilliseconds
-            }
-        });
+            Outcome = "Failed",
+            Verdict = "FAILED",
+            Summary = safe,
+            BlockReasonCode = code,
+            Reasons = new List<string> { safe },
+            Outputs = context?.Outputs ?? new List<string>(),
+            DurationMs = sw.ElapsedMilliseconds
+        };
+        emit(new OfficeWorkerEvent { Type = "result", Result = result });
+        return result;
     }
 }

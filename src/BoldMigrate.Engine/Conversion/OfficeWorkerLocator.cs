@@ -3,7 +3,7 @@ using BoldMigrate.Core.Enums;
 namespace BoldMigrate.Engine.Conversion;
 
 /// <summary>
-/// Resolved locations of the out-of-process Office converter worker executables.
+/// Resolved locations of the isolated Office converter plugin assemblies.
 /// </summary>
 public sealed record OfficeWorkerPaths(
     string? WordExePath,
@@ -15,19 +15,15 @@ public sealed record OfficeWorkerPaths(
 }
 
 /// <summary>
-/// Locates the out-of-process net10.0 Word and PowerPoint converter worker executables.
-/// Mirrors <see cref="CrystalWorkerLocator"/> so deployment layout stays consistent across
-/// every converter Bold Migrate shells out to.
+/// Locates the isolated <c>net10.0</c> Word and PowerPoint converter plugin assemblies
+/// (<c>BoldMigrate.Workers.Word.dll</c> and <c>BoldMigrate.Workers.Ppt.dll</c>) loaded
+/// in-process via <see cref="OfficePluginLoadContext"/>.
 /// </summary>
 public class OfficeWorkerLocator
 {
     public const string WorkerDirEnvVar = "BOLDMIGRATE_OFFICE_WORKER_DIR";
-    public const string WordExecutableName = "BoldMigrate.Workers.Word.exe";
-    public const string PptExecutableName = "BoldMigrate.Workers.Ppt.exe";
-    private const string WordHostName = "BoldMigrate.Workers.Word";
-    private const string PptHostName = "BoldMigrate.Workers.Ppt";
-    private const string WordDllName = "BoldMigrate.Workers.Word.dll";
-    private const string PptDllName = "BoldMigrate.Workers.Ppt.dll";
+    public const string WordExecutableName = "BoldMigrate.Workers.Word.dll";
+    public const string PptExecutableName = "BoldMigrate.Workers.Ppt.dll";
 
     private readonly string? _explicitWorkerDirectory;
 
@@ -38,8 +34,8 @@ public class OfficeWorkerLocator
 
     public virtual OfficeWorkerPaths? Locate()
     {
-        string? wordExe = null;
-        string? pptExe = null;
+        string? wordPlugin = null;
+        string? pptPlugin = null;
         string? directory = null;
         string? source = null;
 
@@ -50,44 +46,44 @@ public class OfficeWorkerLocator
                 continue;
             }
 
-            if (wordExe == null)
+            if (wordPlugin == null)
             {
-                var candidate = ProbeWorkerExecutable(dir, WordExecutableName, WordHostName, WordDllName);
+                var candidate = ProbePluginAssembly(dir, WordExecutableName);
                 if (candidate != null)
                 {
-                    wordExe = candidate;
+                    wordPlugin = candidate;
                     directory ??= Path.GetFullPath(dir);
                     source ??= discoverySource;
                 }
             }
 
-            if (pptExe == null)
+            if (pptPlugin == null)
             {
-                var candidate = ProbeWorkerExecutable(dir, PptExecutableName, PptHostName, PptDllName);
+                var candidate = ProbePluginAssembly(dir, PptExecutableName);
                 if (candidate != null)
                 {
-                    pptExe = candidate;
+                    pptPlugin = candidate;
                     directory ??= Path.GetFullPath(dir);
                     source ??= discoverySource;
                 }
             }
 
-            if (wordExe != null && pptExe != null)
+            if (wordPlugin != null && pptPlugin != null)
             {
                 break;
             }
         }
 
-        if (wordExe == null && pptExe == null)
+        if (wordPlugin == null && pptPlugin == null)
         {
             return null;
         }
 
-        return new OfficeWorkerPaths(wordExe, pptExe, directory ?? AppContext.BaseDirectory, source ?? "Unknown");
+        return new OfficeWorkerPaths(wordPlugin, pptPlugin, directory ?? AppContext.BaseDirectory, source ?? "Unknown");
     }
 
     /// <summary>
-    /// Picks the worker executable that converts the given source kind.
+    /// Picks the plugin assembly path that converts the given source kind.
     /// </summary>
     public static string? ResolveExecutable(OfficeWorkerPaths? paths, SourceKind sourceKind) => sourceKind switch
     {
@@ -96,22 +92,10 @@ public class OfficeWorkerLocator
         _ => null
     };
 
-    private static string? ProbeWorkerExecutable(string dir, string exeName, string hostName, string dllName)
+    private static string? ProbePluginAssembly(string dir, string dllName)
     {
-        string[] candidates = OperatingSystem.IsWindows()
-            ? [exeName, hostName, dllName]
-            : [hostName, exeName, dllName];
-
-        foreach (var name in candidates)
-        {
-            var full = Path.Combine(dir, name);
-            if (File.Exists(full))
-            {
-                return full;
-            }
-        }
-
-        return null;
+        var full = Path.Combine(dir, dllName);
+        return File.Exists(full) ? full : null;
     }
 
     private IEnumerable<(string Directory, string Source)> EnumerateCandidateDirectories()

@@ -1,34 +1,37 @@
 using System.Collections.Concurrent;
 
 /// <summary>
-/// Diagnostics sink for the vendored <c>converters/word-to-rdl</c> conversion sources, which log
-/// through a global <c>LoggerManager</c>. The original web app routed these to log4net files; inside
-/// the Bold Migrate worker they are captured so the host can surface the real failure reason, and
-/// mirrored to stderr (never stdout, which carries the JSON protocol).
+/// Thread-safe, per-conversion diagnostics sink for the Word -> RDL conversion core
+/// (<c>LoggerManager</c>). Uses an <see cref="AsyncLocal{T}"/> scope so concurrent Word conversions
+/// inside the same isolated load context never mix log messages or last-error state.
 /// </summary>
 internal static class LoggerManager
 {
-    private static readonly ConcurrentQueue<string> Captured = new();
+    private static readonly AsyncLocal<LogScope?> CurrentScope = new();
 
-    /// <summary>Messages captured since the last <see cref="Reset"/>, oldest first.</summary>
-    internal static IReadOnlyList<string> Messages => Captured.ToArray();
-
-    /// <summary>The most recent error message, or null when none was logged.</summary>
-    internal static string? LastError { get; private set; }
-
-    internal static void Reset()
+    internal static IDisposable BeginScope()
     {
-        while (Captured.TryDequeue(out _))
-        {
-        }
-
-        LastError = null;
+        var prior = CurrentScope.Value;
+        var next = new LogScope(prior);
+        CurrentScope.Value = next;
+        return next;
     }
+
+    /// <summary>Messages captured inside the current conversion scope, oldest first.</summary>
+    internal static IReadOnlyList<string> Messages => CurrentScope.Value?.Messages ?? Array.Empty<string>();
+
+    /// <summary>The most recent error message in the current scope, or null when none was logged.</summary>
+    internal static string? LastError => CurrentScope.Value?.LastError;
 
     public static void LogError(string error)
     {
-        LastError = error;
-        Write("ERROR", error);
+        if (string.IsNullOrWhiteSpace(error))
+        {
+            return;
+        }
+
+        var safe = BoldMigrate.Workers.Office.OfficeSecretRedactor.RedactSecrets(error);
+        CurrentScope.Value?.Add("ERROR", safe, isError: true);
     }
 
     public static void LogWarn(string warn) => Write("WARN", warn);
@@ -43,8 +46,34 @@ internal static class LoggerManager
         }
 
         var safe = BoldMigrate.Workers.Office.OfficeSecretRedactor.RedactSecrets(message);
-        var line = $"[{level}] {safe}";
-        Captured.Enqueue(line);
-        Console.Error.WriteLine(line);
+        CurrentScope.Value?.Add(level, safe, isError: false);
+    }
+
+    private sealed class LogScope : IDisposable
+    {
+        private readonly LogScope? _prior;
+        private readonly ConcurrentQueue<string> _captured = new();
+
+        public LogScope(LogScope? prior) => _prior = prior;
+
+        public string? LastError { get; private set; }
+        public IReadOnlyList<string> Messages => _captured.ToArray();
+
+        public void Add(string level, string safeMessage, bool isError)
+        {
+            if (isError)
+            {
+                LastError = safeMessage;
+            }
+            _captured.Enqueue($"[{level}] {safeMessage}");
+        }
+
+        public void Dispose()
+        {
+            if (CurrentScope.Value == this)
+            {
+                CurrentScope.Value = _prior;
+            }
+        }
     }
 }

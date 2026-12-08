@@ -108,9 +108,9 @@ flowchart LR
 | `src/BoldMigrate.Crystal.Tools/BoldRender/` | `net48` (`x64`/`x86`) | WPF + Syncfusion `20.2.0.36` + `BoldReports.WPF.dll` tool that validates RDL expressions and renders Bold preview PDFs/PNGs (`BoldRender.exe`). |
 | `src/BoldMigrate.Crystal.Tools/BoldDesignerHost/` | `net8.0` | Headless Edge/Chrome local Bold Reports `15.1.12` Designer & Viewer snapshot host (`BoldDesignerHost.exe`). |
 | `src/BoldMigrate.Crystal.Tools/AiAssistant/` | `net8.0` | Optional Anthropic SDK `13.3.0` repair CLI (`RptToRdlAi.exe`), active only when `Conversion.AiEnabled = true`. |
-| `src/BoldMigrate.Workers.Office.Shared/` | source-only | Shared Office worker shell linked into both Office workers (`OfficeWorkerShell`, `OfficeWorkerContext`, `OfficeMapStatus`/`OfficeErrorCodes`, `OfficeSecretRedactor`). No `.csproj`. |
-| `BoldMigrate.Workers.Word` | `net10.0` | Out-of-process Word worker (`BoldMigrate.Workers.Word.exe` / Linux apphost, `--worker`). Links `converters/word-to-rdl/web/RDLHelper.cs` and `WordToRdlConverter.cs` in place; references prebuilt `Syncfusion.*` `16.1200.x` / `BoldReports.Wpf` `5.3460` DLLs in `converters/word-to-rdl/Assemblies/` plus `SkiaSharp` `2.88.8` and `SkiaSharp.NativeAssets.Linux`. Adds `LoggerManager` (log4net shim) and `WordFidelityInspector`. |
-| `BoldMigrate.Workers.Ppt` | `net10.0` | Out-of-process PowerPoint worker (`BoldMigrate.Workers.Ppt.exe` / Linux apphost, `--worker`). Links `converters/ppt-to-rdl/PPTRDLConverter/{PresentationToRdlConverter,RDLHelper,RectangleF}.cs` in place; references `Syncfusion.Presentation.Net.Core` / `PresentationRenderer.Net.Core` / `XlsIO.Net.Core` `28.2.3`, `BitMiracle.LibTiff.NET` `2.4.649`, `SkiaSharp.NativeAssets.Linux`, `HarfBuzzSharp.NativeAssets.Linux`, and `BoldReports.WPF.dll`. Adds `PptFidelityInspector`. |
+| `src/BoldMigrate.Workers.Office.Shared/` | source-only | Shared Office plugin shell linked into both Office plugins (`OfficeWorkerShell`, `OfficeWorkerContext`, `OfficeMapStatus`/`OfficeErrorCodes`, `OfficeSecretRedactor`). No `.csproj`. |
+| `BoldMigrate.Workers.Word` | `net10.0` | Isolated Word plugin library (`BoldMigrate.Workers.Word.dll`, `WordConverterPlugin : IOfficeConverterPlugin`). Owns migrated `Converter/RDLHelper.cs`, `WordToRdlConverter.cs`, and prebuilt `Assemblies/` (`Syncfusion.*` `16.1200.x` / `BoldReports.WPF` `5.3460`), plus `SkiaSharp` `2.88.8`. Adds `LoggerManager` (`AsyncLocal`) and `WordFidelityInspector`. |
+| `BoldMigrate.Workers.Ppt` | `net10.0` | Isolated PowerPoint plugin library (`BoldMigrate.Workers.Ppt.dll`, `PptConverterPlugin : IOfficeConverterPlugin`). Owns migrated `Converter/{PresentationToRdlConverter,RDLHelper,RectangleF}.cs`; references Syncfusion `28.2.3` `.NET Core` packages, `BitMiracle.LibTiff.NET` `2.4.649`, `SkiaSharp.NativeAssets.Linux`, `HarfBuzzSharp.NativeAssets.Linux`, and `BoldReports.WPF.dll`. Adds `PptFidelityInspector`. |
 | `tests/` (5 suites) | `net10.0` & `net48` | `BoldMigrate.Core.Tests`, `BoldMigrate.Engine.Tests`, `BoldMigrate.Api.Tests` (`net10.0`), plus `BoldMigrate.Crystal.Engine.Tests` and `BoldMigrate.Crystal.Worker.Tests` (`net48`). |
 
 ---
@@ -126,8 +126,8 @@ flowchart LR
 | `LocalRdlFolder` (`2`) | `CanListFolders \| CanReportModifiedUtc` (`33`) | `Rdl`, `Rds`, `Rsds`, `Rsd` | Local folder ingestion. |
 | `CrystalFolder` (`3`) | `CanListFolders \| CanReportModifiedUtc` (`33`) | `Rpt` | Local directory scan via `CrystalFolderSourceAdapter` (validates path via `LocalFolderGuard` and `.rpt` header via `CrystalOleValidator`). |
 | `CrystalUpload` (`4`) | `None` (`0`) | `Rpt` | Direct browser `.rpt` upload (`POST .../crystal/upload`), max 50 MB per file / 200 MB per batch. |
-| `PowerPointUpload` (`5`) | `None` (`0`) | `Pptx` (`7`) | Direct browser `.pptx` / `.ppt` / `.pptm` upload (`POST .../office/upload?sourceKind=PowerPointUpload`), max 100 MB per file / 400 MB per batch. Converted out-of-process by `BoldMigrate.Workers.Ppt.exe`. |
-| `WordUpload` (`6`) | `None` (`0`) | `Docx` (`8`) | Direct browser `.docx` / `.doc` / `.docm` / `.rtf` upload (`POST .../office/upload?sourceKind=WordUpload`), same size limits. Converted out-of-process by `BoldMigrate.Workers.Word.exe`. |
+| `PowerPointUpload` (`5`) | `None` (`0`) | `Pptx` (`7`) | Direct browser `.pptx` / `.ppt` / `.pptm` upload (`POST .../office/upload?sourceKind=PowerPointUpload`), max 100 MB per file / 400 MB per batch. Converted in-process by `BoldMigrate.Workers.Ppt.dll` inside `OfficePluginLoadContext`. |
+| `WordUpload` (`6`) | `None` (`0`) | `Docx` (`8`) | Direct browser `.docx` / `.doc` / `.docm` / `.rtf` upload (`POST .../office/upload?sourceKind=WordUpload`), same size limits. Converted in-process by `BoldMigrate.Workers.Word.dll` inside `OfficePluginLoadContext`. |
 
 `SourceKindExtensions` groups these: `IsCrystal()` covers `CrystalFolder`/`CrystalUpload`, `IsOffice()` covers `WordUpload`/`PowerPointUpload`, and `IsConverted()` is their union — the predicate used wherever behaviour belongs to any converter-produced run (fidelity ledger, reclassify, export package, no URL shim or delta sync).
 
@@ -179,7 +179,7 @@ Office documents reach Step 2 through the same catalog, ledger and state machine
 `ConvertOfficeRunAsync(...)` sets `RunStatus.Converting` and converts up to `Conversion.MaxParallel` documents concurrently (`0` = auto `Math.Clamp(ProcessorCount / 2, 2..8)`, explicit `1..16`), bounded by `Conversion.TimeoutSeconds`. For each document it:
 
 1. Transitions the record to `Converting` via `ReportStateMachine`.
-2. Spawns `BoldMigrate.Workers.Word` or `BoldMigrate.Workers.Ppt` (`OfficeWorkerLocator` resolving Windows `.exe`, Linux extensionless apphost, or `.dll` fallback via `dotnet <worker.dll> --worker` in `OfficeWorkerClient`) with an `OfficeWorkerRequest` naming a per-document output root under `office-out/<catalogItemId>`.
+2. Invokes `BoldMigrate.Workers.Word.dll` or `BoldMigrate.Workers.Ppt.dll` inside an isolated `OfficePluginLoadContext` (`AssemblyLoadContext`) via `OfficeWorkerLocator` and `OfficeWorkerClient`, passing an `OfficeWorkerRequest` naming a per-document output root under `office-out/<catalogItemId>`.
 3. Streams `OfficeWorkerEvent` frames (`phase`, `log`, `finding`, `result`, `error`), redacting every message with `Redactor.RedactSecrets(...)`.
 4. Persists the worker's findings as `FidelityFinding` rows and rolls them up onto the record (`FidelityMapped`/`Approximated`/`NoEquivalent`/`Unmapped`/`NotApplicable`, `ConversionVerdict`, `ConversionRate`, `MappingRate`).
 5. Stages the produced RDL (original under `StageOriginalAsync`, rewritten under `StageFileAsync`) after running it through `TransformEngine.TransformAndClassify`.
@@ -190,16 +190,16 @@ Each worker walks its own document model before conversion so Step 2 has somethi
 
 | Worker | Walks | `Mapped` | `Approximated` | `NoEquivalent` | `NotApplicable` |
 |---|---|---|---|---|---|
-| `BoldMigrate.Workers.Word.exe` (`WordFidelityInspector`) | `WordDocument.Sections`, `HeadersFooters`, `ICompositeEntity.ChildEntities` | Table, Picture, TextBox, Hyperlink | AutoShape, Shape, GroupShape, Chart, Field | Form fields, `OleObject`, Footnote, `WMath` | Comment, `BookmarkStart` |
-| `BoldMigrate.Workers.Ppt.exe` (`PptFidelityInspector`) | `IPresentation.Slides`, `IShapes` (recursing into `IGroupShape`) | Slide, Picture, Table, TextBox | AutoShape, Chart, SmartArt | Animation / Transition (only when `SlideTransition.TransitionEffect != None`), embedded media | Slide notes |
+| `BoldMigrate.Workers.Word.dll` (`WordFidelityInspector`) | `WordDocument.Sections`, `HeadersFooters`, `ICompositeEntity.ChildEntities` | Table, Picture, TextBox, Hyperlink | AutoShape, Shape, GroupShape, Chart, Field | Form fields, `OleObject`, Footnote, `WMath` | Comment, `BookmarkStart` |
+| `BoldMigrate.Workers.Ppt.dll` (`PptFidelityInspector`) | `IPresentation.Slides`, `IShapes` (recursing into `IGroupShape`) | Slide, Picture, Table, TextBox | AutoShape, Chart, SmartArt | Animation / Transition (only when `SlideTransition.TransitionEffect != None`), embedded media | Slide notes |
 
 ### Error Codes
 | Code | Raised when |
 |---|---|
 | `OFC-001` | The uploaded bytes are not a readable document of the claimed type (renamed, corrupt, or password-protected), or the staged source has gone missing. |
-| `OFC-002` | The worker finished but produced no RDL definition. |
-| `OFC-003` | The worker process faulted, timed out, or exited unexpectedly. |
-| `OFC-004` | No `BoldMigrate.Workers.Word.exe` / `BoldMigrate.Workers.Ppt.exe` was found (set `BOLDMIGRATE_OFFICE_WORKER_DIR` or deploy them to `<AppBase>/office-workers`). |
+| `OFC-002` | The converter finished but produced no RDL definition. |
+| `OFC-003` | The converter plugin faulted or timed out. |
+| `OFC-004` | No `BoldMigrate.Workers.Word.dll` / `BoldMigrate.Workers.Ppt.dll` was found (set `BOLDMIGRATE_OFFICE_WORKER_DIR` or deploy them to `<AppBase>/office-workers`). |
 
 Office runs have no renderable source: `RenderValidationEngine` returns early for `IsOffice()` runs, `GET .../screenshots/{reportId}/source.png` early-outs, and the Compare modal opens on the **Fidelity** tab with the Crystal-only design/preview/evidence tabs hidden.
 
