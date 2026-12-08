@@ -157,12 +157,12 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// The console's bridge to the things only the shell can do. Today that is one thing: the
-    /// Windows folder dialog, which replaces the in-app disk browser the web build has to use.
+    /// The console's bridge to the shell: what only the shell can do (the Windows folder dialog)
+    /// and what only the console knows (the run state the native status bar and Run menu show).
     ///
     /// Only the console runs in this WebView2, and it is already behind the session token, but the
-    /// bridge is deliberately narrow anyway: it returns a path the operator chose in a modal
-    /// dialog, and exposes no way to read, write or enumerate the disk without that choice.
+    /// bridge is deliberately narrow anyway: the one dialog it offers returns a path the operator
+    /// chose in a modal, and exposes no way to read, write or enumerate the disk without that choice.
     /// </summary>
     private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
@@ -178,19 +178,123 @@ public partial class MainWindow : Window
         }
 
         if (message.ValueKind != JsonValueKind.Object) return;
-        if (!message.TryGetProperty("id", out var idElement) ||
-            idElement.ValueKind != JsonValueKind.Number ||
-            !idElement.TryGetInt32(out var id))
+
+        switch (message.TryGetProperty("type", out var typeElement) ? typeElement.GetString() : null)
+        {
+            case "pickFolder":
+                // Only a request expecting an answer carries a correlation id.
+                if (message.TryGetProperty("id", out var idElement) &&
+                    idElement.ValueKind == JsonValueKind.Number &&
+                    idElement.TryGetInt32(out var id))
+                {
+                    PickFolder(id, message);
+                }
+                break;
+
+            case "status":
+                ApplyStatus(message);
+                break;
+
+            case "capabilities":
+                ApplyCapabilities(message);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Mirrors the console's run state into the native status bar, and enables the Run menu only
+    /// when there is a run to step through — a greyed-out menu says "not yet" where a live one that
+    /// does nothing would just look broken.
+    /// </summary>
+    private void ApplyStatus(JsonElement message)
+    {
+        var text = message.TryGetProperty("text", out var t) ? t.GetString() : null;
+        statusText.Text = string.IsNullOrWhiteSpace(text) ? "Ready" : text;
+
+        var activity = message.TryGetProperty("activity", out var a) ? a.GetString() : "ok";
+        statusDot.Fill = new System.Windows.Media.SolidColorBrush(activity switch
+        {
+            "busy" => System.Windows.Media.Color.FromRgb(0x25, 0x63, 0xEB),
+            "warn" => System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B),
+            _ => System.Windows.Media.Color.FromRgb(0x10, 0xB9, 0x81)
+        });
+
+        var inRun = message.TryGetProperty("inRun", out var r) && r.ValueKind == JsonValueKind.True;
+        miRun.IsEnabled = inRun;
+
+        // Resume follows hasRun, not inRun: on the hub the run is offered but not open.
+        miResumeRun.IsEnabled = message.TryGetProperty("hasRun", out var h) && h.ValueKind == JsonValueKind.True;
+
+        var activeStep = message.TryGetProperty("activeStep", out var s) ? s.GetString() : null;
+        miStep1.IsChecked = activeStep == "connections";
+        miStep2.IsChecked = activeStep == "assess";
+        miStep3.IsChecked = activeStep == "publish";
+    }
+
+    private void ApplyCapabilities(JsonElement message)
+    {
+        var version = message.TryGetProperty("version", out var v) ? v.GetString() : null;
+        statusVersion.Text = string.IsNullOrWhiteSpace(version) ? string.Empty : "v" + version;
+
+        if (message.TryGetProperty("installed", out var i) && i.TryGetInt32(out var installed) &&
+            message.TryGetProperty("total", out var n) && n.TryGetInt32(out var total))
+        {
+            statusConverters.Text = $"{installed} of {total} converters";
+        }
+    }
+
+    // ------------------------------------------------------------------ menu
+
+    /// <summary>
+    /// Every menu item that acts on the console carries its command id in Tag and goes through the
+    /// console's own BmDesktop.run, so the menu never reimplements what a command does.
+    /// </summary>
+    private async void OnMenuCommand(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.MenuItem { Tag: string command } ||
+            webView.CoreWebView2 == null)
         {
             return;
         }
 
-        var type = message.TryGetProperty("type", out var typeElement) ? typeElement.GetString() : null;
+        await webView.CoreWebView2.ExecuteScriptAsync(
+            $"window.BmDesktop && window.BmDesktop.run({JsonSerializer.Serialize(command)})");
+    }
 
-        if (type == "pickFolder")
+    private void OnOpenDataFolder(object sender, RoutedEventArgs e) => RevealFolder(_app?.Paths?.DataRoot);
+
+    private void OnOpenLogsFolder(object sender, RoutedEventArgs e) => RevealFolder(_app?.Paths?.LogsRoot);
+
+    private static void RevealFolder(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !System.IO.Directory.Exists(path)) return;
+
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
         {
-            PickFolder(id, message);
-        }
+            FileName = path,
+            UseShellExecute = true
+        });
+    }
+
+    private void OnExit(object sender, RoutedEventArgs e) => Close();
+
+    private void OnReload(object sender, RoutedEventArgs e) => webView.CoreWebView2?.Reload();
+
+    private void OnDevTools(object sender, RoutedEventArgs e) => webView.CoreWebView2?.OpenDevToolsWindow();
+
+    private void OnAbout(object sender, RoutedEventArgs e)
+    {
+        var version = string.IsNullOrWhiteSpace(statusVersion.Text) ? "" : statusVersion.Text + "\n";
+
+        MessageBox.Show(
+            "Bold Reports Migrate\n" +
+            version +
+            "\nMigrates SSRS and PBIRS report servers, local RDL folders, and converts Crystal " +
+            "Reports, Word and PowerPoint documents to RDL for Bold Reports.\n\n" +
+            $"Data folder: {_app?.Paths?.DataRoot}",
+            "About Bold Reports Migrate",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
     }
 
     private void PickFolder(int id, JsonElement message)
