@@ -485,6 +485,18 @@ function showWidgetUnavailable(host, kind) {
     </div>`;
 }
 
+/**
+ * What the viewer/designer title shows for a report. The widgets are opened by the server's report
+ * id (a GUID) when the report is on the destination, which is no use to read, so show the report's
+ * name and keep the id for the widget only.
+ */
+function reportDisplayName(reportId, reportPath) {
+  const rec = (typeof reportsCache !== "undefined" ? reportsCache : []).find(x => x.id === reportId);
+  if (rec?.name) return rec.name;
+  const looksLikeGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reportPath || "");
+  return looksLikeGuid ? "Report" : (reportPath || reportId);
+}
+
 async function openInteractiveViewer(reportId, reportPath, mode = "staged", useSampleData = null) {
   const valRec = validationSummaryCache?.reports?.find(x => x.reportId === reportId);
   const libRec = (reportsCache || []).find(x => x.id === reportId);
@@ -505,7 +517,7 @@ async function openInteractiveViewer(reportId, reportPath, mode = "staged", useS
 
   if (!modal || !host) return;
 
-  title.innerText = `Report Viewer — ${reportPath || reportId}`;
+  title.innerText = `Report Viewer — ${reportDisplayName(reportId, reportPath)}`;
   if (mode !== "staged") {
     pill.innerText = "Bold Reports Server";
     pill.className = "pill warn";
@@ -669,7 +681,13 @@ async function openInteractiveDesigner(reportId, reportPath, mode = "staged") {
   if (!modal || !host) return;
 
   const targetPath = reportPath || reportId;
-  title.innerText = `Report Designer — ${targetPath}`;
+  title.innerText = `Report Designer — ${reportDisplayName(reportId, targetPath)}`;
+  const subtitle = document.getElementById("interactive-designer-subtitle");
+  if (subtitle) {
+    subtitle.innerText = mode === "staged"
+      ? "Saves directly to staging and marks report for updated upload."
+      : "Saves directly to the Bold Reports Server.";
+  }
   pill.innerText = mode === "staged" ? "Local Staged Engine" : "Bold Reports Server";
   pill.className = mode === "staged" ? "pill ok" : "pill warn";
 

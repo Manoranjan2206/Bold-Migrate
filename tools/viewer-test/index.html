@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Bold Reports server viewer test</title>
+  <!-- Same widget version the migration utility ships (BoldReports.* 15.1.17). -->
+  <link href="https://cdn.boldreports.com/15.1.17/content/v2.0/tailwind-light/bold.report-viewer.min.css" rel="stylesheet" />
+  <style>
+    body { font: 14px/1.4 Segoe UI, sans-serif; margin: 0; background: #f6f7f9; color: #1c2430; }
+    header { padding: 12px 20px; background: #1c2430; color: #fff; }
+    header h1 { margin: 0; font-size: 16px; }
+    main { padding: 16px 20px; max-width: 1200px; }
+    fieldset { border: 1px solid #cfd5dd; background: #fff; border-radius: 6px; margin: 0 0 14px; padding: 12px 14px; }
+    legend { font-weight: 600; padding: 0 6px; }
+    label { display: block; margin: 8px 0 2px; font-weight: 600; font-size: 12px; }
+    input[type=text], input[type=password] { width: 100%; box-sizing: border-box; padding: 6px 8px; font: 13px Consolas, monospace; border: 1px solid #b9c1cc; border-radius: 4px; }
+    .row { display: flex; gap: 10px; }
+    .row > div { flex: 1; }
+    button { margin: 10px 8px 0 0; padding: 6px 14px; border: 0; border-radius: 4px; background: #2563eb; color: #fff; cursor: pointer; }
+    button.secondary { background: #64748b; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 10px; border-radius: 4px; overflow: auto; max-height: 220px; margin: 8px 0 0; font-size: 12px; white-space: pre-wrap; }
+    table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+    th, td { border-bottom: 1px solid #e3e7ec; padding: 4px 8px; text-align: left; }
+    tr.pick:hover { background: #eef4ff; cursor: pointer; }
+    #viewer { height: 620px; border: 1px solid #cfd5dd; background: #fff; }
+    .hint { color: #5b6675; font-size: 12px; margin: 4px 0 0; }
+    .ok { color: #15803d; } .bad { color: #b91c1c; }
+  </style>
+</head>
+<body>
+<header><h1>Bold Reports server viewer test (standalone, no migration utility involved)</h1></header>
+<main>
+  <fieldset>
+    <legend>1. Server</legend>
+    <label for="serverUrl">Server URL (as you open it in the browser)</label>
+    <input type="text" id="serverUrl" value="https://cloud.boldreports.com/reporting/site/b1159702" />
+    <p class="hint">With <code>/site/{name}</code> = on-premise (own report service). Without a site, e.g. <code>https://live-test.boldreports.com</code> = Cloud (service.boldreports.com).</p>
+    <div class="row">
+      <div><label>Report service URL (derived)</label><input type="text" id="serviceUrl" readonly /></div>
+      <div><label>Report server URL (derived)</label><input type="text" id="reportServerUrl" readonly /></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>2. Token</legend>
+    <label for="token">Access token (the value only, without "bearer ")</label>
+    <input type="password" id="token" autocomplete="off" />
+    <p class="hint">Paste one, or get one below. Nothing is stored or sent anywhere except to the server URL above.</p>
+    <div class="row">
+      <div><label for="email">User e-mail</label><input type="text" id="email" autocomplete="off" /></div>
+      <div><label for="password">Password</label><input type="password" id="password" autocomplete="off" /></div>
+    </div>
+    <button class="secondary" id="btnToken">Get token</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>3. Report</legend>
+    <button id="btnList">List reports on the server</button>
+    <p class="hint">Click a row to fill the id below. If the browser blocks this call (CORS), the table stays empty and the log says so: copy the report id from the server UI instead.</p>
+    <div id="list"></div>
+    <label for="reportPath">reportPath: report id (GUID) or /Category/Report</label>
+    <input type="text" id="reportPath" placeholder="e.g. 91f24bf1-e537-4488-b19f-b37f77481d00  or  /Sales/01_SalesPerformanceDashboard" />
+    <button id="btnOpen">Open in viewer</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Log</legend>
+    <pre id="log">Ready.</pre>
+  </fieldset>
+
+  <div id="viewer"></div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/common/bold.reports.common.min.js"></script>
+<script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/common/bold.reports.widgets.min.js"></script>
+<script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-viewer.min.js"></script>
+<script>
+  const $id = (x) => document.getElementById(x);
+  const log = (m, cls) => { const l = $id("log"); l.innerHTML += "\n" + (cls ? `<span class="${cls}">` : "") + String(m).replace(/</g, "&lt;") + (cls ? "</span>" : ""); l.scrollTop = l.scrollHeight; };
+
+  // Same rule as BoldEmbedEndpoints.cs in the migration utility: the URL shape decides.
+  function endpoints() {
+    const u = new URL($id("serverUrl").value.trim());
+    const origin = u.protocol + "//" + u.host;
+    const site = (u.pathname.match(/\/site\/([^/]+)/i) || [])[1];
+    return site
+      ? { origin, site, cloud: false, apiBase: `${origin}/reporting/api/site/${site}`,
+          service: `${origin}/reporting/reportservice/api/Viewer`, tokenUrl: `${origin}/reporting/api/site/${site}/token` }
+      : { origin, site: null, cloud: true, apiBase: `${origin}/reporting/api`,
+          service: "https://service.boldreports.com/api/Viewer", tokenUrl: `${origin}/reporting/api/token` };
+  }
+  function refresh() {
+    try { const e = endpoints(); $id("serviceUrl").value = e.service; $id("reportServerUrl").value = e.apiBase; }
+    catch { $id("serviceUrl").value = $id("reportServerUrl").value = "(invalid URL)"; }
+  }
+  $id("serverUrl").addEventListener("input", refresh); refresh();
+
+  $id("btnToken").onclick = async () => {
+    const e = endpoints();
+    log(`POST ${e.tokenUrl}`);
+    try {
+      const r = await fetch(e.tokenUrl, { method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ grant_type: "password", username: $id("email").value, password: $id("password").value }) });
+      const t = await r.text();
+      let j = null; try { j = JSON.parse(t); } catch {}
+      if (r.ok && j && j.access_token) { $id("token").value = j.access_token; log("Token received.", "ok"); }
+      else log(`HTTP ${r.status}: ${t.slice(0, 300)}`, "bad");
+    } catch (err) { log("Token request failed (likely CORS): " + err.message + ". Paste a token instead.", "bad"); }
+  };
+
+  $id("btnList").onclick = async () => {
+    const e = endpoints(), url = `${e.apiBase}/v1.0/items?ItemType=Report`;
+    log(`GET ${url}`);
+    try {
+      const r = await fetch(url, { headers: { Authorization: "Bearer " + $id("token").value.trim() } });
+      const t = await r.text();
+      if (!r.ok) { log(`HTTP ${r.status}: ${t.slice(0, 300)}`, "bad"); return; }
+      const j = JSON.parse(t), items = Array.isArray(j) ? j : (j.ApiResponse || j.Data || j.items || []);
+      log(`${items.length} report(s). Raw first item: ${JSON.stringify(items[0] || {}).slice(0, 400)}`, "ok");
+      $id("list").innerHTML = "<table><tr><th>Name</th><th>Category</th><th>Id</th></tr>" +
+        items.map(i => `<tr class="pick" data-id="${i.Id}" data-name="${(i.Name || "").replace(/"/g, "")}" data-cat="${(i.CategoryName || "").replace(/"/g, "")}">` +
+          `<td>${i.Name}</td><td>${i.CategoryName || "(none)"}</td><td>${i.Id}</td></tr>`).join("") + "</table>";
+      document.querySelectorAll("tr.pick").forEach(tr => tr.onclick = () => { $id("reportPath").value = tr.dataset.id; log(`Picked '${tr.dataset.name}' (category '${tr.dataset.cat || "none"}').`); });
+    } catch (err) { log("List failed (likely CORS): " + err.message, "bad"); }
+  };
+
+  $id("btnOpen").onclick = () => {
+    const e = endpoints(), token = $id("token").value.trim(), path = $id("reportPath").value.trim();
+    if (!token || !path) { log("Need a token and a report id/path.", "bad"); return; }
+    const opts = { reportServiceUrl: e.service, reportServerUrl: e.apiBase, serviceAuthorizationToken: "bearer " + token, reportPath: path };
+    log("boldReportViewer(" + JSON.stringify({ ...opts, serviceAuthorizationToken: "bearer ***" }) + ")");
+    try { $("#viewer").boldReportViewer("destroy"); } catch {}
+    $("#viewer").empty();
+    $("#viewer").boldReportViewer({
+      ...opts,
+      reportLoaded: () => log("reportLoaded: the viewer rendered the report.", "ok"),
+      ajaxError: (a) => log("ajaxError: " + JSON.stringify(a && (a.errorMessage || a.responseText || a.statusText || a)).slice(0, 500), "bad"),
+      reportError: (a) => log("reportError: " + JSON.stringify(a && (a.errorMessage || a.message || a)).slice(0, 500), "bad")
+    });
+  };
+</script>
+</body>
+</html>

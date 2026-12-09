@@ -54,6 +54,14 @@ public static class ReportStateMachine
         (ReportState.Approved, ReportState.Queued),
         (ReportState.Approved, ReportState.Uploading),
         (ReportState.Approved, ReportState.Validating),
+        // Upload is no longer gated on a passing validation: a report whose render check failed
+        // (typically because its data source is not reachable from the validation host) is still
+        // published, and the operator fixes the data source on the destination server. The
+        // validation result stays on record; only the state moves on.
+        (ReportState.Analysed, ReportState.Uploading),
+        (ReportState.AwaitingReview, ReportState.Uploading),
+        (ReportState.Flagged, ReportState.Uploading),
+        (ReportState.ValidationFailed, ReportState.Uploading),
         (ReportState.Uploading, ReportState.Uploaded),
         (ReportState.Uploading, ReportState.UploadFailed),
         (ReportState.UploadFailed, ReportState.Queued),
