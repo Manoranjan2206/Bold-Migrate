@@ -174,12 +174,13 @@ public sealed class SupportMailService
         return $"{(isTest ? "[TEST] " : string.Empty)}[Migrate {AppVersion}] {firstLine}{run}";
     }
 
-    private static string BuildBody(string description, string replyTo, Guid? runId, bool logDropped)
+    /// <param name="replyTo">The customer's address, or <c>null</c> when the mail is sent from their own mail program.</param>
+    public static string BuildBody(string description, string? replyTo, Guid? runId, bool logDropped)
     {
         var nl = Environment.NewLine;
         var body = Redactor.RedactSecrets(description) + nl + nl +
                    "--" + nl +
-                   $"Customer e-mail: {replyTo}" + nl +
+                   (replyTo != null ? $"Customer e-mail: {replyTo}" + nl : string.Empty) +
                    $"App version: {AppVersion}" + nl +
                    $"Run id: {(runId?.ToString() ?? "(none)")}" + nl +
                    "Attached: a redacted support bundle (.zip). Passwords, tokens and connection strings are removed.";

@@ -169,6 +169,8 @@ public static class BoldMigrateServer
         builder.Services.AddSingleton(new BoldMigrate.Engine.Support.SupportLogLocation(logsPath));
         builder.Services.AddSingleton<BoldMigrate.Engine.Support.ISupportMailSender, BoldMigrate.Engine.Support.SmtpSupportMailSender>();
         builder.Services.AddSingleton<BoldMigrate.Engine.Support.SupportMailService>();
+        builder.Services.AddSingleton<BoldMigrate.Engine.Support.ISupportMailClientLauncher, BoldMigrate.Engine.Support.WindowsMailClientLauncher>();
+        builder.Services.AddSingleton<BoldMigrate.Engine.Support.SupportMailClientService>();
         builder.Services.AddScoped<BoldMigrate.Engine.Support.SupportBundleBuilder>();
 
         builder.Services.AddScoped<DeltaSyncEngine>();

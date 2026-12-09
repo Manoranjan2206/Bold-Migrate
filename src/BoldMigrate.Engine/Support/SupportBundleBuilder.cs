@@ -118,7 +118,7 @@ public sealed class SupportBundleBuilder
         sb.AppendLine($"OS:             {RuntimeInformation.OSDescription}");
         sb.AppendLine($".NET:           {RuntimeInformation.FrameworkDescription}");
         sb.AppendLine($"Run id:         {(request.RunId?.ToString() ?? "(none)")}");
-        sb.AppendLine($"Reply to:       {request.ReplyTo}");
+        sb.AppendLine($"Reply to:       {(string.IsNullOrWhiteSpace(request.ReplyTo) ? "(the sender of this e-mail)" : request.ReplyTo)}");
         sb.AppendLine();
         sb.AppendLine("What happened");
         sb.AppendLine("-------------");

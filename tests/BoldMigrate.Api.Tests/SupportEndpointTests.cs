@@ -32,7 +32,22 @@ public class SupportEndpointTests
         }
     }
 
-    private static (BoldMigrateApiFactory Factory, HttpClient Client, RecordingSender Sender, IServiceProvider Services) Start()
+    private sealed class RecordingLauncher : ISupportMailClientLauncher
+    {
+        public List<MailClientDraft> Drafts { get; } = new();
+        public byte[]? ZipBytesAtLaunch { get; private set; }
+
+        public MailClientLaunchResult Launch(MailClientDraft draft)
+        {
+            Drafts.Add(draft);
+            // The zip must already be on disk when the mail program is opened.
+            ZipBytesAtLaunch = File.Exists(draft.AttachmentPath) ? File.ReadAllBytes(draft.AttachmentPath) : null;
+            return new MailClientLaunchResult("outlook", true, "ok");
+        }
+    }
+
+    private static (BoldMigrateApiFactory Factory, HttpClient Client, RecordingSender Sender, IServiceProvider Services) Start(
+        RecordingLauncher? launcher = null)
     {
         var sender = new RecordingSender();
         var factory = new BoldMigrateApiFactory();
@@ -40,6 +55,11 @@ public class SupportEndpointTests
         {
             s.RemoveAll<ISupportMailSender>();
             s.AddSingleton<ISupportMailSender>(sender);
+            if (launcher != null)
+            {
+                s.RemoveAll<ISupportMailClientLauncher>();
+                s.AddSingleton<ISupportMailClientLauncher>(launcher);
+            }
         }));
         var client = customized.CreateClient(new() { HandleCookies = false });
         // WithWebHostBuilder makes a second host, so the singletons to inspect are the customized one's.
@@ -240,6 +260,106 @@ public class SupportEndpointTests
 
         Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
         Assert.Empty(sender.Sent);
+    }
+
+    [Fact]
+    public async Task OpenMailBuildsARedactedZipAndHandsTheMailProgramADraftToSupport()
+    {
+        var launcher = new RecordingLauncher();
+        var (factory, client, sender, _) = Start(launcher);
+        using var _f = factory;
+        using var _c = client;
+
+        var res = await client.SendAsync(Post("/api/support/open-mail", new
+        {
+            description = "The viewer will not open. Connection Password=hunter2;",
+            includeRunDetails = false,
+            includeLog = false,
+            includeSettings = true,
+            // A request must never be able to choose the recipient.
+            to = "attacker@evil.test"
+        }));
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var payload = await res.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("hunter2", payload, StringComparison.Ordinal);
+        using var doc = JsonDocument.Parse(payload);
+        Assert.True(doc.RootElement.GetProperty("success").GetBoolean(), payload);
+        Assert.Equal("outlook", doc.RootElement.GetProperty("method").GetString());
+
+        var draft = Assert.Single(launcher.Drafts);
+        Assert.Equal("support@boldreports.com", draft.To);
+        Assert.DoesNotContain("hunter2", draft.Body);
+        Assert.Empty(sender.Sent); // no SMTP involved
+
+        Assert.NotNull(launcher.ZipBytesAtLaunch);
+        using var zip = new ZipArchive(new MemoryStream(launcher.ZipBytesAtLaunch!), ZipArchiveMode.Read);
+        foreach (var entry in zip.Entries)
+        {
+            using var reader = new StreamReader(entry.Open());
+            Assert.DoesNotContain("hunter2", await reader.ReadToEndAsync());
+        }
+        Assert.Contains(zip.Entries, e => e.FullName == "request.txt");
+        Assert.True(File.Exists(doc.RootElement.GetProperty("filePath").GetString()));
+    }
+
+    [Fact]
+    public async Task OpenMailNeedsNoSmtpAccountAndNoReplyAddress()
+    {
+        var launcher = new RecordingLauncher();
+        var (factory, client, _, services) = Start(launcher);
+        using var _f = factory;
+        using var _c = client;
+
+        Assert.Null(services.GetRequiredService<ICredentialStore>().GetSupportMailCredentials());
+
+        var res = await client.SendAsync(Post("/api/support/open-mail", new
+        {
+            description = "No SMTP here",
+            includeRunDetails = false,
+            includeLog = false,
+            includeSettings = false
+        }));
+
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        Assert.True(doc.RootElement.GetProperty("success").GetBoolean());
+        Assert.Single(launcher.Drafts);
+    }
+
+    [Fact]
+    public async Task OpenMailWithoutADescriptionOpensNothing()
+    {
+        var launcher = new RecordingLauncher();
+        var (factory, client, _, _) = Start(launcher);
+        using var _f = factory;
+        using var _c = client;
+
+        var res = await client.SendAsync(Post("/api/support/open-mail", new { description = "  " }));
+
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
+        Assert.Empty(launcher.Drafts);
+    }
+
+    [Fact]
+    public async Task ACrossSiteOpenMailWithoutTheCsrfHeaderIsRefused()
+    {
+        var launcher = new RecordingLauncher();
+        var (factory, client, _, _) = Start(launcher);
+        using var _f = factory;
+        using var _c = client;
+
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/support/open-mail")
+        {
+            Content = JsonContent.Create(new { description = "x" })
+        };
+        req.Headers.Add("Origin", "https://evil.example");
+        req.Headers.Add("Sec-Fetch-Site", "cross-site");
+
+        var res = await client.SendAsync(req);
+
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+        Assert.Empty(launcher.Drafts);
     }
 
     [Fact]

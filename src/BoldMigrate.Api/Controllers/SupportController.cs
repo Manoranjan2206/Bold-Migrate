@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Mail;
+using BoldMigrate.Core.Configuration;
 using BoldMigrate.Engine.Support;
 using BoldMigrate.Infrastructure.Credentials;
 using Microsoft.AspNetCore.Mvc;
@@ -18,18 +20,24 @@ public class SupportController : ControllerBase
 {
     private readonly ICredentialStore _credStore;
     private readonly SupportMailService _mail;
+    private readonly SupportMailClientService _mailClient;
     private readonly SupportBundleBuilder _bundles;
+    private readonly MigrationSettings _settings;
     private readonly ILogger<SupportController> _logger;
 
     public SupportController(
         ICredentialStore credStore,
         SupportMailService mail,
+        SupportMailClientService mailClient,
         SupportBundleBuilder bundles,
+        MigrationSettings settings,
         ILogger<SupportController> logger)
     {
         _credStore = credStore;
         _mail = mail;
+        _mailClient = mailClient;
         _bundles = bundles;
+        _settings = settings;
         _logger = logger;
     }
 
@@ -135,6 +143,70 @@ public class SupportController : ControllerBase
             attachmentBytes = bundle.Bytes.Length,
             logDropped = bundle.LogDropped
         });
+    }
+
+    /// <summary>
+    /// Opens a draft in the customer's own mail program (Outlook, with the zip attached) addressed to
+    /// support. Nothing is sent until they press Send there, and no SMTP account is needed.
+    /// This starts a program on the machine running the app, so it is only allowed from that machine.
+    /// </summary>
+    [HttpPost("open-mail")]
+    public async Task<IActionResult> OpenMail([FromBody] SupportRequest req, CancellationToken ct)
+    {
+        if (req == null) return BadRequest(new { success = false, message = "A support request is required." });
+
+        var remote = HttpContext.Connection.RemoteIpAddress;
+        if (remote != null && !IPAddress.IsLoopback(remote))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                success = false,
+                message = "Opening a mail program is only possible from the computer the app runs on."
+            });
+        }
+
+        var rejected = SupportMailClientService.Precheck(req);
+        if (rejected != null) return Ok(new { success = false, message = rejected.Message });
+
+        var bundle = await _bundles.BuildSupportBundleAsync(req, SupportMailService.AppVersion, ct);
+
+        // Saved to the data folder so the customer can still attach it by hand if the mail program cannot.
+        var zipPath = string.Empty;
+        if (!bundle.TooLarge)
+        {
+            var dir = Path.Combine(SettingsController.ResolveDataDirectory(_settings), "support-requests");
+            Directory.CreateDirectory(dir);
+            PruneOldBundles(dir);
+            zipPath = Path.Combine(dir, $"migrate-support-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip");
+            await System.IO.File.WriteAllBytesAsync(zipPath, bundle.Bytes, ct);
+        }
+
+        var result = await Task.Run(() => _mailClient.Open(req, bundle, zipPath), ct);
+
+        return Ok(new
+        {
+            success = result.Success,
+            message = result.Message,
+            method = result.Method,
+            filePath = string.IsNullOrEmpty(zipPath) ? null : zipPath,
+            attachmentBytes = bundle.Bytes.Length,
+            logDropped = bundle.LogDropped
+        });
+    }
+
+    private static void PruneOldBundles(string dir)
+    {
+        try
+        {
+            foreach (var file in new DirectoryInfo(dir).GetFiles("migrate-support-*.zip"))
+            {
+                if (file.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-7)) file.Delete();
+            }
+        }
+        catch (IOException)
+        {
+            // Housekeeping only.
+        }
     }
 
     private object BuildStatus()
