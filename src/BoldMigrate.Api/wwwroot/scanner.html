@@ -10,7 +10,7 @@
     (function () {
       try {
         var saved = localStorage.getItem("bm-theme");
-        if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved);
+        document.documentElement.setAttribute("data-theme", saved === "dark" ? "dark" : "light"); /* light is the default */
       } catch (e) { }
     })();
   </script>
@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="/css/tokens.css?v=7.3">
   <link rel="stylesheet" href="/css/app.css?v=7.3">
+  <link rel="stylesheet" href="/css/redesign.css?v=8.0">
 </head>
 
 <body>

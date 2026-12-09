@@ -9,8 +9,19 @@
   <script>
     (function () {
       try {
+        // Light is the default. Dark applies only when the operator chose it (never from the OS setting).
         var saved = localStorage.getItem("bm-theme");
-        if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved);
+        document.documentElement.setAttribute("data-theme", saved === "dark" ? "dark" : "light");
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+      try {
+        // Embedded Bold Reports viewer/designer ship one stylesheet per theme. Pick the matching pair
+        // before first paint; the theme toggle in app.js swaps them live.
+        var t = document.documentElement.getAttribute("data-theme") === "dark" ? "tailwind-dark" : "tailwind-light";
+        var base = "https://cdn.boldreports.com/15.1.17/content/v2.0/" + t + "/";
+        document.write('<link id="br-viewer-css" rel="stylesheet" href="' + base + 'bold.report-viewer.min.css">');
+        document.write('<link id="br-designer-css" rel="stylesheet" href="' + base + 'bold.report-designer.min.css">');
       } catch (e) { }
       try {
         // bm_host is set by the desktop shell's own middleware, so this is the host telling the
@@ -27,13 +38,14 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="/css/tokens.css?v=7.7">
   <link rel="stylesheet" href="/css/app.css?v=7.7">
+  <!-- Approved UI redesign: palette, light-first theme, flatter components. Loaded after app.css on purpose. -->
+  <link rel="stylesheet" href="/css/redesign.css?v=8.0">
   <!-- Desktop shell chrome. Inert unless <html data-host="desktop">, so the web build is untouched. -->
   <link rel="stylesheet" href="/css/desktop.css?v=7.7">
   <!-- Bold Reports Designer Dependencies Styles -->
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/codemirror.min.css" rel="stylesheet" integrity="sha384-T6md2jYuokZmxpt4u/OxutZZs2NFnA/5oVdjrDkapBl/HHH3NfxhUMbFxEv5NTlh" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/addon/hint/show-hint.min.css" rel="stylesheet" integrity="sha384-v0iorViqQ20Pln37W34iDndUvqACK4iV/c59VYgs+n5WOAHoWSLULs41ILqFDLED" crossorigin="anonymous" referrerpolicy="no-referrer" />
-  <link href="https://cdn.boldreports.com/15.1.17/content/v2.0/tailwind-light/bold.report-viewer.min.css" rel="stylesheet" />
-  <link href="https://cdn.boldreports.com/15.1.17/content/v2.0/tailwind-light/bold.report-designer.min.css" rel="stylesheet" />
+  <!-- Bold Reports viewer/designer stylesheets are written by the head script above (light or dark). -->
 </head>
 
 <body>
@@ -1993,7 +2005,7 @@
                     </div>
                   </div>
                 </div>
-              </div>
+              </details>
             </div>
 
           </div>
@@ -2004,7 +2016,7 @@
         <button type="button" class="btn2" id="btn-close-settings-footer">Close Studio</button>
       </div>
     </div>
-              </details>
+  </div>
 
   <!-- =========================================================================
        EXISTING PRODUCTION MODALS (Viewer, Designer, Screen 4 Compare, Diff, Delete)

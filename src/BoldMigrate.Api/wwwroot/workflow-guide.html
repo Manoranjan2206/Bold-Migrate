@@ -10,12 +10,13 @@
     (function () {
       try {
         var saved = localStorage.getItem("bm-theme");
-        if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved);
+        document.documentElement.setAttribute("data-theme", saved === "dark" ? "dark" : "light"); /* light is the default */
       } catch (e) { }
     })();
   </script>
   <link rel="stylesheet" href="/css/tokens.css?v=7.3">
   <link rel="stylesheet" href="/css/theme.css?v=7.3">
+  <link rel="stylesheet" href="/css/redesign.css?v=8.0">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -1349,7 +1350,7 @@ GET  /api/diagnostics/runs/{id}/support-bundle</div>
         return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
       }
       function currentTheme() {
-        return document.documentElement.getAttribute("data-theme") || (prefersDark() ? "dark" : "light");
+        return document.documentElement.getAttribute("data-theme") || "light";
       }
       function paintToggle() {
         var dark = currentTheme() === "dark";

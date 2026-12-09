@@ -520,8 +520,7 @@
     if (typeof window.toggleTheme === "function") return;
     const btn = document.getElementById("btn-theme-toggle");
     if (!btn) return;
-    const isDark = document.documentElement.getAttribute("data-theme") === "dark" ||
-      (!document.documentElement.getAttribute("data-theme") && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
     btn.setAttribute("aria-pressed", isDark ? "true" : "false");
     const glyph = document.getElementById("theme-toggle-glyph");
     const label = document.getElementById("theme-toggle-label");
@@ -537,8 +536,7 @@
     syncStandaloneThemeUi();
     document.getElementById("btn-theme-toggle")?.addEventListener("click", () => {
       if (typeof window.toggleTheme === "function") return;
-      const curDark = document.documentElement.getAttribute("data-theme") === "dark" ||
-        (!document.documentElement.getAttribute("data-theme") && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      const curDark = document.documentElement.getAttribute("data-theme") === "dark";
       const next = curDark ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
       try { localStorage.setItem("bm-theme", next); } catch (e) { }

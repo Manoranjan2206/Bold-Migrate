@@ -1399,29 +1399,29 @@ function getToastContainer() {
 
 /* ===========================================================================
    Theme
-   The head script has already applied a remembered choice; this only labels the
-   button and keeps it in step with the machine's own setting while nobody has
-   chosen one.
+   Light is the default. The head script has already applied a remembered choice;
+   this labels the button and keeps the embedded Bold Reports widgets in step.
    =========================================================================== */
 
-function prefersDarkTheme() {
-  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+function currentTheme() {
+  // Light is the default; the head script in index.html has already applied any remembered choice.
+  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
 }
 
-function currentTheme() {
-  return document.documentElement.getAttribute("data-theme")
-    || (prefersDarkTheme() ? "dark" : "light");
+// The embedded Bold Reports viewer and designer ship one stylesheet per theme, so a theme change has to
+// swap those two links as well, or the widgets stay light inside a dark console (and the reverse).
+function applyBoldReportsTheme(theme) {
+  const from = theme === "dark" ? "tailwind-light" : "tailwind-dark";
+  const to = theme === "dark" ? "tailwind-dark" : "tailwind-light";
+  ["br-viewer-css", "br-designer-css"].forEach(id => {
+    const link = document.getElementById(id);
+    if (link && link.href.indexOf(from) !== -1) link.href = link.href.replace(from, to);
+  });
 }
 
 function initTheme() {
+  applyBoldReportsTheme(currentTheme());
   paintThemeToggle();
-  // Follow the machine for as long as the operator has not overridden it.
-  if (window.matchMedia) {
-    const query = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => { if (!document.documentElement.hasAttribute("data-theme")) paintThemeToggle(); };
-    if (query.addEventListener) query.addEventListener("change", onChange);
-    else if (query.addListener) query.addListener(onChange);
-  }
 }
 
 function toggleTheme() {
@@ -1429,6 +1429,7 @@ function toggleTheme() {
   // Repaint in one step rather than letting every element crossfade on its own.
   document.documentElement.classList.add("bm-theme-switching");
   document.documentElement.setAttribute("data-theme", next);
+  applyBoldReportsTheme(next);
   requestAnimationFrame(() => requestAnimationFrame(
     () => document.documentElement.classList.remove("bm-theme-switching")));
   try {
