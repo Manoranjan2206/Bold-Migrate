@@ -61,24 +61,24 @@ public class UploadGatingTests : IDisposable
     [InlineData(ReportState.Uploaded, true)]
     [InlineData(ReportState.Discovered, false)]
     [InlineData(ReportState.Staged, false)]
-    [InlineData(ReportState.Analysed, false)]
+    [InlineData(ReportState.Analysed, true)]
     [InlineData(ReportState.Validating, false)]
-    [InlineData(ReportState.AwaitingReview, false)]
-    [InlineData(ReportState.Flagged, false)]
-    [InlineData(ReportState.ValidationFailed, false)]
+    [InlineData(ReportState.AwaitingReview, true)]
+    [InlineData(ReportState.Flagged, true)]
+    [InlineData(ReportState.ValidationFailed, true)]
     [InlineData(ReportState.Blocked, false)]
     [InlineData(ReportState.Excluded, false)]
     [InlineData(ReportState.Uploading, false)]
     [InlineData(ReportState.UploadFailed, false)]
     [InlineData(ReportState.Converting, false)]
-    public void IsEligibleForUpload_ChecksOnlyValidatedAndApprovedStates(ReportState state, bool expected)
+    public void IsEligibleForUpload_AcceptsEveryAnalysedReportRegardlessOfValidationOutcome(ReportState state, bool expected)
     {
         var result = UploadLayer.IsEligibleForUpload(state);
         Assert.Equal(expected, result);
     }
 
     [Fact]
-    public async Task UploadEstateAsync_SkipsUnvalidatedReportsWithGateSkipLog()
+    public async Task UploadEstateAsync_SkipsReportsNotYetAnalysedWithGateSkipLog()
     {
         var runId = Guid.NewGuid();
         var run = new MigrationRun
@@ -90,19 +90,19 @@ public class UploadGatingTests : IDisposable
         };
         await _store.CreateRunAsync(run);
 
-        // Add 2 reports that have not passed validation (e.g. Analysed and AwaitingReview)
+        // Add 2 reports that are not ready to upload: one never analysed, one mid-validation
         var item1 = new CatalogItem
         {
             Id = Guid.NewGuid(),
             RunId = runId,
             ItemType = ItemType.Report,
-            Name = "UnvalidatedReport",
-            SourcePath = "/Sales/UnvalidatedReport"
+            Name = "UnanalysedReport",
+            SourcePath = "/Sales/UnanalysedReport"
         };
         var record1 = new ReportRecord
         {
             CatalogItemId = item1.Id,
-            State = ReportState.Analysed
+            State = ReportState.Discovered
         };
 
         var item2 = new CatalogItem
@@ -110,13 +110,13 @@ public class UploadGatingTests : IDisposable
             Id = Guid.NewGuid(),
             RunId = runId,
             ItemType = ItemType.Report,
-            Name = "ReviewReport",
-            SourcePath = "/Finance/ReviewReport"
+            Name = "ValidatingReport",
+            SourcePath = "/Finance/ValidatingReport"
         };
         var record2 = new ReportRecord
         {
             CatalogItemId = item2.Id,
-            State = ReportState.AwaitingReview
+            State = ReportState.Validating
         };
 
         await _store.AddCatalogItemsAsync(new[] { item1, item2 });
@@ -128,7 +128,7 @@ public class UploadGatingTests : IDisposable
 
         var uploadResult = await uploadLayer.UploadEstateAsync(runId, destClient, () => false, CancellationToken.None);
 
-        // Both reports should be skipped by the validation gate
+        // Both reports should be skipped: neither is ready to upload
         Assert.Equal(0, uploadResult.UploadedCount);
         Assert.False(uploadResult.Paused);
 
@@ -137,15 +137,15 @@ public class UploadGatingTests : IDisposable
         var rec2After = await _store.GetReportRecordAsync(item2.Id);
         Assert.NotNull(rec1After);
         Assert.NotNull(rec2After);
-        Assert.Equal(ReportState.Analysed, rec1After.State);
-        Assert.Equal(ReportState.AwaitingReview, rec2After.State);
+        Assert.Equal(ReportState.Discovered, rec1After.State);
+        Assert.Equal(ReportState.Validating, rec2After.State);
 
         // Verify UPLD-GATE-SKIP events were recorded in live logs
         var liveLogs = _logger.GetLiveLog();
         var skipLogs = liveLogs.Where(l => l.EventCode == "UPLD-GATE-SKIP").ToList();
 
-        Assert.Contains(skipLogs, l => l.Message.Contains("UnvalidatedReport"));
-        Assert.Contains(skipLogs, l => l.Message.Contains("ReviewReport"));
+        Assert.Contains(skipLogs, l => l.Message.Contains("UnanalysedReport"));
+        Assert.Contains(skipLogs, l => l.Message.Contains("ValidatingReport"));
     }
 
     /// <summary>

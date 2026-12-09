@@ -791,9 +791,12 @@ function bindDynamicActionDelegation() {
       const id = btn.dataset.reportId;
       const r = (reportsCache || []).find(x => x.id === id);
       if (!r) return;
-      const cat = r.folder ? r.folder.replace(/^\//, "") : "General";
-      const serverReportPath = `${cat}/${r.name}`;
-      if (action === "viewer") openInteractiveViewer(r.id, serverReportPath, "server");
+      // The viewer opens by the server's own id: a path has to match the category and the final
+      // name on the server, which differ for root-level reports and for reports renamed on
+      // conflict. The designer takes the path form, which needs its leading slash.
+      const cat = r.folder ? r.folder.replace(/^\/+/, "") : "";
+      const serverReportPath = cat ? `/${cat}/${r.name}` : `/${r.name}`;
+      if (action === "viewer") openInteractiveViewer(r.id, r.destinationItemId || serverReportPath, "server");
       else if (action === "designer") openInteractiveDesigner(r.id, serverReportPath, "server");
     });
   }

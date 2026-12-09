@@ -30,6 +30,7 @@ public class DestinationClient : IDisposable
     private readonly bool _ownsClient;
     private readonly string _serverUrl;
     private readonly string _tenantId;
+    private readonly bool _isCloud;
     private string? _bearerToken;
 
     public DestinationClient(string serverUrl, string? initialToken = null, HttpMessageHandler? handlerOverride = null)
@@ -53,6 +54,13 @@ public class DestinationClient : IDisposable
             if (match.Success)
             {
                 tenant = match.Groups[1].Value;
+            }
+            else
+            {
+                // No site in the URL: Bold Reports Cloud, a single-site service whose REST API sits
+                // at {domain}/reporting/api with no /site/{name} segment. An on-premise server
+                // always carries its site (https://host/reporting/site/{site}).
+                _isCloud = true;
             }
             // Strip any subpaths so _serverUrl is clean base origin (e.g. http://localhost:8090)
             _serverUrl = $"{uri.Scheme}://{uri.Authority}".TrimEnd('/');
@@ -91,6 +99,20 @@ public class DestinationClient : IDisposable
 
     public string GetTenantId() => _tenantId;
 
+    /// <summary>
+    /// True when the destination URL names no site, i.e. Bold Reports Cloud. Its REST API has no
+    /// <c>/site/{name}</c> segment, and its token endpoint is <c>{domain}/reporting/api/token</c>.
+    /// </summary>
+    public bool IsCloud => _isCloud;
+
+    /// <summary>
+    /// Root of the REST API: <c>{origin}/reporting/api/site/{tenant}</c> on an on-premise server,
+    /// <c>{origin}/reporting/api</c> on Cloud. The first URL tried for every call; the older
+    /// fallbacks after it are unchanged.
+    /// </summary>
+    private string ApiBase(string? tenant) =>
+        _isCloud ? $"{_serverUrl}/reporting/api" : $"{_serverUrl}/reporting/api/site/{(string.IsNullOrWhiteSpace(tenant) ? _tenantId : tenant)}";
+
     public async Task<string> AuthenticateAsync(string email, string password, CancellationToken ct = default)
     {
         var cleanEmail = email?.Trim() ?? "";
@@ -98,7 +120,7 @@ public class DestinationClient : IDisposable
 
         var tokenUrls = new List<string>
         {
-            $"{_serverUrl}/reporting/api/site/{_tenantId}/token",
+            $"{ApiBase(_tenantId)}/token",
             $"{_serverUrl}/api/site/{_tenantId}/token",
             $"{_serverUrl}/reporting/api/site/site1/token",
             $"{_serverUrl}/api/v1.0/token",
@@ -176,7 +198,7 @@ public class DestinationClient : IDisposable
         var tenant = GetTenantId();
         var urls = new[]
         {
-            $"{_serverUrl}/reporting/api/site/{tenant}/v1.0/items",
+            $"{ApiBase(tenant)}/v1.0/items",
             $"{_serverUrl}/api/site/{tenant}/v1.0/items",
             $"{_serverUrl}/api/v1.0/items"
         };
@@ -266,7 +288,7 @@ public class DestinationClient : IDisposable
 
             var listUrls = new[]
             {
-                $"{_serverUrl}/reporting/api/site/{tenantId}/v1.0/items?ItemType=Category",
+                $"{ApiBase(tenantId)}/v1.0/items?ItemType=Category",
                 $"{_serverUrl}/api/site/{tenantId}/v1.0/items?ItemType=Category",
                 $"{_serverUrl}/api/v1.0/items?ItemType=Category"
             };
@@ -311,7 +333,7 @@ public class DestinationClient : IDisposable
 
             var createUrls = new[]
             {
-                $"{_serverUrl}/reporting/api/site/{tenantId}/v5.0/categories",
+                $"{ApiBase(tenantId)}/v5.0/categories",
                 $"{_serverUrl}/api/site/{tenantId}/v5.0/categories",
                 $"{_serverUrl}/api/v1.0/categories"
             };
@@ -435,7 +457,7 @@ public class DestinationClient : IDisposable
             var json = JsonSerializer.Serialize(payload);
             var urls = new[]
             {
-                $"{_serverUrl}/reporting/api/site/{tenantId}/v1.0/reports/data-sources",
+                $"{ApiBase(tenantId)}/v1.0/reports/data-sources",
                 $"{_serverUrl}/api/site/{tenantId}/v1.0/reports/data-sources"
             };
             HttpResponseMessage? lastRes = null;
@@ -518,7 +540,7 @@ public class DestinationClient : IDisposable
         var json = JsonSerializer.Serialize(payload);
         var urls = new[]
         {
-            $"{_serverUrl}/reporting/api/site/{tenantId}/v1.0/reports/data-sources",
+            $"{ApiBase(tenantId)}/v1.0/reports/data-sources",
             $"{_serverUrl}/api/site/{tenantId}/v1.0/reports/data-sources"
         };
         await SendPutUpdateAsync("DataSource", itemId, json, urls, ct);
@@ -558,7 +580,7 @@ public class DestinationClient : IDisposable
             var json = JsonSerializer.Serialize(payload, _relaxedJsonOptions);
             var urls = new[]
             {
-                $"{_serverUrl}/reporting/api/site/{tenantId}/v1.0/reports/datasets",
+                $"{ApiBase(tenantId)}/v1.0/reports/datasets",
                 $"{_serverUrl}/api/site/{tenantId}/v1.0/reports/datasets"
             };
             HttpResponseMessage? lastRes = null;
@@ -643,7 +665,7 @@ public class DestinationClient : IDisposable
         var json = JsonSerializer.Serialize(payload, _relaxedJsonOptions);
         var urls = new[]
         {
-            $"{_serverUrl}/reporting/api/site/{tenantId}/v1.0/reports/datasets",
+            $"{ApiBase(tenantId)}/v1.0/reports/datasets",
             $"{_serverUrl}/api/site/{tenantId}/v1.0/reports/datasets"
         };
         await SendPutUpdateAsync("DataSet", itemId, json, urls, ct);
@@ -695,8 +717,8 @@ public class DestinationClient : IDisposable
             var json = JsonSerializer.Serialize(payload, _relaxedJsonOptions);
             var urls = new[]
             {
-                $"{_serverUrl}/reporting/api/site/{tenantId}/v1.0/reports",
-                $"{_serverUrl}/reporting/api/site/{tenantId}/v5.0/reports",
+                $"{ApiBase(tenantId)}/v1.0/reports",
+                $"{ApiBase(tenantId)}/v5.0/reports",
                 $"{_serverUrl}/api/site/{tenantId}/v1.0/reports",
                 $"{_serverUrl}/api/v1.0/reports"
             };
@@ -840,7 +862,7 @@ public class DestinationClient : IDisposable
 
         var urls = new[]
         {
-            $"{_serverUrl}/reporting/api/site/{tenantId}/v1.0/reports",
+            $"{ApiBase(tenantId)}/v1.0/reports",
             $"{_serverUrl}/api/site/{tenantId}/v1.0/reports",
             $"{_serverUrl}/api/v1.0/reports"
         };
@@ -916,7 +938,7 @@ public class DestinationClient : IDisposable
         var lookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var urls = new[]
         {
-            $"{_serverUrl}/reporting/api/site/{tenantId}/v1.0/items?ItemType=DataSet",
+            $"{ApiBase(tenantId)}/v1.0/items?ItemType=DataSet",
             $"{_serverUrl}/api/site/{tenantId}/v1.0/items?ItemType=DataSet"
         };
 
@@ -960,10 +982,10 @@ public class DestinationClient : IDisposable
         var tenant = !string.IsNullOrWhiteSpace(tenantId) ? tenantId : GetTenantId();
         var urls = new[]
         {
-            $"{_serverUrl}/reporting/api/site/{tenant}/v1.0/items/{itemId}",
+            $"{ApiBase(tenant)}/v1.0/items/{itemId}",
             $"{_serverUrl}/api/site/{tenant}/v1.0/items/{itemId}",
             $"{_serverUrl}/api/v1.0/items/{itemId}",
-            $"{_serverUrl}/reporting/api/site/{tenant}/v5.0/reports/{itemId}",
+            $"{ApiBase(tenant)}/v5.0/reports/{itemId}",
             $"{_serverUrl}/api/site/{tenant}/v5.0/reports/{itemId}"
         };
 
@@ -992,7 +1014,7 @@ public class DestinationClient : IDisposable
         var tenant = !string.IsNullOrWhiteSpace(tenantId) ? tenantId : GetTenantId();
         var urls = new[]
         {
-            $"{_serverUrl}/reporting/api/site/{tenant}/v1.0/items?ItemType={itemType}",
+            $"{ApiBase(tenant)}/v1.0/items?ItemType={itemType}",
             $"{_serverUrl}/api/site/{tenant}/v1.0/items?ItemType={itemType}",
             $"{_serverUrl}/api/v1.0/items?ItemType={itemType}"
         };
@@ -1080,7 +1102,7 @@ public class DestinationClient : IDisposable
         var tenant = !string.IsNullOrWhiteSpace(tenantId) ? tenantId : GetTenantId();
         var urls = new[]
         {
-            $"{_serverUrl}/reporting/api/site/{tenant}/v1.0/reports/export",
+            $"{ApiBase(tenant)}/v1.0/reports/export",
             $"{_serverUrl}/api/site/{tenant}/v1.0/reports/export",
             $"{_serverUrl}/api/v1.0/reports/export"
         };
@@ -1217,8 +1239,17 @@ public class UploadLayer
         _settings = settings ?? new MigrationSettings();
     }
 
+    /// <summary>
+    /// Every report the operator kept in the migration is uploaded, whatever its validation
+    /// outcome. A failed or unreviewed render check usually means the data source is not reachable
+    /// from this machine, which the operator fixes on the destination server, so it must not keep
+    /// the report off it. Still held back: reports not yet analysed, ones mid-validation or
+    /// mid-conversion, Blocked and Excluded ones (see <c>UploadEstateAsync</c>), and any already
+    /// in flight.
+    /// </summary>
     public static bool IsEligibleForUpload(ReportState state) =>
-        state is ReportState.AutoPassed or ReportState.Approved or ReportState.Queued or ReportState.Uploaded;
+        state is ReportState.AutoPassed or ReportState.Approved or ReportState.Queued or ReportState.Uploaded
+            or ReportState.Analysed or ReportState.AwaitingReview or ReportState.Flagged or ReportState.ValidationFailed;
 
     public static ConflictResolutionPolicy ParseConflictPolicy(string? policy) =>
         policy?.Trim().ToLowerInvariant() switch
@@ -1390,6 +1421,10 @@ public class UploadLayer
         {
             if (isPaused()) break;
             var normPath = StagedCatalog.NormalizePath(folder.SourcePath);
+            // The catalogue root is not a category: Bold Reports has nothing to create for it, and
+            // trying cost three retries (~35s) per run. Reports directly under it upload with no
+            // category, exactly as before.
+            if (normPath == "/") continue;
             var parentPath = StagedCatalog.ParentOf(normPath);
             folderCategoryMap.TryGetValue(parentPath, out var parentCatId);
 
@@ -1457,7 +1492,7 @@ public class UploadLayer
                         Microsoft.Extensions.Logging.LogLevel.Information,
                         "UPLD-GATE-SKIP",
                         runId,
-                        $"Skipping report '{report.Name}' (state: {record.State}): reports must be validated or approved in Step 4 before upload to Bold Reports.",
+                        $"Skipping report '{report.Name}' (state: {record.State}): it has not been analysed yet, or is still being validated or converted.",
                         itemPath: report.SourcePath,
                         outcome: "SkippedNotValidated");
                     return;

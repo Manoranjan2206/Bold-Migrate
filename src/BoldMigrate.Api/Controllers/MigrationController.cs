@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using BoldMigrate.Core;
+using BoldMigrate.Api.Hosting;
 using BoldMigrate.Api.Preview;
 using BoldMigrate.Core.Common;
 using BoldMigrate.Core.Dto;
@@ -546,6 +547,10 @@ public class MigrationController : ControllerBase
                 name = item?.Name ?? "Unnamed Report",
                 folder = item?.ParentPath ?? "/",
                 path = item?.SourcePath ?? "",
+                // The server's own id for the uploaded report. The viewer opens by it: a path
+                // must match the category and final name on the server, and a root-level report
+                // has no category to build one from.
+                destinationItemId = IsGenuineDestinationId(item?.DestinationItemId) ? item!.DestinationItemId : null,
                 sizeBytes = item?.SizeBytes ?? 0,
                 status = r.State.ToString(),
                 bucket = r.Bucket.ToString(),
@@ -1470,6 +1475,9 @@ public class MigrationController : ControllerBase
                 status = record?.State.ToString() ?? "Discovered",
                 bucket = record?.Bucket.ToString() ?? "Clean",
                 uploaded = IsGenuineDestinationId(report.DestinationItemId),
+                // The server's own id for the uploaded report: the viewer opens by it, so no category
+                // or renamed-on-conflict guess is needed to build a path.
+                destinationItemId = IsGenuineDestinationId(report.DestinationItemId) ? report.DestinationItemId : null,
                 // SQLite drops DateTimeKind; mark it UTC so clients do not read it as local time.
                 localEditUtc = record?.LocalEditUtc is { } edited ? DateTime.SpecifyKind(edited, DateTimeKind.Utc) : (DateTime?)null,
                 localEditPendingUpload = record?.LocalEditPendingUpload ?? false,
@@ -1801,26 +1809,22 @@ public class MigrationController : ControllerBase
         if (run == null) return NotFound();
 
         var destUrl = !string.IsNullOrWhiteSpace(run.DestinationServerUrl) ? run.DestinationServerUrl : "http://localhost:8090/reporting/site/site1";
-        using var client = new DestinationClient(destUrl);
-        var tenantId = client.GetTenantId();
         var token = _credStore.GetDestinationToken();
 
-        var origin = "http://localhost:8090";
-        if (Uri.TryCreate(destUrl, UriKind.Absolute, out var uri))
-        {
-            origin = $"{uri.Scheme}://{uri.Authority}".TrimEnd('/');
-        }
+        var endpoints = Uri.TryCreate(destUrl, UriKind.Absolute, out var uri)
+            ? BoldEmbedEndpoints.For(uri)
+            : BoldEmbedEndpoints.For(new Uri("http://localhost:8090/reporting/site/site1"));
 
         // Security: never expose raw Bearer JWT tokens over GET endpoints.
         return Ok(new
         {
-            serviceUrl = $"{origin}/reporting/reportservice/api/Designer",
-            cloudServiceUrl = "https://service.boldreports.com/api/Designer",
-            reportServerUrl = $"{origin}/reporting/api/site/{tenantId}",
+            serviceUrl = endpoints.DesignerServiceUrl,
+            cloudServiceUrl = BoldEmbedEndpoints.CloudDesignerServiceUrl,
+            reportServerUrl = endpoints.ReportServerUrl,
             serviceAuthorizationToken = string.Empty,
             hasAuthorizationToken = !string.IsNullOrEmpty(token),
-            tenantId,
-            serverUrl = origin
+            tenantId = endpoints.TenantId,
+            serverUrl = endpoints.Origin
         });
     }
 
@@ -1861,17 +1865,16 @@ public class MigrationController : ControllerBase
             });
         }
 
-        using var client = new DestinationClient(run.DestinationServerUrl, token);
-        var tenantId = client.GetTenantId();
-        var origin = $"{uri.Scheme}://{uri.Authority}".TrimEnd('/');
+        var endpoints = BoldEmbedEndpoints.For(uri);
 
         return Ok(new
         {
-            origin,
-            tenantId,
-            reportServerUrl = $"{origin}/reporting/api/site/{tenantId}",
-            viewerServiceUrl = $"{origin}/reporting/reportservice/api/Viewer",
-            designerServiceUrl = $"{origin}/reporting/reportservice/api/Designer",
+            origin = endpoints.Origin,
+            tenantId = endpoints.TenantId,
+            reportServerUrl = endpoints.ReportServerUrl,
+            viewerServiceUrl = endpoints.ViewerServiceUrl,
+            designerServiceUrl = endpoints.DesignerServiceUrl,
+            isCloud = endpoints.IsCloud,
             // The embedding model requires this in the browser; it is the operator's own session
             // token, released only over a same-origin, CSRF-checked POST.
             serviceAuthorizationToken = $"bearer {token}"
@@ -1952,16 +1955,16 @@ public class MigrationController : ControllerBase
                 "Re-select it in Step 2 to include it."),
 
             ReportState.AwaitingReview => (
-                "Waiting for manual review — validation could not confirm it renders correctly (usually prompt parameters with no default).",
-                "Open it in Step 2, check the preview, then Approve it. Or use Skip Validation to accept it as-is."),
+                "Waiting for manual review. It is uploaded with the rest, so this appears only if the upload has not run since.",
+                "Run the upload again; fix any data source on the destination server afterwards."),
 
             ReportState.ValidationFailed => (
-                "Render validation failed, so the upload gate held it back.",
-                "Open the failure snapshot in Step 2 to see what the viewer showed, fix the report, then re-validate."),
+                "Render validation failed, but that no longer holds a report back, so it has not been uploaded yet.",
+                "Run the upload again. If the report then fails to open, fix its data source on the destination server."),
 
             ReportState.Flagged => (
-                "Flagged for designer attention during review.",
-                "Edit it in the Step 2 designer, then Approve it."),
+                "Flagged for designer attention during review. It is uploaded with the rest.",
+                "Run the upload again; edit it in the designer afterwards if needed."),
 
             ReportState.UploadFailed => (
                 "The upload to Bold Reports failed.",
@@ -1972,8 +1975,8 @@ public class MigrationController : ControllerBase
                 "Use Retry Failed in Step 3 to re-upload it."),
 
             ReportState.Discovered or ReportState.Staged or ReportState.Analysed or ReportState.Queued => (
-                "Never validated, and the upload gate only accepts validated or approved reports.",
-                "Run validation in Step 2, or use Skip Visual Check & Publish, then upload again."),
+                "Not uploaded yet.",
+                "Run the upload in Step 3."),
 
             _ => ($"Not uploaded (state: {state}).",
                   "Re-run validation in Step 2, then upload again.")
