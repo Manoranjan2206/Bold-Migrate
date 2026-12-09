@@ -165,6 +165,12 @@ public static class BoldMigrateServer
                 options.SessionToken!));
         }
 
+        // Support requests: a redacted bundle, mailed by SMTP. The account lives in the credential vault.
+        builder.Services.AddSingleton(new BoldMigrate.Engine.Support.SupportLogLocation(logsPath));
+        builder.Services.AddSingleton<BoldMigrate.Engine.Support.ISupportMailSender, BoldMigrate.Engine.Support.SmtpSupportMailSender>();
+        builder.Services.AddSingleton<BoldMigrate.Engine.Support.SupportMailService>();
+        builder.Services.AddScoped<BoldMigrate.Engine.Support.SupportBundleBuilder>();
+
         builder.Services.AddScoped<DeltaSyncEngine>();
         builder.Services.AddScoped<BoldMigrate.Api.Preview.StagedReportSession>();
         builder.Services.AddScoped<LocalFolderMigrationService>();

@@ -60,6 +60,7 @@ function setSettingsTab(tab = "tuning", btnEl = null) {
     if (typeof syncBulkDeleteFromActiveRun === "function") syncBulkDeleteFromActiveRun();
   } else if (activeTab === "diagnostics") {
     checkStudioHealthStatus(false);
+    if (typeof loadSupportConfig === "function") loadSupportConfig();
   }
 }
 

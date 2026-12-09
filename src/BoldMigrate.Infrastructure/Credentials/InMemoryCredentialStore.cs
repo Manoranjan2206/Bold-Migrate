@@ -27,6 +27,31 @@ public sealed class AiProviderCredentialSet
     public string? Deployment { get; set; }
 }
 
+/// <summary>
+/// The SMTP account the "report a problem" mail is sent through. The password is the only secret;
+/// the rest lives beside it so the whole account is one vault entry.
+/// </summary>
+public sealed class SupportMailCredentialSet
+{
+    public string? Host { get; set; }
+    public int Port { get; set; } = 587;
+
+    /// <summary><c>starttls</c> (default) or <c>none</c>.</summary>
+    public string Security { get; set; } = "starttls";
+
+    public string? UserName { get; set; }
+    public string? Password { get; set; }
+
+    /// <summary>The From address. Blank falls back to <see cref="UserName"/>.</summary>
+    public string? FromAddress { get; set; }
+
+    /// <summary>
+    /// Testing only: when set, support mail goes here instead of the built-in support address.
+    /// Only ever read from the vault, never from a request.
+    /// </summary>
+    public string? RecipientOverride { get; set; }
+}
+
 public interface ICredentialStore : IDisposable
 {
     CredentialMode ActiveMode { get; }
@@ -60,6 +85,11 @@ public interface ICredentialStore : IDisposable
     IReadOnlyCollection<string> GetConfiguredAiProviders();
     void ClearAiProviderCredentials(string providerId);
 
+    /// <summary>Stores the SMTP account used to send support requests. Vault only — never SQLite, settings.json or a log.</summary>
+    void SetSupportMailCredentials(SupportMailCredentialSet credentials);
+    SupportMailCredentialSet? GetSupportMailCredentials();
+    void ClearSupportMailCredentials();
+
     /// <summary>
     /// Clears credentials scoped to a migration run (source/destination tokens, SQL data sources,
     /// and Crystal database logons) while keeping tool-wide AI provider keys and Crystal license.
@@ -82,6 +112,7 @@ public class InMemoryCredentialStore : ICredentialStore
     private readonly Dictionary<string, AiProviderCredentialSet> _aiCredentials = new(StringComparer.OrdinalIgnoreCase);
     private string? _destinationToken;
     private CrystalCredentialSet? _crystalCredentials;
+    private SupportMailCredentialSet? _supportMail;
     private CredentialMode _mode = CredentialMode.InMemory;
     private bool _disposed;
 
@@ -235,6 +266,30 @@ public class InMemoryCredentialStore : ICredentialStore
         }
     }
 
+    public void SetSupportMailCredentials(SupportMailCredentialSet credentials)
+    {
+        ArgumentNullException.ThrowIfNull(credentials);
+        lock (_lock)
+        {
+            _supportMail = CloneSupportMail(credentials);
+            if (_mode == CredentialMode.DpapiLocal) PersistEncryptedVault();
+        }
+    }
+
+    public SupportMailCredentialSet? GetSupportMailCredentials()
+    {
+        lock (_lock) return _supportMail != null ? CloneSupportMail(_supportMail) : null;
+    }
+
+    public void ClearSupportMailCredentials()
+    {
+        lock (_lock)
+        {
+            _supportMail = null;
+            if (_mode == CredentialMode.DpapiLocal) PersistEncryptedVault();
+        }
+    }
+
     public void ClearRunCredentials()
     {
         lock (_lock)
@@ -259,6 +314,7 @@ public class InMemoryCredentialStore : ICredentialStore
             _destinationToken = null;
             _crystalCredentials = null;
             _aiCredentials.Clear();
+            _supportMail = null;
             DeleteEncryptedVault();
         }
     }
@@ -272,7 +328,8 @@ public class InMemoryCredentialStore : ICredentialStore
         Dictionary<string, CredDto> DsCreds,
         string? DestinationToken,
         CrystalCredentialSet? CrystalCredentials = null,
-        Dictionary<string, AiProviderCredentialSet>? AiProviderCredentials = null);
+        Dictionary<string, AiProviderCredentialSet>? AiProviderCredentials = null,
+        SupportMailCredentialSet? SupportMail = null);
 
     private sealed record CredDto(string UserName, string Password, string Domain);
 
@@ -282,6 +339,17 @@ public class InMemoryCredentialStore : ICredentialStore
         IsOfflineKey = src.IsOfflineKey,
         DatabaseLogonsJson = src.DatabaseLogonsJson,
         AnthropicApiKey = src.AnthropicApiKey
+    };
+
+    private static SupportMailCredentialSet CloneSupportMail(SupportMailCredentialSet src) => new()
+    {
+        Host = src.Host,
+        Port = src.Port,
+        Security = src.Security,
+        UserName = src.UserName,
+        Password = src.Password,
+        FromAddress = src.FromAddress,
+        RecipientOverride = src.RecipientOverride
     };
 
     private static AiProviderCredentialSet CloneAiCredentials(AiProviderCredentialSet src) => new()
@@ -302,7 +370,8 @@ public class InMemoryCredentialStore : ICredentialStore
                 _dsCreds.ToDictionary(k => k.Key, k => new CredDto(k.Value.UserName, k.Value.Password, k.Value.Domain)),
                 _destinationToken,
                 _crystalCredentials != null ? CloneCrystalCredentials(_crystalCredentials) : null,
-                _aiCredentials.ToDictionary(k => k.Key, k => CloneAiCredentials(k.Value)));
+                _aiCredentials.ToDictionary(k => k.Key, k => CloneAiCredentials(k.Value)),
+                _supportMail != null ? CloneSupportMail(_supportMail) : null);
 
             var plain = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(dto));
             byte[] protectedBytes;
@@ -350,6 +419,8 @@ public class InMemoryCredentialStore : ICredentialStore
                 _dsCreds[kv.Key] = new NetworkCredential(kv.Value.UserName, kv.Value.Password, kv.Value.Domain);
             _destinationToken = dto.DestinationToken;
             _crystalCredentials = dto.CrystalCredentials != null ? CloneCrystalCredentials(dto.CrystalCredentials) : null;
+
+            _supportMail = dto.SupportMail != null ? CloneSupportMail(dto.SupportMail) : null;
 
             _aiCredentials.Clear();
             if (dto.AiProviderCredentials != null)
@@ -435,6 +506,7 @@ public class InMemoryCredentialStore : ICredentialStore
                 _destinationToken = null;
                 _crystalCredentials = null;
                 _aiCredentials.Clear();
+                _supportMail = null;
             }
             _disposed = true;
         }

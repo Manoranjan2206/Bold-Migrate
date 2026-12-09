@@ -1946,6 +1946,46 @@
                   <span>↓</span>
                 </button>
               </div>
+
+              <h3 style="margin:22px 0 4px;">Report a problem <span class="sub" style="font-weight:400;">(test build)</span></h3>
+              <p class="sub" style="margin:0 0 12px;">Sends a redacted details bundle by e-mail to <code id="support-effective-recipient">support@boldreports.com</code>. The bundle is limited to <span id="support-max-mb">14</span> MB. The layout of this panel is temporary.</p>
+
+              <div class="grid">
+                <div>
+                  <label class="f">SMTP server <input type="text" id="support-smtp-host" placeholder="smtp.contoso.com" autocomplete="off"></label>
+                  <div class="row2">
+                    <label class="f">Port <input type="number" id="support-smtp-port" value="587" min="1" max="65535"></label>
+                    <label class="f">Security
+                      <select id="support-smtp-security">
+                        <option value="starttls">STARTTLS (587)</option>
+                        <option value="none">None (25)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label class="f">User name <input type="text" id="support-smtp-user" placeholder="you@contoso.com" autocomplete="off"></label>
+                  <label class="f">Password <input type="password" id="support-smtp-password" placeholder="Password" autocomplete="new-password"></label>
+                  <label class="f">From address <input type="text" id="support-smtp-from" placeholder="you@contoso.com (blank uses the user name)" autocomplete="off"></label>
+                  <label class="f">Test recipient (optional) <input type="text" id="support-smtp-recipient-override" placeholder="Blank sends to the real support address" autocomplete="off"></label>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+                    <button type="button" class="btn" id="btn-support-save">Save account</button>
+                    <button type="button" class="btn2" id="btn-support-test">Send test to me</button>
+                    <button type="button" class="btn2" id="btn-support-clear">Remove</button>
+                  </div>
+                  <p class="note" id="support-config-status" style="margin-top:8px;"></p>
+                </div>
+
+                <div>
+                  <label class="f">Your e-mail (support replies here) <input type="text" id="support-reply-to" placeholder="you@contoso.com" autocomplete="email"></label>
+                  <label class="f">What happened? <textarea id="support-description" rows="5" placeholder="Describe the problem" style="width:100%;"></textarea></label>
+                  <label style="display:block;"><input type="checkbox" id="support-inc-run" checked> Include this run's details</label>
+                  <label style="display:block;"><input type="checkbox" id="support-inc-log" checked> Include the last 500 log lines</label>
+                  <label style="display:block;"><input type="checkbox" id="support-inc-settings" checked> Include settings (no secrets)</label>
+                  <div style="margin-top:10px;">
+                    <button type="button" class="btn" id="btn-support-send">Send to support</button>
+                  </div>
+                  <p class="note" id="support-send-status" style="margin-top:8px;"></p>
+                </div>
+              </div>
             </div>
 
           </div>
@@ -2327,6 +2367,7 @@
   <script src="/js/migration.js?v=7.7"></script>
   <script src="/js/tools.js?v=7.7"></script>
   <script src="/js/ai.js?v=7.7"></script>
+  <script src="/js/support.js?v=1"></script>
   <script src="/js/bolddelete.js?v=7.7"></script>
   <!-- Builds the desktop sidebar and status bar. No-ops in the browser. Loads last so every
        control it delegates to already exists. -->
