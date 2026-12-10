@@ -64,6 +64,28 @@ public sealed class PptConverterPlugin : IOfficeConverterPlugin
         }
 
         context.AddOutput(request.OutputFileName);
+
+        try
+        {
+            if (presentation.Slides.Count > 0)
+            {
+                presentation.PresentationRenderer ??= new Syncfusion.PresentationRenderer.PresentationRenderer();
+                using var imgStream = presentation.Slides[0].ConvertToImage(Syncfusion.Presentation.ExportImageFormat.Png);
+                if (imgStream != null && imgStream.Length > 0)
+                {
+                    var previewPath = Path.Combine(request.OutputRoot, "source-preview.png");
+                    imgStream.Position = 0;
+                    using var pngFile = new FileStream(previewPath, FileMode.Create, FileAccess.Write, FileShare.None);
+                    imgStream.CopyTo(pngFile);
+                    context.AddOutput("source-preview.png");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            context.Log("Warning", "Source slide PNG preview skipped: " + ex.Message);
+        }
+
         context.Phase("Conversion complete", null, 100);
     }
 }

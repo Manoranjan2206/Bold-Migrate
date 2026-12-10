@@ -5,6 +5,7 @@ using System.Text.Json;
 using BoldMigrate.Core.Configuration;
 using BoldMigrate.Core.Enums;
 using BoldMigrate.Core.Interfaces;
+using BoldMigrate.Engine.Ai;
 using BoldMigrate.Engine.Conversion;
 using BoldMigrate.Engine.Logging;
 
@@ -30,17 +31,20 @@ public sealed class SupportBundleBuilder
     private readonly ICrystalPreflightService _preflight;
     private readonly MigrationSettings _settings;
     private readonly SupportLogLocation? _logs;
+    private readonly IStagingStore? _staging;
 
     public SupportBundleBuilder(
         IMigrationStore store,
         ICrystalPreflightService preflight,
         MigrationSettings settings,
-        SupportLogLocation? logs = null)
+        SupportLogLocation? logs = null,
+        IStagingStore? staging = null)
     {
         _store = store;
         _preflight = preflight;
         _settings = settings;
         _logs = logs;
+        _staging = staging;
     }
 
     /// <summary>The diagnostics download: the run's own records, or <c>null</c> when the run does not exist.</summary>
@@ -84,6 +88,11 @@ public sealed class SupportBundleBuilder
             if (request.IncludeRunDetails && request.RunId is { } runId)
             {
                 await AddRunFilesAsync(archive, runId, ct).ConfigureAwait(false);
+            }
+
+            if (request.IncludeAiTranscript && request.RunId is { } escRunId && request.EscalationReportId is { } escReportId)
+            {
+                await AddAiEscalationFilesAsync(archive, escRunId, escReportId, ct).ConfigureAwait(false);
             }
 
             if (request.IncludeSettings)
@@ -192,6 +201,129 @@ public sealed class SupportBundleBuilder
         {
             return string.Empty;
         }
+    }
+
+    private async Task AddAiEscalationFilesAsync(ZipArchive archive, Guid runId, Guid reportId, CancellationToken ct)
+    {
+        if (_staging == null) return;
+
+        var escPath = Path.Combine(_staging.GetRunStagingPath(runId), AiRdlRestructurer.FolderName, $"{reportId:N}.escalation.json");
+        if (!File.Exists(escPath)) return;
+
+        try
+        {
+            var raw = await File.ReadAllTextAsync(escPath, ct).ConfigureAwait(false);
+            var escalation = JsonSerializer.Deserialize<AiRdlRestructurer.AiEscalationRecord>(raw, new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                PropertyNameCaseInsensitive = true
+            });
+            if (escalation == null) return;
+
+            var md = BuildEscalationTranscriptMarkdown(escalation);
+            await WriteEntryAsync(archive, "ai-escalation-transcript.md", Redactor.RedactSecrets(md), ct).ConfigureAwait(false);
+
+            var attemptsOnly = JsonSerializer.Serialize(new
+            {
+                escalation.RunId,
+                escalation.ReportId,
+                escalation.ReportName,
+                escalation.ReportPath,
+                escalation.SourceKind,
+                escalation.BlockReasonCode,
+                escalation.ProviderId,
+                escalation.Model,
+                escalation.IssueSummary,
+                escalation.RuntimeErrors,
+                escalation.FidelityIssues,
+                escalation.Attempts,
+                escalation.CreatedUtc
+            }, PrettyJson);
+            await WriteEntryAsync(archive, "ai-attempts.json", Redactor.RedactSecrets(attemptsOnly), ct).ConfigureAwait(false);
+
+            if (!string.IsNullOrWhiteSpace(escalation.OriginalRdlRedacted))
+            {
+                await WriteEntryAsync(archive, "ai-original-redacted.rdl", Redactor.RedactSecrets(escalation.OriginalRdlRedacted), ct).ConfigureAwait(false);
+            }
+            if (!string.IsNullOrWhiteSpace(escalation.LastCandidateRdlRedacted))
+            {
+                await WriteEntryAsync(archive, "ai-last-candidate-redacted.rdl", Redactor.RedactSecrets(escalation.LastCandidateRdlRedacted), ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException)
+        {
+            // Never fail the support bundle if an escalation artifact is partially written.
+        }
+    }
+
+    private static string BuildEscalationTranscriptMarkdown(AiRdlRestructurer.AiEscalationRecord esc)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"# AI Repair Escalation Transcript — {esc.ReportName}");
+        sb.AppendLine();
+        sb.AppendLine($"- **Report Path:** `{esc.ReportPath}`");
+        sb.AppendLine($"- **Source Kind:** {esc.SourceKind}");
+        if (!string.IsNullOrWhiteSpace(esc.BlockReasonCode))
+            sb.AppendLine($"- **Compatibility / Rule Code:** `{esc.BlockReasonCode}`");
+        sb.AppendLine($"- **AI Provider / Model:** `{esc.ProviderId}` / `{esc.Model}`");
+        sb.AppendLine($"- **Created (UTC):** {esc.CreatedUtc:O}");
+        sb.AppendLine($"- **Summary:** {esc.IssueSummary}");
+        sb.AppendLine();
+
+        if (esc.RuntimeErrors.Count > 0)
+        {
+            sb.AppendLine("## Runtime & Validation Errors");
+            foreach (var err in esc.RuntimeErrors) sb.AppendLine($"- {err}");
+            sb.AppendLine();
+        }
+
+        if (esc.FidelityIssues.Count > 0)
+        {
+            sb.AppendLine("## Fidelity Findings");
+            foreach (var f in esc.FidelityIssues) sb.AppendLine($"- {f}");
+            sb.AppendLine();
+        }
+
+        sb.AppendLine("## AI Attempts (Questions, Answers & Verification Outcomes)");
+        foreach (var a in esc.Attempts)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"### Attempt {a.AttemptNumber} ({a.DurationMs} ms, tokens: {a.InputTokens?.ToString() ?? "?"} in / {a.OutputTokens?.ToString() ?? "?"} out)");
+            sb.AppendLine($"- **Question Summary:** {a.QuestionSummary}");
+            sb.AppendLine($"- **AI Summary (Answer):** {a.AiSummary}");
+            sb.AppendLine($"- **DOM Valid:** {a.DomValid} | **Render Verified:** {a.RenderVerified} | **Passed:** {a.VerificationPassed}");
+            if (a.EditOutcomes.Count > 0)
+            {
+                sb.AppendLine("- **Proposed Edits:**");
+                foreach (var e in a.EditOutcomes)
+                {
+                    var state = e.Applied ? "APPLIED" : $"SKIPPED ({e.Message})";
+                    sb.AppendLine($"  - [{e.Operation}] `{e.Target}` -> {state}: {e.Reason}");
+                }
+            }
+            if (a.VerificationErrors.Count > 0)
+            {
+                sb.AppendLine("- **Verification Errors:**");
+                foreach (var ve in a.VerificationErrors) sb.AppendLine($"  - {ve}");
+            }
+            if (!string.IsNullOrWhiteSpace(a.MaskedPromptSent))
+            {
+                sb.AppendLine();
+                sb.AppendLine("#### Question (Redacted & Privacy-Masked Prompt Sent)");
+                sb.AppendLine("```text");
+                sb.AppendLine(a.MaskedPromptSent);
+                sb.AppendLine("```");
+            }
+            if (!string.IsNullOrWhiteSpace(a.RawAnswerJson))
+            {
+                sb.AppendLine();
+                sb.AppendLine("#### Answer (Raw JSON Plan)");
+                sb.AppendLine("```json");
+                sb.AppendLine(a.RawAnswerJson);
+                sb.AppendLine("```");
+            }
+        }
+        return sb.ToString();
     }
 
     private static async Task WriteEntryAsync(ZipArchive archive, string name, string text, CancellationToken ct)

@@ -60,6 +60,26 @@ public sealed class WordConverterPlugin : IOfficeConverterPlugin
         }
 
         context.AddOutput(request.OutputFileName);
+
+        try
+        {
+            using var docStream = new FileStream(request.InputPath, FileMode.Open, FileAccess.Read);
+            using var document = new WordDocument(docStream, ResolveFormat(request.InputPath));
+            using var imgStream = document.RenderAsImages(0, Syncfusion.DocIO.ExportImageFormat.Png);
+            if (imgStream != null && imgStream.Length > 0)
+            {
+                var previewPath = Path.Combine(request.OutputRoot, "source-preview.png");
+                imgStream.Position = 0;
+                using var pngFile = new FileStream(previewPath, FileMode.Create, FileAccess.Write, FileShare.None);
+                imgStream.CopyTo(pngFile);
+                context.AddOutput("source-preview.png");
+            }
+        }
+        catch (Exception ex)
+        {
+            context.Log("Warning", "Source document PNG preview skipped: " + ex.Message);
+        }
+
         context.Phase("Conversion complete", null, 100);
     }
 

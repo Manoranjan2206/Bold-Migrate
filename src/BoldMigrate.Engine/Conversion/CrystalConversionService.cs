@@ -591,8 +591,8 @@ public class CrystalConversionService : ICrystalConversionService
                 AiAttempts = _settings.ConversionAiAttempts,
                 AiStall = _settings.ConversionAiStall,
                 AiBudgetSeconds = _settings.ConversionAiBudgetSeconds,
-                // Crystal conversion NEVER sends designer images to AI for visual comparison.
-                AiImages = false
+                // Respect Conversion.AiImages unless screenshot privacy mode forbids sending renders.
+                AiImages = _settings.ConversionAiImages && !_settings.AiPrivacyMaskScreenshots
             }
         };
 

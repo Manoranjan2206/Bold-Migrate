@@ -30,19 +30,22 @@ public sealed class AiVisualValidator
     private readonly IStagingStore _staging;
     private readonly MigrationSettings _settings;
     private readonly MigrationLogger _logger;
+    private readonly IRdlVerificationGate? _verificationGate;
 
     public AiVisualValidator(
         AiProviderFactory providers,
         IMigrationStore store,
         IStagingStore staging,
         MigrationSettings settings,
-        MigrationLogger logger)
+        MigrationLogger logger,
+        IRdlVerificationGate? verificationGate = null)
     {
         _providers = providers;
         _store = store;
         _staging = staging;
         _settings = settings;
         _logger = logger;
+        _verificationGate = verificationGate;
     }
 
     /// <summary>
@@ -89,6 +92,13 @@ public sealed class AiVisualValidator
         if (!resolution.Ok)
         {
             return new Outcome(false, resolution.ErrorMessage, resolution.ErrorCode, null);
+        }
+
+        if (_settings.AiPrivacyMaskScreenshots)
+        {
+            // When screenshot privacy is enabled, do not transmit live-DB screenshots externally;
+            // fall back cleanly to Zero-PII synthetic sample-data layout audit.
+            return await AuditSampleLayoutAsync(run, report, null, ct);
         }
 
         // Reviews are on demand, so this is a runaway guard rather than a budget: it stops a
@@ -201,6 +211,117 @@ public sealed class AiVisualValidator
             + $"{verdict.InputTokens?.ToString() ?? "?"} in / {verdict.OutputTokens?.ToString() ?? "?"} out tokens.",
             itemPath: report.SourcePath, durationMs: result.DurationMs, outcome: verdict.Verdict);
 
+        return new Outcome(true, null, null, verdict);
+    }
+
+    /// <summary>
+    /// Zero-PII Single-Image Layout Audit: renders the staged report (or candidate override)
+    /// locally with synthetic sample rows and asks Vision AI strictly about layout health
+    /// (overlapping boxes, clipped columns, page width splits, broken charts, #Error indicators).
+    /// Zero live database records leave Windows.
+    /// </summary>
+    public async Task<Outcome> AuditSampleLayoutAsync(
+        MigrationRun run,
+        CatalogItem report,
+        byte[]? rdlOverride = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(report);
+
+        var resolution = _providers.Resolve();
+        if (!resolution.Ok)
+        {
+            return new Outcome(false, resolution.ErrorMessage, resolution.ErrorCode, null);
+        }
+
+        if (_verificationGate == null)
+        {
+            return new Outcome(false, "Sample-data layout rendering gate is unavailable in this host.", null, null);
+        }
+
+        var (ok, pngBytes, err) = await _verificationGate.RenderSampleLayoutPngAsync(run, report, rdlOverride, ct);
+        if (!ok || pngBytes == null)
+        {
+            return new Outcome(false, err ?? "Could not render synthetic sample-data layout preview.", null, null);
+        }
+
+        var prepared = AiImagePreparer.Prepare(pngBytes, _settings.AiMaxImageEdge);
+        if (!AiImagePreparer.FitsBudget(prepared.Data))
+        {
+            return new Outcome(false, "The rendered layout snapshot exceeds the image payload budget.", null, null);
+        }
+
+        var provider = resolution.Provider!;
+        _logger.Log(LogLevel.Information, EventCodes.ValdAiLayoutAudit, run.Id,
+            $"Running Zero-PII Single-Image Layout Audit on '{report.Name}' via {provider.ProviderId}/{provider.Model}.",
+            itemPath: report.SourcePath);
+
+        var sysPrompt = """
+            You are auditing a single Bold Reports screenshot rendered with synthetic dummy data to protect privacy.
+            Your ONLY job is to inspect layout quality and rendering health — ignore the dummy data values themselves.
+            Look closely for:
+            - Overlapping textboxes, headers, tables, or labels
+            - Truncated or clipped text/columns, or content pushed off the right margin
+            - Unwanted blank horizontal page splits or broken alignment
+            - Error banners, "#Error", "#N/A", or broken image placeholders
+            Set layoutSimilarity (0-100) for overall layout cleanliness, contentSimilarity=100,
+            sourceDataPoints=0, matchedDataPoints=0, dataComplete=true, missingData=[],
+            and list every layout or rendering defect in differences[].
+            """;
+
+        var userText = $"Report: {report.Name}\nPath: {report.SourcePath}\nMode: Single-Image Zero-PII Synthetic Layout Audit.\nInspect Image 1 and report any layout or rendering defects using the required schema.";
+
+        var req = new AiVisionRequest
+        {
+            Model = provider.Model,
+            SystemPrompt = sysPrompt,
+            UserText = userText,
+            Images = [new AiVisionImage { Label = AiRestructurePrompt.SampleAuditImageLabel, MediaType = "image/png", Data = prepared.Data }],
+            MaxOutputTokens = 4096
+        };
+
+        var result = await provider.CompleteAsync(req, ct);
+        var verdict = new AiVisualVerdict
+        {
+            RunId = run.Id,
+            CatalogItemId = report.Id,
+            ProviderId = provider.ProviderId,
+            Model = provider.Model,
+            InputTokens = result.InputTokens,
+            OutputTokens = result.OutputTokens,
+            DurationMs = result.DurationMs
+        };
+
+        AiVisualVerdict? parsed = null;
+        string? parseErr = null;
+        if (!result.Success || !AiVerdictParser.TryParse(result.Json, out parsed, out parseErr) || parsed == null)
+        {
+            verdict.Status = "Failed";
+            verdict.Verdict = "Unusable";
+            verdict.ErrorCode = result.Success ? ErrorCatalogue.Ai002 : result.ErrorCode;
+            verdict.ErrorMessage = Redactor.RedactSecrets(result.Success ? parseErr : result.ErrorMessage);
+            verdict.Summary = verdict.ErrorMessage ?? "Layout audit failed.";
+            await _store.UpsertAiVisualVerdictAsync(verdict, ct);
+            return new Outcome(true, verdict.ErrorMessage, verdict.ErrorCode, verdict);
+        }
+
+        verdict.Status = "Ok";
+        verdict.Verdict = parsed.Verdict;
+        verdict.Confidence = parsed.Confidence;
+        verdict.SimilarityScore = parsed.LayoutSimilarity ?? parsed.SimilarityScore;
+        verdict.LayoutSimilarity = parsed.LayoutSimilarity ?? parsed.SimilarityScore;
+        verdict.ContentSimilarity = 100;
+        verdict.LayoutOnly = true;
+        verdict.Summary = parsed.Summary + " (Zero-PII synthetic sample-data layout audit.)";
+        verdict.RecommendedAction = parsed.RecommendedAction;
+        verdict.DifferencesJson = parsed.DifferencesJson;
+        verdict.SourceDataPoints = 0;
+        verdict.MatchedDataPoints = 0;
+        verdict.DataComplete = true;
+        verdict.MissingDataJson = "[]";
+
+        await _store.UpsertAiVisualVerdictAsync(verdict, ct);
         return new Outcome(true, null, null, verdict);
     }
 

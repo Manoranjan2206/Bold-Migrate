@@ -886,9 +886,9 @@
         <p class="screen-sub">Deep visual, structural, and data comparison modal with grouped tabs and one-click approval/flagging.</p>
         <ul class="bullet-list">
           <li><strong>Visual Comparison Tabs:</strong> <em>Swipe Slider</em>, <em>Side-by-Side</em>, and <em>Pixel Diff</em> (with <code>Fit</code> / <code>100%</code> zoom, Reference PNG upload, and Crystal image-pair switching).</li>
-          <li><strong>AI &amp; Fix Tabs:</strong> <em>Render Match (AI)</em> on SSRS Viewer and Crystal preview/design renders whenever both renders exist (layout/content similarity + missing data inventory), and <em>Crystal AI Recovery</em> on Crystal runs.</li>
+          <li><strong>AI &amp; Fix Tabs:</strong> <em>Render Match (AI)</em> (including Zero-PII Sample Layout Audit), <em>Fix &amp; Layout (AI)</em> (reversible masking, 3-attempt verified RDL/layout &amp; gated Query repair, <code>.original.rdl</code> revert, and 1-click Support escalation), and <em>Crystal AI Recovery</em> on Crystal runs.</li>
           <li><strong>Inspection Tabs:</strong> <em>Fidelity Ledger</em> (converted runs), <em>RDL XML Diff</em>, <em>Data Diff</em> (SSRS/RDL), plus Crystal <em>Design Proof</em>, <em>Preview Pages</em>, and <em>Evidence</em>.</li>
-          <li><strong>Embedded Viewer &amp; Designer (15.1.17):</strong> Open directly from header/footer with <em>Live / Staged DB</em> or <em>Sample Data (No DB)</em> preview and JSON/CSV row export.</li>
+          <li><strong>Embedded Viewer &amp; Designer (15.1.17):</strong> Open directly from header/footer with <em>Live / Staged DB</em> or <em>Sample Data (No DB)</em> preview, JSON/CSV export, and the collapsible <em>Designer AI Copilot</em> drawer.</li>
         </ul>
       </article>
 
@@ -1186,7 +1186,8 @@ POST /api/migration/runs/{id}/office/upload?sourceKind=... | office/convert</div
           <div class="step-chips">
             <span class="step-chip">6-KPI Filter Row</span>
             <span class="step-chip">Data Sources Drawer</span>
-            <span class="step-chip">Crystal AI Recovery</span>
+            <span class="step-chip">AI Auto-Fix &amp; Verify</span>
+            <span class="step-chip">Designer AI Copilot</span>
             <span class="step-chip">Render Match (AI)</span>
           </div>
         </div>
@@ -1194,8 +1195,9 @@ POST /api/migration/runs/{id}/office/upload?sourceKind=... | office/convert</div
           <div>
             <ul class="bullet-list">
               <li><strong>Assessment &amp; Link Audit:</strong> Classifies against 18 <code>CF-*</code>/<code>CR-*</code> rules, upgrades RDL 2008/2010 → 2016, verifies <code>DataSourceReference</code>/<code>SharedDataSetReference</code>/<code>Subreport</code> links &amp; cycles with XML rebinding, and shows Construct Fidelity rollups + <code>Export Pack ▾</code> on converted runs.</li>
-              <li><strong>Playwright &amp; Local Staged Preview (15.1.17):</strong> Runs headless Chromium validation, opens reports in the embedded Viewer (with <em>Sample Data (No DB)</em> + JSON/CSV export) or Designer (marking edits <code>LocalEditPendingUpload</code>).</li>
-              <li><strong>Screen 4 Compare &amp; AI:</strong> <em>Swipe Slider</em>, <em>Side-by-Side</em>, <em>Pixel Diff</em> (<code>Fit</code> / <code>100%</code> zoom), <em>RDL XML Diff</em>, <em>Data Diff</em>, <em>Fidelity Ledger</em>, Crystal <em>Design Proof / Preview Pages / Evidence</em>, on-demand SSRS &amp; Crystal <em>Render Match (AI)</em> (when both renders are available), and <em>Crystal AI Recovery</em>.</li>
+              <li><strong>Opt-In AI Auto-Fix, Reversible Masking &amp; 3-Attempt Escalation:</strong> Masks secrets/DBs/fields before outbound AI calls, runs up to 3 Bold Reports DOM/execution verification attempts (query changes always pause for operator Accept; safe layout fixes keep <code>.original.rdl</code> for Revert), and raises a 1-click Support Escalation confirmation banner after 3 failures.</li>
+              <li><strong>Playwright &amp; Local Staged Preview (15.1.17):</strong> Runs headless Chromium validation, opens reports in the embedded Viewer (with <em>Sample Data (No DB)</em> + JSON/CSV export) or Designer with its built-in <em>AI Copilot</em> drawer.</li>
+              <li><strong>Screen 4 Compare &amp; AI:</strong> <em>Swipe Slider</em>, <em>Side-by-Side</em>, <em>Pixel Diff</em> (<code>Fit</code> / <code>100%</code> zoom), <em>RDL XML Diff</em>, <em>Data Diff</em>, <em>Fidelity Ledger</em>, Crystal <em>Design Proof / Preview Pages / Evidence</em>, <em>Render Match (AI)</em>, <em>Fix &amp; Layout (AI)</em>, Zero-PII <em>Sample Layout Audit</em>, and <em>Crystal AI Recovery</em>.</li>
             </ul>
           </div>
           <div class="step-side-card">
@@ -1203,7 +1205,9 @@ POST /api/migration/runs/{id}/office/upload?sourceKind=... | office/convert</div
             <div class="code-box">GET  /api/migration/runs/{id}/reports | fidelity | dependencies/verify
 POST /api/migration/runs/{id}/rebind-reference | reclassify | select-reports
 POST /api/migration/runs/{id}/validate-render?concurrency=5
-GET  /api/migration/runs/{id}/crystal/proof-selection
+GET|POST /api/migration/runs/{id}/ai-auto-fix
+GET|POST /api/migration/runs/{id}/reports/{reportId}/ai-fix | accept | revert
+POST /api/migration/runs/{id}/reports/{reportId}/ai-layout-audit | ai-escalate
 GET|POST /api/migration/runs/{id}/crystal/ai-recover
 GET|POST /api/migration/runs/{id}/reports/{reportId}/ai-visual-verdict
 GET  /api/migration/runs/{id}/reports/{reportId}/data-diff | rdl | crystal-artifacts</div>
@@ -1309,13 +1313,13 @@ GET  /api/diagnostics/runs/{id}/support-bundle</div>
             <td>Zero external demo server fallback; designer edits save to staging and publish in Step 3.</td>
           </tr>
           <tr>
-            <td><strong>BYOK AI Review &amp; Recovery</strong></td>
+            <td><strong>BYOK AI Auto-Fix, Review &amp; Escalation</strong></td>
             <td>
               • 4 providers: <em>Anthropic Claude</em> (<code>claude-sonnet-5-5</code> + local key scan), <em>OpenAI</em> (<code>gpt-4o</code>), <em>Google Gemini</em> (<code>gemini-3.8-flash</code> via <code>x-goog-api-key</code> header), <em>Azure OpenAI</em> (HTTPS)<br>
-              • On-demand SSRS &amp; Crystal <em>Render Match (AI)</em> + multi-provider <em>Crystal AI Recovery</em>
+              • Opt-in <em>AI Auto-Fix &amp; Verify</em>, <em>Fix &amp; Layout (AI)</em>, <em>Designer AI Copilot</em>, Zero-PII <em>Sample Layout Audit</em>, <em>Render Match (AI)</em>, and <em>Crystal AI Recovery</em> (max 3 attempts → 1-click Support Escalation)
             </td>
             <td><span class="badge-ok">On-Demand</span></td>
-            <td>Keys live strictly in <code>ICredentialStore</code>; Azure endpoints checked by <code>OutboundUrlGuard</code>; AI never alters validation results.</td>
+            <td>Strict reversible identifier/literal masking (<code>AiMaskSession</code>); DB credentials never leave Windows; Query edits always require explicit Accept.</td>
           </tr>
           <tr>
             <td><strong>Security &amp; Cutover</strong></td>

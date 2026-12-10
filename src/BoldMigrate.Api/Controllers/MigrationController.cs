@@ -46,6 +46,11 @@ public class MigrationController : ControllerBase
     private readonly IOfficeConversionService _officeConversion;
     private readonly BoldMigrate.Engine.Ai.AiProviderFactory _aiVisual;
     private readonly BoldMigrate.Engine.Ai.AiVisualValidator _aiVisualValidator;
+    private readonly BoldMigrate.Engine.Ai.AiRdlRestructurer _aiRestructurer;
+    private readonly BoldMigrate.Engine.Ai.IRdlVerificationGate _verificationGate;
+    private readonly BoldMigrate.Engine.Support.SupportBundleBuilder _supportBundles;
+    private readonly BoldMigrate.Engine.Support.SupportMailService _supportMail;
+    private readonly BoldMigrate.Engine.Support.SupportMailClientService _supportMailClient;
 
     private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache _cache;
 
@@ -67,11 +72,21 @@ public class MigrationController : ControllerBase
         IOfficeConversionService officeConversion,
         BoldMigrate.Engine.Ai.AiProviderFactory aiVisual,
         BoldMigrate.Engine.Ai.AiVisualValidator aiVisualValidator,
+        BoldMigrate.Engine.Ai.AiRdlRestructurer aiRestructurer,
+        BoldMigrate.Engine.Ai.IRdlVerificationGate verificationGate,
+        BoldMigrate.Engine.Support.SupportBundleBuilder supportBundles,
+        BoldMigrate.Engine.Support.SupportMailService supportMail,
+        BoldMigrate.Engine.Support.SupportMailClientService supportMailClient,
         Microsoft.Extensions.Caching.Memory.IMemoryCache cache)
     {
         _cache = cache;
         _aiVisual = aiVisual;
         _aiVisualValidator = aiVisualValidator;
+        _aiRestructurer = aiRestructurer;
+        _verificationGate = verificationGate;
+        _supportBundles = supportBundles;
+        _supportMail = supportMail;
+        _supportMailClient = supportMailClient;
         _orchestrator = orchestrator;
         _store = store;
         _credStore = credStore;
@@ -2895,6 +2910,411 @@ public class MigrationController : ControllerBase
         return (run, report, null);
     }
 
+    // --- Unified AI RDL Repair, Layout Optimization, Query Fix & Support Escalation ---------
+
+    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/ai-fix")]
+    public async Task<IActionResult> GetAiFixPlan(Guid id, Guid reportId, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var ready = _aiVisual.Resolve();
+        var plan = await _aiRestructurer.GetPlanAsync(id, reportId, ct);
+        var escalation = await _aiRestructurer.GetEscalationAsync(id, reportId, ct);
+
+        IReadOnlyList<BoldMigrate.Engine.Ai.RdlParameterPrompt> requiredParams = [];
+        if (!string.IsNullOrWhiteSpace(report!.StagedFilePath)
+            && !report.StagedFilePath.EndsWith(".rpt", StringComparison.OrdinalIgnoreCase)
+            && System.IO.File.Exists(report.StagedFilePath))
+        {
+            var rdlBytes = await System.IO.File.ReadAllBytesAsync(report.StagedFilePath, ct);
+            requiredParams = _verificationGate.InspectMissingParameters(rdlBytes, null);
+        }
+
+        _supportMail.IsConfigured(out var smtpProblem);
+
+        return Ok(new
+        {
+            success = true,
+            configured = ready.Ok,
+            provider = BoldMigrate.Core.Configuration.MigrationSettings.NormalizeAiProvider(_settings.AiVisualProvider),
+            model = BoldMigrate.Engine.Ai.AiModels.ResolveModel(_settings.AiVisualProvider, _settings.AiVisualModel),
+            errorCode = ready.Ok ? null : ready.ErrorCode,
+            reason = ready.Ok ? null : ready.ErrorMessage,
+            strictMasking = _settings.AiPrivacyStrictMasking,
+            maskScreenshots = _settings.AiPrivacyMaskScreenshots,
+            autoFixEnabled = _settings.AiAutoFixEnabled,
+            autoApplySafeFixes = _settings.AiAutoFixAutoApplySafeFixes,
+            maxAttempts = _settings.AiAutoFixMaxAttempts,
+            requiredParameters = requiredParams,
+            instructions = BoldMigrate.Engine.Ai.AiRestructurePrompt.OperatorSteps,
+            plan,
+            escalationAvailable = escalation != null,
+            escalationSummary = escalation?.IssueSummary,
+            smtpConfigured = smtpProblem == null
+        });
+    }
+
+    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-fix")]
+    public async Task<IActionResult> RunAiFixPlan(
+        Guid id,
+        Guid reportId,
+        [FromBody] AiFixRequest? req,
+        CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var repairReq = new BoldMigrate.Engine.Ai.AiRepairRequest
+        {
+            UserPrompt = req?.UserPrompt,
+            AllowQueryEdits = req?.AllowQueryEdits ?? false,
+            AutoApplySafeFixes = req?.AutoApplySafeFixes ?? false,
+            IncludeVisuals = req?.IncludeVisuals ?? true,
+            SingleImageLayoutAuditOnly = req?.SingleImageLayoutAuditOnly ?? _settings.AiPrivacyMaskScreenshots,
+            AllowIterativeOnAccepted = req?.AllowIterativeOnAccepted ?? !string.IsNullOrWhiteSpace(req?.UserPrompt),
+            Parameters = req?.Parameters
+        };
+
+        var plan = await _aiRestructurer.RepairAsync(run!, report!, repairReq, ct);
+        _supportMail.IsConfigured(out var smtpProblem);
+
+        return Ok(new
+        {
+            success = plan.Status is BoldMigrate.Engine.Ai.AiRdlRestructurer.States.Ready
+                or BoldMigrate.Engine.Ai.AiRdlRestructurer.States.Accepted
+                or BoldMigrate.Engine.Ai.AiRdlRestructurer.States.NoChanges,
+            configured = plan.ErrorCode != ErrorCatalogue.Ai001,
+            plan,
+            smtpConfigured = smtpProblem == null
+        });
+    }
+
+    [HttpGet("runs/{id:guid}/reports/{reportId:guid}/ai-fix/candidate-rdl")]
+    public async Task<IActionResult> GetAiCandidateRdl(Guid id, Guid reportId, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var candidatePath = _aiRestructurer.CandidatePath(id, reportId);
+        var originalPath = _aiRestructurer.OriginalPath(id, reportId);
+        var originalText = System.IO.File.Exists(originalPath)
+            ? await System.IO.File.ReadAllTextAsync(originalPath, ct)
+            : string.Empty;
+        var stagedText = (!string.IsNullOrWhiteSpace(report!.StagedFilePath) && System.IO.File.Exists(report.StagedFilePath))
+            ? await System.IO.File.ReadAllTextAsync(report.StagedFilePath, ct)
+            : string.Empty;
+        var candidateText = System.IO.File.Exists(candidatePath)
+            ? await System.IO.File.ReadAllTextAsync(candidatePath, ct)
+            : string.Empty;
+
+        return Ok(new
+        {
+            hasCandidate = System.IO.File.Exists(candidatePath),
+            hasOriginal = System.IO.File.Exists(originalPath),
+            originalRdl = originalText,
+            stagedRdl = stagedText,
+            candidateRdl = candidateText
+        });
+    }
+
+    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-fix/accept")]
+    public async Task<IActionResult> AcceptAiFixPlan(Guid id, Guid reportId, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var res = await _aiRestructurer.AcceptAsync(run!, report!, ct);
+        if (!res.Ok) return BadRequest(new { success = false, message = res.Message, plan = res.Plan });
+        return Ok(new { success = true, message = res.Message, plan = res.Plan });
+    }
+
+    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-fix/revert")]
+    public async Task<IActionResult> RevertAiFixPlan(Guid id, Guid reportId, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var res = await _aiRestructurer.RevertAsync(run!, report!, ct);
+        if (!res.Ok) return BadRequest(new { success = false, message = res.Message, plan = res.Plan });
+        return Ok(new { success = true, message = res.Message, plan = res.Plan });
+    }
+
+    [HttpGet("runs/{id:guid}/ai-auto-fix")]
+    public async Task<IActionResult> GetAiAutoFixStatus(Guid id, CancellationToken ct = default)
+    {
+        var run = await _store.GetRunAsync(id, ct);
+        if (run == null) return NotFound(new { message = "Run not found." });
+
+        var ready = _aiVisual.Resolve();
+        var eligibleIds = await _aiRestructurer.SelectBelowFullAsync(id, ct);
+        var reports = (await _store.GetCatalogItemsAsync(id, ItemType.Report, ct)).ToDictionary(r => r.Id);
+        var records = (await _store.GetReportRecordsAsync(id, ct: ct)).ToDictionary(r => r.CatalogItemId);
+        var plans = await _aiRestructurer.GetPlansAsync(id, ct);
+        var planMap = plans.ToDictionary(p => p.ReportId);
+
+        var items = eligibleIds.Select(rid =>
+        {
+            reports.TryGetValue(rid, out var item);
+            records.TryGetValue(rid, out var rec);
+            planMap.TryGetValue(rid, out var plan);
+            return new
+            {
+                reportId = rid,
+                name = item?.Name ?? "Report",
+                path = item?.SourcePath ?? "",
+                bucket = rec?.Bucket.ToString() ?? "Clean",
+                blockReasonCode = rec?.BlockReasonCode,
+                conversionRate = rec?.ConversionRate,
+                planStatus = plan?.Status,
+                escalationReady = plan?.EscalationReady ?? false,
+                containsQueryChanges = plan?.ContainsQueryChanges ?? false,
+                autoApplied = plan?.AutoApplied ?? false
+            };
+        }).ToList();
+
+        var escalated = plans.Where(p => p.EscalationReady).Select(p => new
+        {
+            reportId = p.ReportId,
+            reportName = p.ReportName,
+            summary = p.EscalationReason ?? p.ErrorMessage ?? "All 3 AI repair attempts failed.",
+            attemptsUsed = p.AttemptsUsed
+        }).ToList();
+
+        var queryPending = plans.Where(p => p.Status == BoldMigrate.Engine.Ai.AiRdlRestructurer.States.Ready && p.ContainsQueryChanges)
+            .Select(p => new { reportId = p.ReportId, reportName = p.ReportName, p.OriginalQuerySummary, p.UpdatedQuerySummary })
+            .ToList();
+
+        var repaired = plans
+            .Where(p => p.Status is BoldMigrate.Engine.Ai.AiRdlRestructurer.States.Accepted or BoldMigrate.Engine.Ai.AiRdlRestructurer.States.Ready)
+            .Select(p =>
+            {
+                reports.TryGetValue(p.ReportId, out var repItem);
+                return new
+                {
+                    reportId = p.ReportId,
+                    reportName = p.ReportName,
+                    path = repItem?.SourcePath ?? "",
+                    status = p.Status,
+                    autoApplied = p.AutoApplied,
+                    containsQueryChanges = p.ContainsQueryChanges,
+                    attemptsUsed = p.AttemptsUsed,
+                    appliedCount = p.Applied,
+                    skippedCount = p.Skipped,
+                    verifiedDom = p.VerifiedDom,
+                    verifiedRender = p.VerifiedRender,
+                    hasOriginal = p.HasOriginal || System.IO.File.Exists(_aiRestructurer.OriginalPath(id, p.ReportId)),
+                    summary = p.Summary,
+                    edits = p.Edits.Where(e => e.Applied).Select(e => new
+                    {
+                        operation = e.Operation,
+                        target = e.Target,
+                        finding = e.Finding,
+                        reason = e.Reason,
+                        change = e.Change
+                    }).ToList(),
+                    unresolved = p.Unresolved.Select(u => new
+                    {
+                        finding = u.Finding,
+                        reason = u.Reason
+                    }).ToList()
+                };
+            }).ToList();
+
+        _supportMail.IsConfigured(out var smtpProblem);
+
+        return Ok(new
+        {
+            success = true,
+            configured = ready.Ok,
+            provider = BoldMigrate.Core.Configuration.MigrationSettings.NormalizeAiProvider(_settings.AiVisualProvider),
+            model = BoldMigrate.Engine.Ai.AiModels.ResolveModel(_settings.AiVisualProvider, _settings.AiVisualModel),
+            errorCode = ready.Ok ? null : ready.ErrorCode,
+            reason = ready.Ok ? null : ready.ErrorMessage,
+            running = BoldMigrate.Engine.Ai.AiRdlRestructurer.IsBulkRunning(id),
+            eligibleCount = items.Count,
+            eligible = items,
+            repaired,
+            readyCount = plans.Count(p => p.Status == BoldMigrate.Engine.Ai.AiRdlRestructurer.States.Ready),
+            acceptedCount = plans.Count(p => p.Status == BoldMigrate.Engine.Ai.AiRdlRestructurer.States.Accepted),
+            autoAppliedCount = plans.Count(p => p.AutoApplied),
+            escalated,
+            queryPending,
+            autoFixEnabled = _settings.AiAutoFixEnabled,
+            autoApplySafeFixes = _settings.AiAutoFixAutoApplySafeFixes,
+            strictMasking = _settings.AiPrivacyStrictMasking,
+            smtpConfigured = smtpProblem == null
+        });
+    }
+
+    [HttpPost("runs/{id:guid}/ai-auto-fix")]
+    public async Task<IActionResult> RunAiAutoFixBulk(
+        Guid id,
+        [FromBody] AiAutoFixBulkRequest? req,
+        CancellationToken ct = default)
+    {
+        var run = await _store.GetRunAsync(id, ct);
+        if (run == null) return NotFound(new { success = false, message = "Run not found." });
+
+        var ready = _aiVisual.Resolve();
+        if (!ready.Ok)
+        {
+            return BadRequest(new { success = false, errorCode = ready.ErrorCode, message = ready.ErrorMessage });
+        }
+
+        if (!BoldMigrate.Engine.Ai.AiRdlRestructurer.TryBeginBulk(id))
+        {
+            return Conflict(new { success = false, message = "AI Auto-Fix & Verify is already running for this run." });
+        }
+
+        try
+        {
+            var targets = req?.ReportIds is { Length: > 0 } explicitIds
+                ? explicitIds.Distinct().ToList()
+                : (await _aiRestructurer.SelectBelowFullAsync(id, ct)).ToList();
+
+            if (targets.Count == 0)
+            {
+                BoldMigrate.Engine.Ai.AiRdlRestructurer.EndBulk(id);
+                return Ok(new { success = true, started = false, targetedCount = 0, message = "All reports are already clean or repaired." });
+            }
+
+            var repairReq = new BoldMigrate.Engine.Ai.AiRepairRequest
+            {
+                UserPrompt = req?.UserPrompt,
+                AllowQueryEdits = req?.AllowQueryEdits ?? false,
+                AutoApplySafeFixes = req?.AutoApplySafeFixes ?? _settings.AiAutoFixAutoApplySafeFixes,
+                IncludeVisuals = req?.IncludeVisuals ?? true,
+                SingleImageLayoutAuditOnly = _settings.AiPrivacyMaskScreenshots
+            };
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await using var scope = _scopeFactory.CreateAsyncScope();
+                    var scopedRestructurer = scope.ServiceProvider.GetRequiredService<BoldMigrate.Engine.Ai.AiRdlRestructurer>();
+                    await scopedRestructurer.RestructureManyAsync(id, targets, repairReq, CancellationToken.None, begun: true);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Log(LogLevel.Error, EventCodes.ConvAiRestructureFail, id,
+                        $"Bulk AI Auto-Fix failed: {Redactor.RedactSecrets(ex.Message)}");
+                    BoldMigrate.Engine.Ai.AiRdlRestructurer.EndBulk(id);
+                }
+            });
+
+            return Accepted(new { success = true, started = true, targetedCount = targets.Count });
+        }
+        catch
+        {
+            BoldMigrate.Engine.Ai.AiRdlRestructurer.EndBulk(id);
+            throw;
+        }
+    }
+
+    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-layout-audit")]
+    public async Task<IActionResult> RunSingleImageLayoutAudit(Guid id, Guid reportId, CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var outcome = await _aiVisualValidator.AuditSampleLayoutAsync(run!, report!, null, ct);
+        if (!outcome.Available)
+        {
+            return Ok(new { available = false, configured = outcome.ErrorCode != ErrorCatalogue.Ai001, errorCode = outcome.ErrorCode, reason = outcome.Reason });
+        }
+
+        return Ok(BuildAiVerdictDto(outcome.Verdict!));
+    }
+
+    [HttpPost("runs/{id:guid}/reports/{reportId:guid}/ai-escalate")]
+    public async Task<IActionResult> EscalateAiFailureToSupport(
+        Guid id,
+        Guid reportId,
+        [FromBody] AiEscalationSendRequest? req,
+        CancellationToken ct = default)
+    {
+        var (run, report, failure) = await ResolveReportAsync(id, reportId, ct);
+        if (failure != null) return failure;
+
+        var escalation = await _aiRestructurer.GetEscalationAsync(id, reportId, ct);
+        if (escalation == null)
+        {
+            return BadRequest(new { success = false, message = "No failed 3-attempt AI escalation record exists for this report." });
+        }
+
+        var method = (req?.Method ?? "download").Trim().ToLowerInvariant();
+        var description = $"Automated 3-attempt AI repair escalation for report '{report!.Name}' ({report.SourcePath}).\n"
+            + $"Issue: {escalation.IssueSummary}\n"
+            + (string.IsNullOrWhiteSpace(req?.Notes) ? string.Empty : $"\nOperator notes:\n{req.Notes.Trim()}");
+
+        var supportReq = new BoldMigrate.Engine.Support.SupportRequest
+        {
+            RunId = id,
+            EscalationReportId = reportId,
+            IncludeAiTranscript = true,
+            IncludeRunDetails = true,
+            IncludeLog = true,
+            IncludeSettings = true,
+            Description = description.Length > 4800 ? description[..4800] : description,
+            ReplyTo = req?.ReplyTo?.Trim() ?? string.Empty
+        };
+
+        var bundle = await _supportBundles.BuildSupportBundleAsync(
+            supportReq,
+            BoldMigrate.Engine.Support.SupportMailService.AppVersion,
+            ct);
+
+        var fileName = $"migrate-ai-escalation-{reportId:N}-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip";
+
+        if (method == "smtp")
+        {
+            var pre = _supportMail.Precheck(supportReq);
+            if (pre != null) return Ok(new { success = false, message = pre.Message });
+
+            var sent = await _supportMail.SendSupportRequestAsync(supportReq, bundle, fileName, ct);
+            return Ok(new
+            {
+                success = sent.Success,
+                method = "smtp",
+                message = sent.Message,
+                recipient = sent.Recipient,
+                attachment = fileName,
+                attachmentBytes = bundle.Bytes.Length
+            });
+        }
+
+        if (method == "mailclient")
+        {
+            var remote = HttpContext.Connection.RemoteIpAddress;
+            if (remote != null && !IPAddress.IsLoopback(remote))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Mail app launch is only available on the local computer." });
+            }
+
+            var pre = BoldMigrate.Engine.Support.SupportMailClientService.Precheck(supportReq);
+            if (pre != null) return Ok(new { success = false, message = pre.Message });
+
+            var dir = Path.Combine(SettingsController.ResolveDataDirectory(_settings), "support-requests");
+            Directory.CreateDirectory(dir);
+            var zipPath = Path.Combine(dir, fileName);
+            await System.IO.File.WriteAllBytesAsync(zipPath, bundle.Bytes, ct);
+
+            var opened = await Task.Run(() => _supportMailClient.Open(supportReq, bundle, zipPath), ct);
+            return Ok(new
+            {
+                success = opened.Success,
+                method = opened.Method,
+                message = opened.Message,
+                filePath = zipPath,
+                attachmentBytes = bundle.Bytes.Length
+            });
+        }
+
+        return File(bundle.Bytes, "application/zip", fileName);
+    }
+
     // --- Crystal Reports AI Recovery (failed or missed conversions) ----------------------------
     //
     // Uses any configured provider in Settings -> AI (OpenAI, Anthropic, Google Gemini, or Azure
@@ -3954,3 +4374,21 @@ public record BulkRemapDataSourcesRequest(
     bool? TrustServerCertificate = null,
     bool DryRun = false);
 public record RebindReferenceRequest(string ReferenceType, string? OldReference, string NewReference);
+public record AiFixRequest(
+    string? UserPrompt = null,
+    bool AllowQueryEdits = false,
+    bool AutoApplySafeFixes = false,
+    bool IncludeVisuals = true,
+    bool SingleImageLayoutAuditOnly = false,
+    bool AllowIterativeOnAccepted = false,
+    Dictionary<string, string>? Parameters = null);
+public record AiAutoFixBulkRequest(
+    Guid[]? ReportIds = null,
+    string? UserPrompt = null,
+    bool AllowQueryEdits = false,
+    bool? AutoApplySafeFixes = null,
+    bool IncludeVisuals = true);
+public record AiEscalationSendRequest(
+    string? Method = "download",
+    string? ReplyTo = null,
+    string? Notes = null);
