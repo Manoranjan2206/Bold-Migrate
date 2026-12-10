@@ -493,3 +493,208 @@ tbody tr:hover { background: var(--br-surface-alt); }
   .studio-wrap { padding: 20px 16px 48px; }
   .bm-subheader-inner { flex-wrap: wrap; }
 }
+
+/* ==========================================================================
+   Layout pieces that need the markup added with the redesign
+   ========================================================================== */
+
+/* ---------- (i) bubbles: the existing .bm-info, in the quiet palette ---------- */
+.is-info-collapsed { display: none !important; }
+.bm-info {
+  border-color: var(--br-border-strong);
+  background: transparent;
+  color: var(--br-text-subtle);
+}
+.bm-info:hover,
+.bm-info[aria-expanded="true"] {
+  border-color: var(--br-text-muted);
+  background: var(--br-surface-hover);
+  color: var(--br-text);
+  transform: none;
+}
+
+/* ---------- top bar: report a problem sits beside the theme toggle ---------- */
+#btn-report-problem svg { display: block; }
+
+/* ---------- Step 1: source and target side by side ---------------------------- */
+@media (min-width: 1000px) {
+  .s1-studio-stack { max-width: 1120px; }
+  .s1-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .s1-workspace > * { grid-column: 1 / -1; }
+  .s1-workspace > #s1-source-card,
+  .s1-workspace > #s1-target-card { grid-column: auto; }
+}
+
+/* ---------- Step 3: the four upload stages in one row -------------------------- */
+.cascade-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.cascade-box {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 12px;
+}
+.cascade-box-left { width: 100%; }
+.cascade-box > .pill { align-self: flex-start; }
+@media (max-width: 1100px) {
+  .cascade-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Step 2: report name opens the details drawer ----------------------- */
+.report-name-btn {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--br-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.report-name-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
+#library-table-body tr { cursor: pointer; }
+
+/* ---------- Step 2: the selection bar floats over the table -------------------- */
+.assess-bulk-bar {
+  --bm-bar-bg: #101828;
+  --bm-bar-text: #FFFFFF;
+  --bm-bar-muted: #B8C2D4;
+  position: sticky;
+  bottom: 16px;
+  margin: 16px auto 0;
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 8px 8px 16px;
+  gap: 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bm-bar-bg);
+  box-shadow: var(--br-shadow-lg);
+  /* Re-point the tokens the buttons and text inside use, so nothing inside needs its own rules. */
+  --br-text: var(--bm-bar-text);
+  --br-text-secondary: var(--bm-bar-muted);
+  --br-text-muted: var(--bm-bar-muted);
+  --br-text-subtle: var(--bm-bar-muted);
+  --br-surface: transparent;
+  --br-surface-hover: rgba(255, 255, 255, 0.14);
+  --br-border: rgba(255, 255, 255, 0.22);
+  --br-border-strong: rgba(255, 255, 255, 0.32);
+  color: var(--bm-bar-text);
+}
+:root[data-theme="dark"] .assess-bulk-bar {
+  --bm-bar-bg: #E8EDF5;
+  --bm-bar-text: #101828;
+  --bm-bar-muted: #4A566B;
+  --br-surface-hover: rgba(16, 24, 40, 0.10);
+  --br-border: rgba(16, 24, 40, 0.22);
+  --br-border-strong: rgba(16, 24, 40, 0.32);
+}
+
+/* ---------- report details drawer ---------------------------------------------- */
+.drawer-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: none;
+  background: rgba(8, 12, 22, 0.45);
+}
+.drawer-bg.open { display: block; }
+html.bm-drawer-open { overflow: hidden; }
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(480px, 100%);
+  display: flex;
+  flex-direction: column;
+  background: var(--br-surface);
+  box-shadow: var(--br-shadow-xl);
+  outline: none;
+  animation: bm-drawer-in 0.2s ease both;
+}
+@keyframes bm-drawer-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--br-border);
+}
+.drawer-head-text { min-width: 0; }
+.drawer-head h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.drawer-path { margin-top: 2px; color: var(--br-text-subtle); font-size: 12px; overflow-wrap: anywhere; }
+.drawer-body {
+  flex: 1;
+  overflow: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.drawer-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.drawer-sec h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--br-text-subtle);
+}
+.drawer-text { margin: 0; color: var(--br-text-secondary); }
+.drawer-note { margin-top: 8px; color: var(--br-text-muted); font-size: 13px; }
+.drawer-warn { color: var(--br-warning-text); }
+.drawer-fact {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--br-border-subtle);
+}
+.drawer-fact:last-child { border-bottom: 0; }
+.drawer-fact-k { color: var(--br-text-muted); }
+.drawer-fact-v { font-variant-numeric: tabular-nums; text-align: right; }
+.drawer-thumb {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 0;
+  border: 1px solid var(--br-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--br-surface-alt);
+  cursor: zoom-in;
+}
+.drawer-thumb img { display: block; width: 100%; max-height: 260px; object-fit: cover; object-position: top; }
+.drawer-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--br-border);
+  background: var(--br-surface);
+}
+.drawer-include { display: flex; align-items: center; gap: 10px; font-weight: 500; cursor: pointer; }
+.drawer-include.is-disabled { color: var(--br-text-muted); cursor: not-allowed; }
+.drawer-include input { width: 16px; height: 16px; accent-color: var(--br-accent); }
+.drawer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer { animation: none; }
+}

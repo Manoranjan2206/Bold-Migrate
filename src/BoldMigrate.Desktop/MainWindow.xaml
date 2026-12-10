@@ -78,6 +78,7 @@
 
       <MenuItem Header="_Help">
         <MenuItem Header="_Workflow Guide" InputGestureText="F1" Click="OnMenuCommand" Tag="help.guide" />
+        <MenuItem Header="_Report a Problem…" Click="OnMenuCommand" Tag="help.report" />
         <MenuItem Header="_Diagnostics &amp; Health…" Click="OnMenuCommand" Tag="help.diagnostics" />
         <Separator />
         <MenuItem Header="_About Bold Reports Migrate" Click="OnAbout" />

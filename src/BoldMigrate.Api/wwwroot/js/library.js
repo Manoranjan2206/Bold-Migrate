@@ -627,7 +627,7 @@ function renderReportLibrary() {
         </td>
         <td>${thumbCell}</td>
         <td>
-          <strong>${escapeHtml(m.r.name)}</strong>
+          <button type="button" class="report-name-btn" data-report-details="${safeId}" title="Show details for this report">${escapeHtml(m.r.name)}</button>
           <div class="report-meta">${escapeHtml(m.metaLine)}</div>
         </td>
         <td><span class="${m.bucketClass}">${m.bucketLabel}</span>${m.reasonHtml}</td>

@@ -36,12 +36,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/css/tokens.css?v=7.7">
-  <link rel="stylesheet" href="/css/app.css?v=7.7">
+  <link rel="stylesheet" href="/css/tokens.css?v=8.1">
+  <link rel="stylesheet" href="/css/app.css?v=8.1">
   <!-- Approved UI redesign: palette, light-first theme, flatter components. Loaded after app.css on purpose. -->
-  <link rel="stylesheet" href="/css/redesign.css?v=8.0">
+  <link rel="stylesheet" href="/css/redesign.css?v=8.1">
   <!-- Desktop shell chrome. Inert unless <html data-host="desktop">, so the web build is untouched. -->
-  <link rel="stylesheet" href="/css/desktop.css?v=7.7">
+  <link rel="stylesheet" href="/css/desktop.css?v=8.1">
   <!-- Bold Reports Designer Dependencies Styles -->
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/codemirror.min.css" rel="stylesheet" integrity="sha384-T6md2jYuokZmxpt4u/OxutZZs2NFnA/5oVdjrDkapBl/HHH3NfxhUMbFxEv5NTlh" crossorigin="anonymous" referrerpolicy="no-referrer" />
   <link href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/addon/hint/show-hint.min.css" rel="stylesheet" integrity="sha384-v0iorViqQ20Pln37W34iDndUvqACK4iV/c59VYgs+n5WOAHoWSLULs41ILqFDLED" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -141,6 +141,9 @@
         </nav>
 
         <div class="bm-topbar-actions">
+          <button type="button" class="bm-theme-toggle" id="btn-report-problem" title="Report a problem: opens an email to Bold Reports support with the details attached" aria-label="Report a problem">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2 1-1.2 1.9M12 16.8h.01"/></svg>
+          </button>
           <button type="button" class="bm-theme-toggle" id="btn-theme-toggle" aria-pressed="false" title="Switch between the light and dark theme">
             <span id="theme-toggle-glyph" aria-hidden="true">◐</span>
             <span class="sr-only" id="theme-toggle-label">Dark theme</span>
@@ -871,7 +874,7 @@
               <div style="display:flex;flex-direction:column;gap:6px;min-width:0;">
                 <span style="min-width:0;">
                   <strong class="detail-row-title" id="assess-fidelity-title">Construct fidelity</strong>
-                  <span class="detail-row-sub">How each source construct carried over to RDL, across every report in this run.</span>
+                  <span class="detail-row-sub" data-info-from-text>How each source construct carried over to RDL, across every report in this run.</span>
                 </span>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;" id="assess-fidelity-chips">
                   <span class="pill ok" id="fidelity-chip-mapped">Mapped 0</span>
@@ -1018,7 +1021,7 @@
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
               <div>
                 <h2 style="margin-bottom:3px;">Pre-Flight Dry-Run &amp; Conflict Policy</h2>
-                <p class="sub" style="margin:0;font-size:12.5px;">Choose how existing reports, datasets, or data sources on the target server are handled.</p>
+                <p class="sub" data-info-from-text style="margin:0;font-size:12.5px;">Choose how existing reports, datasets, or data sources on the target server are handled.</p>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
                 <button type="button" class="btn2 btn-sm" id="btn-publish-verify-deps">Verify Dependencies</button>
@@ -1047,7 +1050,7 @@
             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
               <div>
                 <h2 style="margin-bottom:3px;">4-Stage Dependency Upload</h2>
-                <p class="sub" style="margin:0;font-size:12.5px;">Items upload strictly in dependency order so references resolve cleanly.</p>
+                <p class="sub" data-info-from-text style="margin:0;font-size:12.5px;">Items upload strictly in dependency order so references resolve cleanly.</p>
               </div>
               <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <button type="button" class="btn2 btn-sm" id="btn-retry-failed" style="display:none;">↻ Retry Failed</button>
@@ -1195,7 +1198,7 @@
           <!-- Card 4: Converted Output & Compliance Pack -->
           <section class="card">
             <h2 style="margin-bottom:4px;">Converted Output &amp; Compliance Pack</h2>
-            <p class="sub" style="margin:0 0 14px;font-size:12.5px;">Download converted RDL bundles, formatted migration reports, and support diagnostics.</p>
+            <p class="sub" data-info-from-text style="margin:0 0 14px;font-size:12.5px;">Download converted RDL bundles, formatted migration reports, and support diagnostics.</p>
 
             <!-- Converted Output (Crystal / Word / PowerPoint runs) -->
             <div id="crystal-publish-exports" class="compliance-grid" style="display:none;margin-bottom:10px;">
@@ -1241,6 +1244,7 @@
         <button type="button" data-open-settings="tuning">Settings</button>
         <button type="button" data-open-settings="rules">Compatibility Rules</button>
         <button type="button" data-open-settings="diagnostics">Diagnostics</button>
+        <button type="button" id="btn-footer-report">Report a problem</button>
         <a href="/workflow-guide.html" target="_blank" rel="noopener noreferrer">Workflow Guide</a>
       </div>
     </div>
@@ -1960,7 +1964,7 @@
               </div>
 
               <h3 style="margin:22px 0 4px;">Report a problem <span class="sub" style="font-weight:400;">(test build)</span></h3>
-              <p class="sub" style="margin:0 0 12px;">Opens an email to <code>support@boldreports.com</code> in your mail program (Outlook) with a redacted details file attached. Nothing is sent until you press Send there. The details are limited to <span id="support-max-mb">14</span> MB. The layout of this panel is temporary.</p>
+              <p class="sub" style="margin:0 0 12px;">Opens an email to <code>support@boldreports.com</code> in your mail program (Outlook) with a redacted details file attached. Nothing is sent until you press Send there. The details are limited to <span id="support-max-mb">14</span> MB. </p>
 
               <label class="f">What happened? <textarea id="support-description" rows="4" placeholder="Describe the problem" style="width:100%;"></textarea></label>
               <label style="display:block;"><input type="checkbox" id="support-inc-run" checked> Include this run's details</label>
@@ -2365,6 +2369,21 @@
   </div>
 
   <!-- Bold Reports Designer Dependencies Scripts (Official CDN 15.1.17) -->
+  <!-- Report details drawer: opened from a row in Step 2. Filled by redesign.js. -->
+  <div id="report-drawer-bg" class="drawer-bg" aria-hidden="true">
+    <aside id="report-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="rd-title" tabindex="-1">
+      <header class="drawer-head">
+        <div class="drawer-head-text">
+          <h2 id="rd-title">Report</h2>
+          <div class="mono drawer-path" id="rd-path"></div>
+        </div>
+        <button type="button" class="modal-close-btn" id="rd-close" aria-label="Close details">&times;</button>
+      </header>
+      <div class="drawer-body" id="rd-body"></div>
+      <footer class="drawer-foot" id="rd-foot"></footer>
+    </aside>
+  </div>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/codemirror.min.js" integrity="sha384-ClcLhiYSnERAsnE48RhjSm10+HnLGh5Eb+ONE7BXC8ga91621bf9RUyy6A7xmwlg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.37.0/addon/hint/show-hint.min.js" integrity="sha384-ip2pQ6pVLvuZeEJJzQl2CrVdXR4kTfsTVYmSWoQOEM12fXQAquOEPYK+zbeR+rF4" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -2376,22 +2395,23 @@
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-viewer.min.js"></script>
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-designer.min.js"></script>
 
-  <script src="/js/api.js?v=7.7"></script>
-  <script src="/js/scanner.js?v=7.7"></script>
-  <script src="/js/app.js?v=7.7"></script>
-  <script src="/js/modals.js?v=7.7"></script>
-  <script src="/js/connections.js?v=7.7"></script>
-  <script src="/js/office.js?v=7.7"></script>
-  <script src="/js/library.js?v=7.7"></script>
-  <script src="/js/validation.js?v=7.7"></script>
-  <script src="/js/migration.js?v=7.7"></script>
-  <script src="/js/tools.js?v=7.7"></script>
-  <script src="/js/ai.js?v=7.7"></script>
+  <script src="/js/api.js?v=8.1"></script>
+  <script src="/js/scanner.js?v=8.1"></script>
+  <script src="/js/app.js?v=8.1"></script>
+  <script src="/js/modals.js?v=8.1"></script>
+  <script src="/js/connections.js?v=8.1"></script>
+  <script src="/js/office.js?v=8.1"></script>
+  <script src="/js/library.js?v=8.1"></script>
+  <script src="/js/validation.js?v=8.1"></script>
+  <script src="/js/migration.js?v=8.1"></script>
+  <script src="/js/tools.js?v=8.1"></script>
+  <script src="/js/ai.js?v=8.1"></script>
   <script src="/js/support.js?v=1"></script>
-  <script src="/js/bolddelete.js?v=7.7"></script>
+  <script src="/js/redesign.js?v=8.1"></script>
+  <script src="/js/bolddelete.js?v=8.1"></script>
   <!-- Builds the desktop sidebar and status bar. No-ops in the browser. Loads last so every
        control it delegates to already exists. -->
-  <script src="/js/desktop.js?v=7.7"></script>
+  <script src="/js/desktop.js?v=8.1"></script>
 </body>
 
 </html>

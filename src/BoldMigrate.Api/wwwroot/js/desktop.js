@@ -125,7 +125,12 @@
       window.open("/workflow-guide.html", "_blank", "noopener");
       return true;
     },
-    "help.diagnostics": () => openSettingsTab("diagnostics")
+    "help.diagnostics": () => openSettingsTab("diagnostics"),
+    "help.report": () => {
+      if (typeof window.BmReportProblem !== "function") return false;
+      window.BmReportProblem();
+      return true;
+    }
   };
 
   // ------------------------------------------------------- state -> the host

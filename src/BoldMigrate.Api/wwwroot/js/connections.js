@@ -407,7 +407,9 @@ function setSourceEntryMode(mode, cardEl) {
   const modeBadge = document.getElementById("s1-active-mode-badge");
   const modeTitle = document.getElementById("s1-active-mode-title");
 
-  if (wsGrid) wsGrid.style.display = "block";
+  // Clear the inline value rather than forcing "block": the stylesheet lays the workspace out
+  // (a column, or source and target side by side on a wide window).
+  if (wsGrid) wsGrid.style.display = "";
   if (rail && sourceModeSelected) rail.style.display = "inline-flex";
   if (pipeBar && sourceModeSelected) pipeBar.style.display = "grid";
 
