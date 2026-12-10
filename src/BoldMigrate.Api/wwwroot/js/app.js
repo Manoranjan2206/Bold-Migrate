@@ -904,6 +904,26 @@ async function withButtonProgress(btnOrId, buttonLabel, activityTitle, fn, activ
   }
 }
 
+/**
+ * Uniformly switches a button's visual hierarchy ("primary" | "secondary" | "danger" | "dark" | "ghost")
+ * and scenario focus ring so only the single best next step on a screen uses primary orange.
+ */
+function setButtonTone(btnOrId, tone = "secondary", highlight = false) {
+  const btn = typeof btnOrId === "string" ? document.getElementById(btnOrId) : btnOrId;
+  if (!btn) return;
+  btn.classList.remove("btn", "btn-cobalt", "btn2", "btn-ghost", "btn-dark", "btn-danger", "bm-cta-highlight", "bm-cta-danger", "bm-cta-warn");
+  if (tone === "primary") btn.classList.add("btn");
+  else if (tone === "danger") btn.classList.add("btn", "btn-danger");
+  else if (tone === "dark") btn.classList.add("btn-dark");
+  else if (tone === "ghost") btn.classList.add("btn-ghost");
+  else if (tone === "warn-outline") btn.classList.add("btn2", "bm-cta-warn");
+  else btn.classList.add("btn2");
+
+  if (highlight && !btn.disabled && btn.getAttribute("data-loading") !== "true") {
+    btn.classList.add(tone === "danger" ? "bm-cta-danger" : "bm-cta-highlight");
+  }
+}
+
 async function initApp() {
   // Before anything else, so the hub never paints a workflow this deployment cannot run.
   await applyCapabilityGating();

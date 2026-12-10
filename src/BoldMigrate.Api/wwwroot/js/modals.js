@@ -1333,6 +1333,7 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
   onCompareSliderInput(50);
   const rangeEl = document.getElementById("cmp-swipe-range");
   if (rangeEl) rangeEl.value = "50";
+  syncCompareModalScenarioHighlight(null, valRec);
 
   if (modal) modal.style.display = "flex";
 }
@@ -1723,6 +1724,7 @@ async function loadCompareAiFixPanel(force = false) {
     if (__cmpActiveReportId !== reportId) return;
     host.dataset.loadedFor = reportId;
     host.innerHTML = await buildCompareAiFixHtml(status);
+    syncCompareModalScenarioHighlight(status?.plan || null);
   } catch (err) {
     host.innerHTML = buildAiNotice("Could not load AI Fix & Layout options.", err?.message || "Unknown error", true);
   }
@@ -1897,10 +1899,10 @@ function buildAiFixPlanHtml(plan, opts = {}) {
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
           ${opts.smtpConfigured !== false
-            ? `<button type="button" class="btn btn-sm" ${attr}="escalate-smtp">Send to Support Now</button>`
-            : ""}
+            ? `<button type="button" class="btn btn-danger btn-sm bm-cta-danger" ${attr}="escalate-smtp">Send to Support Now</button>
+               <button type="button" class="btn2 btn-sm" ${attr}="escalate-download">Download Sanitized .zip</button>`
+            : `<button type="button" class="btn btn-danger btn-sm bm-cta-danger" ${attr}="escalate-download">Download Sanitized .zip</button>`}
           <button type="button" class="btn2 btn-sm" ${attr}="escalate-mailclient">Open Mail App</button>
-          <button type="button" class="btn2 btn-sm" ${attr}="escalate-download">Download Sanitized .zip</button>
         </div>
       </div>`
     : "";
@@ -1908,7 +1910,7 @@ function buildAiFixPlanHtml(plan, opts = {}) {
   const actionBar = (plan.status === "Ready" || plan.hasOriginal)
     ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
         ${plan.status === "Ready"
-          ? `<button type="button" class="btn btn-sm" ${attr}="accept">${plan.containsQueryChanges ? "Accept Query &amp; Report Changes" : "Accept &amp; Apply Fix"}</button>`
+          ? `<button type="button" class="btn btn-sm bm-cta-highlight" ${attr}="accept">${plan.containsQueryChanges ? "Accept Query &amp; Report Changes" : "Accept &amp; Apply Fix"}</button>`
           : ""}
         ${plan.hasOriginal && (plan.status === "Accepted" || plan.autoApplied)
           ? `<button type="button" class="btn2 btn-sm" ${attr}="revert">Revert to .original.rdl</button>`
@@ -2042,6 +2044,64 @@ async function revertCompareAiFix() {
     if (typeof refreshLibraryState === "function") refreshLibraryState();
   } catch (err) {
     showToast(err?.message || "Could not revert report.", true);
+  }
+}
+
+function syncCompareModalScenarioHighlight(plan = null, valRecOverride = null) {
+  const aiChip = document.getElementById("cmp-mode-ai-fix");
+  const valRec = valRecOverride || validationSummaryCache?.reports?.find(x => x.reportId === __cmpActiveReportId) || null;
+  const approveBtn = document.getElementById("btn-cmp-approve");
+  const designerBtn = document.getElementById("btn-cmp-open-designer");
+
+  // Fall back to cached Step 2 status when Compare opens on a tab other than Fix & Layout (AI).
+  const aiCache = window.__lastAiAutoFixData || null;
+  const cachedEligible = aiCache?.eligible?.find?.(i => i.reportId === __cmpActiveReportId);
+  const cachedQuery = aiCache?.queryPending?.some?.(q => q.reportId === __cmpActiveReportId);
+  const cachedEscalation = aiCache?.escalated?.some?.(e => e.reportId === __cmpActiveReportId);
+  const effectivePending = plan ? plan.status === "Ready" : (cachedEligible?.planStatus === "Ready" || !!cachedQuery);
+  const effectiveQuery = plan ? !!plan.containsQueryChanges : !!cachedQuery;
+  const effectiveEscalate = plan ? !!plan.escalationReady : !!cachedEscalation;
+
+  if (aiChip) {
+    aiChip.classList.remove("is-action-needed");
+    if (effectivePending) {
+      aiChip.textContent = effectiveQuery ? "Fix & Layout (AI) · Query Approval" : "Fix & Layout (AI) · Pending Accept";
+      aiChip.classList.add("is-action-needed");
+    } else if (effectiveEscalate) {
+      aiChip.textContent = "Fix & Layout (AI) · Escalate";
+      aiChip.classList.add("is-action-needed");
+    } else {
+      aiChip.textContent = "Fix & Layout (AI)";
+    }
+  }
+
+  if (typeof setButtonTone !== "function") return;
+  if (approveBtn) {
+    approveBtn.disabled = false;
+    approveBtn.innerText = "✓ Approve Report";
+  }
+
+  if (effectivePending || effectiveEscalate || valRec?.status === "Failed") {
+    setButtonTone(approveBtn, "secondary", false);
+    if (valRec?.status === "Failed" && !effectiveEscalate) {
+      setButtonTone(designerBtn, "primary", true);
+    } else {
+      setButtonTone(designerBtn, "secondary", false);
+    }
+    return;
+  }
+
+  setButtonTone(designerBtn, "secondary", false);
+  if (valRec?.status === "Approved") {
+    if (approveBtn) {
+      approveBtn.disabled = true;
+      approveBtn.innerText = "✓ Approved";
+    }
+    setButtonTone(approveBtn, "secondary", false);
+  } else if (valRec?.status === "Passed") {
+    setButtonTone(approveBtn, "primary", true);
+  } else {
+    setButtonTone(approveBtn, "primary", false);
   }
 }
 

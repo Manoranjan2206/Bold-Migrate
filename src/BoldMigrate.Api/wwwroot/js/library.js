@@ -376,11 +376,20 @@ function renderAssessmentTiles() {
   if (blocked > 0) parts.push(`${blocked} ${blocked === 1 ? "is" : "are"} blocked and will be left out.`);
   if (valFailed > 0) parts.push(`${valFailed} failed to render in the visual check.`);
   if (parts.length === 0) {
-    parts.push(valPassed > 0
-      ? "Everything is ready. Continue to publish when you are."
-      : "Everything is ready. Run a visual check, or continue to publish.");
+    const repCount = window.__aiRepairedMap?.size || 0;
+    if (repCount > 0) {
+      parts.push(`AI verified & applied fixes on ${repCount} report${repCount === 1 ? "" : "s"} (click 'AI Fixed' or 'See AI Fixes' to inspect diff).`);
+    } else {
+      parts.push(valPassed > 0
+        ? "Everything is ready. Continue to publish when you are."
+        : "Everything is ready. Run a visual check, or continue to publish.");
+    }
+  } else if ((window.__aiRepairedMap?.size || 0) > 0) {
+    const repCount = window.__aiRepairedMap.size;
+    parts.push(`AI already applied verified fixes on ${repCount} report${repCount === 1 ? "" : "s"}.`);
   }
   subEl.innerText = parts.join(" ");
+  if (typeof syncStep2ScenarioHighlight === "function") syncStep2ScenarioHighlight();
 }
 
 // The two figures that are not filters: how many reports passed the visual check, and either
@@ -888,6 +897,7 @@ function updateSelectedCountUI() {
     proveBtn.style.display = crystal ? "" : "none";
     proveBtn.innerText = count > 0 ? `Prove Selected (${count})` : "Prove (recommended set)";
   }
+  if (typeof syncStep2ScenarioHighlight === "function") syncStep2ScenarioHighlight();
 }
 
 // Captures the full evidence set for reports that were converted without it. With nothing selected it
@@ -1081,7 +1091,9 @@ async function refreshCrystalAiRecoveryPanel() {
   }
 
   card.style.display = "block";
+  window.__lastCrystalAiData = data;
   renderCrystalAiRecoveryPanel(data, list);
+  if (typeof syncStep2ScenarioHighlight === "function") syncStep2ScenarioHighlight();
 
   if (data.running) {
     startCrystalAiRecoverPolling(runId);
@@ -1211,6 +1223,9 @@ async function refreshAiAutoFixPanel() {
     card.style.display = "none";
     if (banner) banner.style.display = "none";
     window.__aiRepairedMap = new Map();
+    window.__lastAiAutoFixData = null;
+    window.__lastCrystalAiData = null;
+    window.__lastDepVerifyBrokenCount = 0;
     stopAiAutoFixPolling();
     return;
   }
@@ -1220,6 +1235,8 @@ async function refreshAiAutoFixPanel() {
     aiAutoFixSelectedRunId = runId;
     aiAutoFixSelectedIds = new Set();
     window.__aiRepairedMap = new Map();
+    window.__lastAiAutoFixData = null;
+    window.__lastDepVerifyBrokenCount = 0;
   }
 
   let data;
@@ -1239,12 +1256,14 @@ async function refreshAiAutoFixPanel() {
 
   const prevSize = window.__aiRepairedMap?.size || 0;
   window.__aiRepairedMap = new Map(repaired.map(r => [r.reportId, r]));
+  window.__lastAiAutoFixData = data;
 
   renderEscalationBanner(data, escalated);
 
   if (!data || (!data.running && list.length === 0 && repaired.length === 0 && queryPending.length === 0 && data.readyCount === 0 && data.acceptedCount === 0)) {
     card.style.display = "none";
     stopAiAutoFixPolling();
+    if (typeof syncStep2ScenarioHighlight === "function") syncStep2ScenarioHighlight();
     return;
   }
 
@@ -1253,6 +1272,7 @@ async function refreshAiAutoFixPanel() {
   if (window.__aiRepairedMap.size > 0 || prevSize !== window.__aiRepairedMap.size) {
     renderReportLibrary();
   }
+  if (typeof syncStep2ScenarioHighlight === "function") syncStep2ScenarioHighlight();
 
   if (data.running) {
     startAiAutoFixPolling(runId);
@@ -1360,10 +1380,10 @@ function renderAiAutoFixPanel(data, list, repaired, queryPending) {
               : rep.containsQueryChanges
                 ? "Ready — Query Approval Needed"
                 : "Ready to Apply";
-          return `<details class="card" ${repaired.length === 1 ? "open" : ""} style="padding:8px 12px;background:var(--br-surface);border-color:var(--br-border);">
+          return `<details class="card bm-repaired-item" ${repaired.length === 1 ? "open" : ""} style="padding:8px 12px;background:var(--br-surface);border-color:var(--br-border);">
             <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
               <div style="min-width:0;">
-                <strong>▸ ${escapeHtml(rep.reportName || "Report")}</strong>
+                <strong><span class="bm-caret" aria-hidden="true">▸</span>${escapeHtml(rep.reportName || "Report")}</strong>
                 <span class="${badgeCls}" style="margin-left:6px;font-size:10.5px;">${escapeHtml(badgeText)}</span>
                 <span style="font-size:11.5px;color:var(--br-text-muted);margin-left:6px;">${escapeHtml(String(rep.appliedCount || edits.length))} fix(es) · ${escapeHtml(String(rep.attemptsUsed || 1))} attempt(s) — click to show/hide details</span>
               </div>
@@ -1592,6 +1612,99 @@ function stopAiAutoFixPolling() {
   aiAutoFixRunId = null;
 }
 
+function syncStep2ScenarioHighlight() {
+  if (typeof setButtonTone !== "function") return;
+
+  const valList = validationSummaryCache?.reports || [];
+  const valValidatedCount = valList.filter(v => v.status && v.status !== "NotValidated").length;
+  const valFailedCount = valList.filter(v => v.status === "Failed").length;
+  const offlineCount = valList.filter(v => v.status === "DataSourceOffline").length;
+  const awaitingApprovalCount = (reportsCache || []).filter(r => r.status === "AwaitingReview").length;
+  const selectedCount = typeof selectedReportIds !== "undefined" ? selectedReportIds.size : 0;
+  const cleanCount = (reportsCache || []).filter(r => r.bucket === "Clean" || r.bucket === "AutoFixed").length;
+  const dsCount = Number(document.getElementById("assess-ds-count")?.textContent || "0") || 0;
+
+  const aiData = window.__lastAiAutoFixData || null;
+  const aiEligible = aiData?.eligibleCount || 0;
+  const aiConfigured = !!aiData?.configured;
+  const aiEnabled = !!aiData?.autoFixEnabled;
+  const aiQueryPending = (aiData?.queryPending?.length || 0) > 0;
+  const aiEscalated = (aiData?.escalated?.length || 0) > 0;
+
+  const crystalData = window.__lastCrystalAiData || null;
+  const crystalRecoverable = (typeof isCrystalRun === "function" && isCrystalRun())
+    ? (crystalData?.recoverable?.length || 0)
+    : 0;
+  const crystalConfigured = !!crystalData?.configured;
+  const brokenDeps = window.__lastDepVerifyBrokenCount || 0;
+
+  // Reset all competing Step 2 buttons first so only ONE primary CTA lights up per scenario.
+  [
+    "btn-run-render-validation",
+    "btn-footer-migrate",
+    "btn-ai-autofix-run-bulk",
+    "btn-ai-autofix-configure",
+    "btn-crystal-ai-recover-bulk",
+    "btn-crystal-ai-configure",
+    "btn-verify-links"
+  ].forEach(id => setButtonTone(id, "secondary", false));
+  ["btn-bulk-approve", "btn-select-clean"].forEach(id => setButtonTone(id, "ghost", false));
+  setButtonTone("btn-assess-ds-drawer", offlineCount > 0 && dsCount > 0 ? "warn-outline" : "secondary", false);
+
+  const runTextEl = document.getElementById("btn-run-validation-text");
+  if (runTextEl) {
+    if (valValidatedCount > 0 && valFailedCount === 0) {
+      runTextEl.innerText = "↻ Re-validate Visuals";
+    } else {
+      runTextEl.innerText = selectedCount > 0
+        ? `Validate Selected (${selectedCount})`
+        : ((reportsCache?.length || 0) > 0 ? `Validate All (${reportsCache.length})` : "Validate All Reports");
+    }
+  }
+
+  // Scenario Priority Ladder:
+  if (aiQueryPending) {
+    document.querySelectorAll("#assess-ai-autofix-body [data-ai-fix-inspect]").forEach(b => setButtonTone(b, "primary", true));
+    return;
+  }
+  if (brokenDeps > 0) {
+    setButtonTone("btn-verify-links", "danger", true);
+    return;
+  }
+  if (aiEscalated) {
+    document.querySelectorAll('#assess-ai-escalation-banner [data-escalate-action="smtp"], #assess-ai-escalation-banner [data-escalate-action="download"]')
+      .forEach((b, idx) => setButtonTone(b, idx === 0 ? "danger" : "secondary", idx === 0));
+    return;
+  }
+  if (crystalRecoverable > 0) {
+    setButtonTone(crystalConfigured ? "btn-crystal-ai-recover-bulk" : "btn-crystal-ai-configure", "primary", true);
+    return;
+  }
+  if (aiEnabled && aiEligible > 0) {
+    setButtonTone(aiConfigured ? "btn-ai-autofix-run-bulk" : "btn-ai-autofix-configure", "primary", true);
+    return;
+  }
+  if (selectedCount === 0 && cleanCount > 0) {
+    setButtonTone("btn-select-clean", "primary", true);
+    return;
+  }
+  if (valFailedCount > 0 && aiEligible > 0 && aiConfigured) {
+    setButtonTone("btn-ai-autofix-run-bulk", "primary", true);
+    return;
+  }
+  if (selectedCount > 0 && valValidatedCount === 0) {
+    setButtonTone("btn-run-render-validation", "primary", true);
+    return;
+  }
+  if (awaitingApprovalCount > 0) {
+    setButtonTone("btn-bulk-approve", "primary", true);
+    return;
+  }
+  if (selectedCount > 0) {
+    setButtonTone("btn-footer-migrate", "primary", valValidatedCount > 0 && valFailedCount === 0);
+  }
+}
+
 function getFidelityStatusMeta(status) {
   const s = String(status || "Unmapped");
   const lower = s.toLowerCase();
@@ -1715,7 +1828,9 @@ async function runDependencyVerification() {
     async () => {
       try {
         const res = await Api.verifyDependencies(currentRun.id);
+        window.__lastDepVerifyBrokenCount = Number(res?.reportsWithIssues || 0);
         renderDependencyVerificationResults(res);
+        syncStep2ScenarioHighlight();
         showToast(res.reportsWithIssues > 0
           ? `Link verification found ${res.reportsWithIssues} report(s) with broken links or cycles.`
           : `All ${res.totalReports} report link(s) verified cleanly!`);

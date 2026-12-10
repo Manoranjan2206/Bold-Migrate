@@ -695,6 +695,40 @@ html.bm-drawer-open { overflow: hidden; }
 .drawer-include input { width: 16px; height: 16px; accent-color: var(--br-accent); }
 .drawer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* ---------- scenario-aware CTA highlights & disclosure carets -------------- */
+.bm-cta-highlight {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--bm-primary) 24%, transparent) !important;
+  font-weight: 600;
+}
+.bm-cta-danger {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--br-danger) 24%, transparent) !important;
+  font-weight: 600;
+}
+.bm-cta-warn {
+  border-color: var(--br-warning-border) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--br-warning) 18%, transparent);
+}
+.chip.is-action-needed {
+  border-color: var(--bm-primary);
+  color: var(--bm-primary);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--bm-primary) 8%, var(--br-surface));
+}
+details.bm-repaired-item > summary::-webkit-details-marker,
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details > summary .bm-caret {
+  display: inline-block;
+  transition: transform 0.14s ease;
+  margin-right: 4px;
+  color: var(--br-text-muted);
+}
+details[open] > summary .bm-caret {
+  transform: rotate(90deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .drawer { animation: none; }
+  details > summary .bm-caret { transition: none; }
 }

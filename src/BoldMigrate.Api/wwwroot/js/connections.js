@@ -136,9 +136,11 @@ async function refreshConnectionsState() {
     const poll = await Api.pollState(currentRun.id);
     const banner = document.getElementById("discovery-status-banner");
     const nextBtn = document.getElementById("btn-step1-next");
+    const readyForStep2 = !!(poll && poll.itemsTotal > 0 && poll.status !== "Converting");
     if (poll && poll.itemsTotal > 0) {
       if (banner) banner.style.display = "flex";
-      if (nextBtn) nextBtn.style.display = (poll.status !== "Converting") ? "inline-flex" : "none";
+      if (nextBtn) nextBtn.style.display = poll.status !== "Converting" ? "inline-flex" : "none";
+      syncStep1ScenarioHighlight(readyForStep2);
 
       const titleEl = document.getElementById("discovery-banner-title");
       if (titleEl) titleEl.innerText = isConvertedRun()
@@ -159,6 +161,7 @@ async function refreshConnectionsState() {
     } else {
       if (banner) banner.style.display = "none";
       if (nextBtn) nextBtn.style.display = "none";
+      syncStep1ScenarioHighlight(false);
     }
 
     if (isCrystalRun() || currentSourceEntryMode === "crystal") {
@@ -275,6 +278,7 @@ function hydrateConnectionFields() {
   const hasCatalog = ["Analysed", "Uploading", "Uploaded", "Validating", "Validated", "CutOver"].includes(currentRun.status);
   if (discoveryBanner) discoveryBanner.style.display = hasCatalog ? "flex" : "none";
   if (step1NextBtn) step1NextBtn.style.display = hasCatalog ? "inline-flex" : "none";
+  syncStep1ScenarioHighlight(hasCatalog);
   if (hasCatalog && discoveryTitle && discoveryDesc) {
     discoveryTitle.textContent = isConvertedRun()
       ? `${getModeDisplayLabel(getRunEntryMode(currentRun))} Batch Ready (${currentRun.status})`
@@ -288,6 +292,21 @@ function hydrateConnectionFields() {
       : currentRun.sourceKind === "LocalRdlFolder"
         ? `Scanned from ${currentRun.sourceFolderPath || "local folder"}`
         : (currentRun.sourceServerUrl ? `Synced from ${currentRun.sourceServerUrl}` : "Catalog staged and ready for assessment.");
+  }
+}
+
+function syncStep1ScenarioHighlight(readyForStep2) {
+  if (typeof setButtonTone !== "function") return;
+  const actionIds = ["btn-discover-primary", "btn-crystal-convert", "btn-powerpoint-convert", "btn-word-convert", "btn-start-lf"];
+  if (readyForStep2) {
+    setButtonTone("btn-step1-next", "primary", true);
+    actionIds.forEach(id => setButtonTone(id, "secondary", false));
+  } else {
+    setButtonTone("btn-step1-next", "secondary", false);
+    actionIds.forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn && btn.style.display !== "none") setButtonTone(btn, "primary", false);
+    });
   }
 }
 
@@ -458,6 +477,8 @@ function setSourceEntryMode(mode, cardEl) {
     const btn = document.getElementById(btnId);
     if (btn) btn.style.display = k === mode ? "inline-flex" : "none";
   });
+  const nextVisible = document.getElementById("btn-step1-next")?.style.display !== "none";
+  syncStep1ScenarioHighlight(nextVisible);
 
   const isOfficeMode = mode === "powerpoint" || mode === "word";
 

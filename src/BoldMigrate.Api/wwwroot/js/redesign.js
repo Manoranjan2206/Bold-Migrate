@@ -153,7 +153,7 @@
       ).join("");
       html += section("AI Auto-Fix (" + edits.length + " fix" + (edits.length === 1 ? "" : "es") + " applied)",
         (aiRep.summary ? '<p class="drawer-text">' + esc(aiRep.summary) + "</p>" : "")
-        + '<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;">Show / hide all ' + esc(String(edits.length)) + " AI fixes</summary>"
+        + '<details style="margin-top:6px;"><summary style="cursor:pointer;list-style:none;font-size:12px;font-weight:600;"><span class="bm-caret" aria-hidden="true">▸</span>Show / hide all ' + esc(String(edits.length)) + " AI fixes</summary>"
         + itemsHtml + "</details>");
     }
 

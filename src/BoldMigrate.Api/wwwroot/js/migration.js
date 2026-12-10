@@ -167,6 +167,11 @@ async function refreshMigrationState(knownPoll) {
         setButtonLoading(startBtn, false);
         if (startBtn) startBtn.innerText = repsTotal > 0 && repsUploaded === repsTotal ? "↻ Re-run Upload" : "Start Upload";
       }
+      if (retryBtn && (poll.reportsFailed || 0) > 0) {
+        retryBtn.innerText = `↻ Retry ${poll.reportsFailed} Failed`;
+      }
+      window.__lastUploadPoll = poll;
+      syncStep3ScenarioHighlight();
     }
 
     const logs = await Api.getLiveLog(currentRun.id);
@@ -236,6 +241,8 @@ async function runUploadDryRun() {
     async () => {
       try {
         const plan = await Api.dryRunUpload(currentRun.id, conflictPolicy);
+        window.__dryRunCompletedRunId = currentRun.id;
+        syncStep3ScenarioHighlight();
         if (!box) return;
         box.style.display = "block";
         if (plan.message && !plan.items) {
@@ -345,6 +352,52 @@ function clearLiveLogViewer() {
   if (box) box.innerHTML = "<div class='log-empty'>Log cleared.</div>";
 }
 
+function syncStep3ScenarioHighlight() {
+  if (typeof setButtonTone !== "function") return;
+  const poll = window.__lastUploadPoll || null;
+  const failedCount = poll?.reportsFailed || 0;
+  const cutoverReady = !!window.__lastCutoverReady;
+  const isCutOver = currentRun?.status === "CutOver";
+  const dryRunDone = !!currentRun && window.__dryRunCompletedRunId === currentRun.id;
+  const cutoverBtn = document.getElementById("btn-confirm-cutover");
+
+  if (failedCount > 0) {
+    setButtonTone("btn-retry-failed", "danger", true);
+    setButtonTone("btn-start-migration-tab", "secondary", false);
+    setButtonTone("btn-upload-dryrun", "secondary", false);
+    if (cutoverBtn) setButtonTone(cutoverBtn, "dark", false);
+    return;
+  }
+
+  setButtonTone("btn-retry-failed", "secondary", false);
+  if (isCutOver) {
+    setButtonTone("btn-start-migration-tab", "secondary", false);
+    setButtonTone("btn-upload-dryrun", "secondary", false);
+    if (cutoverBtn) {
+      cutoverBtn.innerText = "✓ Cutover Finalized";
+      setButtonTone(cutoverBtn, "secondary", false);
+    }
+    return;
+  }
+
+  if (cutoverReady) {
+    setButtonTone("btn-start-migration-tab", "secondary", false);
+    setButtonTone("btn-upload-dryrun", "secondary", false);
+    if (cutoverBtn) {
+      cutoverBtn.innerText = "Finalize Production Cutover →";
+      setButtonTone(cutoverBtn, "primary", true);
+    }
+    return;
+  }
+
+  if (cutoverBtn) {
+    cutoverBtn.innerText = "Finalize Cutover →";
+    setButtonTone(cutoverBtn, "dark", false);
+  }
+  setButtonTone("btn-upload-dryrun", dryRunDone ? "secondary" : "warn-outline", false);
+  setButtonTone("btn-start-migration-tab", "primary", dryRunDone);
+}
+
 // -----------------------------------------------------------------------------
 // Step 3: Cutover Gates, URL Shims & Publish Confirmation
 // -----------------------------------------------------------------------------
@@ -406,11 +459,13 @@ async function refreshCutoverState() {
     }
 
     const ready = !!(gatesRes && gatesRes.ready);
+    window.__lastCutoverReady = ready;
     document.querySelectorAll(".confirm-cutover-btn").forEach(btn => {
       btn.disabled = !ready;
       btn.style.opacity = ready ? "1" : "0.55";
       btn.title = ready ? "Confirm production cutover" : "Upload and validate all selected reports before cutover";
     });
+    syncStep3ScenarioHighlight();
 
     const shimGate = (gatesRes?.gates || []).find(g => g.name === "URL compatibility shim configured");
     const shimToggle = document.getElementById("setting-shim-enabled");
