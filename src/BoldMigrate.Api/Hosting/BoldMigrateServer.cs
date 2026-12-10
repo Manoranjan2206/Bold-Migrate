@@ -230,6 +230,7 @@ public static class BoldMigrateServer
         builder.Services.AddSingleton<BoldMigrate.Engine.Ai.LocalClaudeKeyLocator>(sp =>
             new BoldMigrate.Engine.Ai.LocalClaudeKeyLocator(
                 sp.GetService<ILogger<BoldMigrate.Engine.Ai.LocalClaudeKeyLocator>>()));
+        builder.Services.AddScoped<BoldMigrate.Engine.Ai.IRdlVerificationGate, BoldMigrate.Api.Preview.BoldRdlVerificationGate>();
         builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiProviderFactory>();
         builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiVisualValidator>();
         builder.Services.AddScoped<BoldMigrate.Engine.Ai.AiRdlRestructurer>();

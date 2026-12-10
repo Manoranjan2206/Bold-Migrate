@@ -5,6 +5,10 @@
 let libraryLoaded = false;
 let libraryLoadError = null;
 let runFidelityCache = null;
+let aiAutoFixPollTimer = null;
+let aiAutoFixRunId = null;
+let aiAutoFixSelectedIds = new Set();
+let aiAutoFixSelectedRunId = null;
 
 // Plain-language text for the rule codes a report can be held on. The code stays on screen as a
 // muted tag (it is what the rules file, the exports and a support case use); the sentence is
@@ -141,6 +145,95 @@ function bindStep2AssessControls() {
   document.getElementById("btn-toggle-crystal-ai-body")?.addEventListener("click", toggleCrystalAiRecoverBody);
   document.getElementById("btn-crystal-ai-recover-bulk")?.addEventListener("click", () => runCrystalAiRecovery());
 
+  document.getElementById("btn-ai-autofix-configure")?.addEventListener("click", () => {
+    if (typeof openSettingsModal === "function") openSettingsModal("ai");
+  });
+  document.getElementById("btn-toggle-ai-autofix-body")?.addEventListener("click", toggleAiAutoFixBody);
+  document.getElementById("btn-ai-autofix-run-bulk")?.addEventListener("click", () => runBulkAiAutoFix());
+
+  document.getElementById("assess-ai-autofix-body")?.addEventListener("change", (ev) => {
+    const selAll = ev.target.closest("[data-ai-fix-sel-all]");
+    if (selAll) {
+      const checked = !!selAll.checked;
+      document.querySelectorAll("#assess-ai-autofix-body [data-ai-fix-sel]").forEach(cb => {
+        cb.checked = checked;
+        const id = cb.getAttribute("data-ai-fix-sel");
+        if (id) {
+          if (checked) aiAutoFixSelectedIds.add(id);
+          else aiAutoFixSelectedIds.delete(id);
+        }
+      });
+      updateAiAutoFixBulkButton();
+      return;
+    }
+    const selOne = ev.target.closest("[data-ai-fix-sel]");
+    if (selOne) {
+      const id = selOne.getAttribute("data-ai-fix-sel");
+      if (id) {
+        if (selOne.checked) aiAutoFixSelectedIds.add(id);
+        else aiAutoFixSelectedIds.delete(id);
+      }
+      updateAiAutoFixBulkButton();
+    }
+  });
+
+  document.getElementById("assess-ai-autofix-body")?.addEventListener("click", (ev) => {
+    const fixBtn = ev.target.closest("[data-ai-fix-one]");
+    if (fixBtn) {
+      ev.preventDefault();
+      const rid = fixBtn.getAttribute("data-ai-fix-one");
+      if (rid) runBulkAiAutoFix([rid]);
+      return;
+    }
+    const inspectBtn = ev.target.closest("[data-ai-fix-inspect]");
+    if (inspectBtn) {
+      ev.preventDefault();
+      const rid = inspectBtn.getAttribute("data-ai-fix-inspect");
+      if (rid && typeof openVisualCompareModal === "function") openVisualCompareModal(rid, false, "ai-fix");
+      return;
+    }
+    const acceptBtn = ev.target.closest("[data-ai-fix-accept]");
+    if (acceptBtn) {
+      ev.preventDefault();
+      const rid = acceptBtn.getAttribute("data-ai-fix-accept");
+      if (rid) acceptAiFixFromStep2(rid, acceptBtn);
+      return;
+    }
+    const revertBtn = ev.target.closest("[data-ai-fix-revert]");
+    if (revertBtn) {
+      ev.preventDefault();
+      const rid = revertBtn.getAttribute("data-ai-fix-revert");
+      if (rid) revertAiFixFromStep2(rid, revertBtn);
+    }
+  });
+
+  ["library-table-body", "val-evidence-grid"].forEach(containerId => {
+    document.getElementById(containerId)?.addEventListener("click", (ev) => {
+      const inspectBtn = ev.target.closest("[data-ai-fix-inspect]");
+      if (inspectBtn) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const rid = inspectBtn.getAttribute("data-ai-fix-inspect");
+        if (rid && typeof openVisualCompareModal === "function") openVisualCompareModal(rid, false, "ai-fix");
+      }
+    });
+  });
+
+  document.getElementById("assess-ai-escalation-banner")?.addEventListener("click", (ev) => {
+    const inspectBtn = ev.target.closest("[data-ai-fix-inspect]");
+    if (inspectBtn) {
+      const rid = inspectBtn.getAttribute("data-ai-fix-inspect");
+      if (rid && typeof openVisualCompareModal === "function") openVisualCompareModal(rid, false, "ai-fix");
+      return;
+    }
+    const escBtn = ev.target.closest("[data-escalate-action]");
+    if (escBtn) {
+      const method = escBtn.getAttribute("data-escalate-action");
+      const rid = escBtn.getAttribute("data-report-id");
+      if (method && rid) handleEscalationAction(rid, method, escBtn);
+    }
+  });
+
   document.getElementById("library-search")?.addEventListener("input", filterReportLibrary);
   document.getElementById("val-status-filter")?.addEventListener("change", (ev) => {
     if (typeof filterValidationCards === "function") filterValidationCards(ev.target.value);
@@ -213,6 +306,7 @@ async function refreshLibraryState() {
       resetFidelityState();
     }
     refreshCrystalAiRecoveryPanel();
+    refreshAiAutoFixPanel();
     const assessSub = document.getElementById("assess-subtitle");
     if (assessSub) {
       assessSub.textContent = isConvertedRun()
@@ -551,13 +645,23 @@ function renderReportLibrary() {
       const constructLine = hasFidelityCounts
         ? `<span class="reason-text">${m} mapped${a > 0 ? ` · ${a} approximated` : ""}${(n + u) > 0 ? ` · ${n + u} not mapped` : ""}</span>`
         : "";
+      const aiRep = window.__aiRepairedMap?.get?.(r.id);
+      const aiFixChip = aiRep
+        ? `<button type="button" class="pill ok" style="border:none;cursor:pointer;margin-top:4px;font-size:11px;" data-ai-fix-inspect="${escapeHtml(r.id)}" title="Click to view all ${escapeHtml(String(aiRep.appliedCount || (aiRep.edits?.length || 0)))} AI fix(es) and Before/After RDL diff">✓ AI Fixed (${escapeHtml(String(aiRep.appliedCount || (aiRep.edits?.length || 0)))}) — See Fixes →</button>`
+        : "";
+
       detailHtml = (verdictPill || fidelityInfo)
-        ? `<div class="cell-badges">${verdictPill}${fidelityInfo}</div>${constructLine}`
-        : `<span class="cell-empty">Not converted yet</span>`;
+        ? `<div class="cell-badges">${verdictPill}${fidelityInfo}</div>${constructLine}${aiFixChip}`
+        : `<span class="cell-empty">Not converted yet</span>${aiFixChip}`;
     } else {
+      const aiRep = window.__aiRepairedMap?.get?.(r.id);
+      const aiFixChip = aiRep
+        ? `<button type="button" class="pill ok" style="border:none;cursor:pointer;margin-top:4px;font-size:11px;" data-ai-fix-inspect="${escapeHtml(r.id)}" title="Click to view all ${escapeHtml(String(aiRep.appliedCount || (aiRep.edits?.length || 0)))} AI fix(es) and Before/After RDL diff">✓ AI Fixed (${escapeHtml(String(aiRep.appliedCount || (aiRep.edits?.length || 0)))}) — See Fixes →</button>`
+        : "";
+
       detailHtml = tagsHtml
-        ? `<div class="cell-badges">${tagsHtml}</div>`
-        : `<span class="reason-text" style="margin-top:0;">Native RDL, no flagged features</span>`;
+        ? `<div class="cell-badges">${tagsHtml}</div>${aiFixChip}`
+        : `<span class="reason-text" style="margin-top:0;">Native RDL, no flagged features</span>${aiFixChip}`;
     }
 
     const valBadge = typeof getValidationStatusBadge === "function"
@@ -1088,6 +1192,7 @@ function startCrystalAiRecoverPolling(runId) {
   crystalAiRecoverPollTimer = setInterval(() => {
     if (!currentRun || currentRun.id !== runId) { stopCrystalAiRecoverPolling(); return; }
     refreshCrystalAiRecoveryPanel();
+    refreshAiAutoFixPanel();
   }, 3000);
 }
 
@@ -1095,6 +1200,396 @@ function stopCrystalAiRecoverPolling() {
   if (crystalAiRecoverPollTimer) clearInterval(crystalAiRecoverPollTimer);
   crystalAiRecoverPollTimer = null;
   crystalAiRecoverRunId = null;
+}
+
+async function refreshAiAutoFixPanel() {
+  const card = document.getElementById("assess-ai-autofix-card");
+  const banner = document.getElementById("assess-ai-escalation-banner");
+  if (!card) return;
+
+  if (!currentRun) {
+    card.style.display = "none";
+    if (banner) banner.style.display = "none";
+    window.__aiRepairedMap = new Map();
+    stopAiAutoFixPolling();
+    return;
+  }
+
+  const runId = currentRun.id;
+  if (aiAutoFixSelectedRunId !== runId) {
+    aiAutoFixSelectedRunId = runId;
+    aiAutoFixSelectedIds = new Set();
+    window.__aiRepairedMap = new Map();
+  }
+
+  let data;
+  try {
+    data = await Api.getAiAutoFixStatus(runId);
+  } catch (err) {
+    card.style.display = "block";
+    setAiAutoFixStatus("Could not load AI Auto-Fix status: " + (err?.message || "unknown error"));
+    return;
+  }
+  if (!currentRun || currentRun.id !== runId) return;
+
+  const list = Array.isArray(data?.eligible) ? data.eligible : [];
+  const repaired = Array.isArray(data?.repaired) ? data.repaired : [];
+  const escalated = Array.isArray(data?.escalated) ? data.escalated : [];
+  const queryPending = Array.isArray(data?.queryPending) ? data.queryPending : [];
+
+  const prevSize = window.__aiRepairedMap?.size || 0;
+  window.__aiRepairedMap = new Map(repaired.map(r => [r.reportId, r]));
+
+  renderEscalationBanner(data, escalated);
+
+  if (!data || (!data.running && list.length === 0 && repaired.length === 0 && queryPending.length === 0 && data.readyCount === 0 && data.acceptedCount === 0)) {
+    card.style.display = "none";
+    stopAiAutoFixPolling();
+    return;
+  }
+
+  card.style.display = "block";
+  renderAiAutoFixPanel(data, list, repaired, queryPending);
+  if (window.__aiRepairedMap.size > 0 || prevSize !== window.__aiRepairedMap.size) {
+    renderReportLibrary();
+  }
+
+  if (data.running) {
+    startAiAutoFixPolling(runId);
+  } else if (aiAutoFixRunId === runId && aiAutoFixPollTimer) {
+    stopAiAutoFixPolling();
+    showToast("AI Auto-Fix & Verify completed.");
+    await refreshLibraryState();
+  }
+}
+
+function setAiAutoFixStatus(text) {
+  const el = document.getElementById("assess-ai-autofix-status");
+  if (el) el.textContent = text;
+}
+
+function updateAiAutoFixBulkButton() {
+  const btn = document.getElementById("btn-ai-autofix-run-bulk");
+  if (!btn) return;
+  const checkboxes = document.querySelectorAll("#assess-ai-autofix-body [data-ai-fix-sel]");
+  if (checkboxes.length === 0) return;
+  const selected = aiAutoFixSelectedIds.size;
+  const total = checkboxes.length;
+  btn.innerText = selected > 0 && selected < total
+    ? `Auto-Fix ${selected} Selected`
+    : `Run AI Auto-Fix (${selected > 0 ? selected : total})`;
+}
+
+function renderAiAutoFixPanel(data, list, repaired, queryPending) {
+  const cfgBtn = document.getElementById("btn-ai-autofix-configure");
+  if (cfgBtn) cfgBtn.style.display = data.configured ? "none" : "inline-flex";
+
+  if (aiAutoFixSelectedIds.size === 0 && data.autoFixEnabled && list.length > 0) {
+    list.forEach(item => { if (item?.reportId) aiAutoFixSelectedIds.add(item.reportId); });
+  }
+
+  const providerLabel = data.model ? `${data.provider} (${data.model})` : (data.provider || "configured provider");
+  const btn = document.getElementById("btn-ai-autofix-run-bulk");
+  if (btn) {
+    btn.disabled = !!data.running || !data.configured || list.length === 0;
+    btn.innerText = data.running
+      ? "Verifying with AI…"
+      : list.length > 0
+        ? `Run AI Auto-Fix (${aiAutoFixSelectedIds.size > 0 ? aiAutoFixSelectedIds.size : list.length})`
+        : "Run AI Auto-Fix & Verify";
+    btn.title = !data.configured
+      ? (data.reason || "Configure an API key in Settings -> AI.")
+      : `Run verified 3-attempt AI repair (${providerLabel}). Credentials stay masked; Query changes pause for approval.`;
+  }
+
+  const totalFixes = repaired.reduce((sum, r) => sum + (Number(r.appliedCount) || (Array.isArray(r.edits) ? r.edits.length : 0)), 0);
+  aiAutoFixToggleClosedLabel = repaired.length > 0 && totalFixes > 0
+    ? `See ${totalFixes} AI Fix${totalFixes === 1 ? "" : "es"} ▾`
+    : "Reports ▾";
+
+  const summaryBits = [];
+  if (list.length > 0) summaryBits.push(`${list.length} report${list.length === 1 ? "" : "s"} below Full / with errors`);
+  if (repaired.length > 0) summaryBits.push(`${repaired.length} repaired by AI (${totalFixes} fix${totalFixes === 1 ? "" : "es"} applied)`);
+  if (queryPending.length > 0) summaryBits.push(`${queryPending.length} waiting for Query Accept`);
+
+  if (data.running) {
+    setAiAutoFixStatus(`Running verified AI Auto-Fix (up to 3 attempts per report) with ${providerLabel}…`);
+  } else if (!data.configured) {
+    setAiAutoFixStatus(`${summaryBits.join(" · ") || "AI provider not configured"}. Configure a key in Settings -> AI to enable Auto-Fix.`);
+  } else {
+    const modeNote = data.autoApplySafeFixes
+      ? "Safe layout/expression fixes auto-apply on verification; Query edits require Accept."
+      : "Manual Accept required for all changes.";
+    setAiAutoFixStatus(`${summaryBits.join(" · ") || "Ready"}. ${modeNote}`);
+  }
+
+  const body = document.getElementById("assess-ai-autofix-body");
+  if (!body) return;
+
+  if (queryPending.length > 0 && body.style.display === "none") {
+    body.style.display = "block";
+  }
+  const toggleBtn = document.getElementById("btn-toggle-ai-autofix-body");
+  if (toggleBtn) {
+    const isOpen = body.style.display !== "none";
+    toggleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+    toggleBtn.innerText = isOpen ? "Hide AI Fixes ▴" : aiAutoFixToggleClosedLabel;
+  }
+
+  const queryNoticeHtml = queryPending.length > 0
+    ? `<div class="note" style="margin-bottom:10px;border-color:var(--br-warn, #d97706);">
+        <strong>Query / Fields Changes Awaiting Your Approval (${queryPending.length}):</strong>
+        ${queryPending.map(q => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;">
+          <span>${escapeHtml(q.reportName || "Report")} — review SQL diff &amp; parameters before accepting.</span>
+          <button type="button" class="btn2 btn-sm" data-ai-fix-inspect="${escapeHtml(q.reportId)}">Review Query Diff →</button>
+        </div>`).join("")}
+      </div>`
+    : "";
+
+  const repairedHtml = repaired.length > 0
+    ? `<div style="margin-bottom:${list.length > 0 ? "12px" : "0"};display:flex;flex-direction:column;gap:6px;">
+        <div style="font-size:12px;font-weight:700;color:var(--br-text-secondary);">AI Repaired &amp; Verified Reports (${repaired.length})</div>
+        ${repaired.map(rep => {
+          const edits = Array.isArray(rep.edits) ? rep.edits : [];
+          const unresolved = Array.isArray(rep.unresolved) ? rep.unresolved : [];
+          const badgeCls = rep.status === "Accepted" ? "pill ok" : "pill warn";
+          const badgeText = rep.autoApplied
+            ? "Auto-Fixed & Applied"
+            : rep.status === "Accepted"
+              ? "Accepted & Applied"
+              : rep.containsQueryChanges
+                ? "Ready — Query Approval Needed"
+                : "Ready to Apply";
+          return `<details class="card" ${repaired.length === 1 ? "open" : ""} style="padding:8px 12px;background:var(--br-surface);border-color:var(--br-border);">
+            <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div style="min-width:0;">
+                <strong>▸ ${escapeHtml(rep.reportName || "Report")}</strong>
+                <span class="${badgeCls}" style="margin-left:6px;font-size:10.5px;">${escapeHtml(badgeText)}</span>
+                <span style="font-size:11.5px;color:var(--br-text-muted);margin-left:6px;">${escapeHtml(String(rep.appliedCount || edits.length))} fix(es) · ${escapeHtml(String(rep.attemptsUsed || 1))} attempt(s) — click to show/hide details</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn2 btn-sm" data-ai-fix-inspect="${escapeHtml(rep.reportId)}">View Diff →</button>
+                ${rep.status === "Ready"
+                  ? `<button type="button" class="btn btn-sm" data-ai-fix-accept="${escapeHtml(rep.reportId)}">Accept Fix</button>`
+                  : ""}
+                ${rep.hasOriginal && rep.status === "Accepted"
+                  ? `<button type="button" class="btn2 btn-sm" data-ai-fix-revert="${escapeHtml(rep.reportId)}">Revert</button>`
+                  : ""}
+              </div>
+            </summary>
+            <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--br-border);">
+              <div class="mono" style="font-size:11px;color:var(--br-text-muted);">${escapeHtml(rep.path || "")}</div>
+              ${rep.summary ? `<div style="font-size:12.5px;margin-top:6px;color:var(--br-text);">${escapeHtml(rep.summary)}</div>` : ""}
+              ${edits.length > 0
+                ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:5px;">
+                    ${edits.map(e => `<div style="font-size:12px;padding:6px 8px;border-radius:6px;background:var(--br-surface-alt);border:1px solid var(--br-border);">
+                      ${e.finding ? `<div><strong style="color:var(--br-warn-text, #b45309);">Issue:</strong> ${escapeHtml(e.finding)}</div>` : ""}
+                      <div><strong style="color:var(--br-success-text, #15803d);">Fixed:</strong> <code>${escapeHtml(e.operation || "")}</code> on <code>${escapeHtml(e.target || "")}</code> — ${escapeHtml(e.reason || "")}${e.change ? ` <span class="mono" style="color:var(--br-text-muted);">(${escapeHtml(e.change)})</span>` : ""}</div>
+                    </div>`).join("")}
+                  </div>`
+                : ""}
+              ${unresolved.length > 0
+                ? `<div style="margin-top:8px;font-size:12px;color:var(--br-text-secondary);">
+                    <strong>Remaining Manual / External Notes (${unresolved.length}):</strong>
+                    <ul style="margin:4px 0 0 18px;padding:0;">
+                      ${unresolved.map(u => `<li><strong>${escapeHtml(u.finding || "")}:</strong> ${escapeHtml(u.reason || "")}</li>`).join("")}
+                    </ul>
+                  </div>`
+                : ""}
+            </div>
+          </details>`;
+        }).join("")}
+      </div>`
+    : "";
+
+  if (list.length === 0) {
+    body.innerHTML = queryNoticeHtml + repairedHtml
+      + (repaired.length === 0 ? '<p style="margin:0;font-size:12.5px;color:var(--br-text-muted);">No unfixed reports below Full remaining.</p>' : "");
+    return;
+  }
+
+  const allChecked = list.length > 0 && list.every(item => aiAutoFixSelectedIds.has(item.reportId));
+  body.innerHTML = queryNoticeHtml + repairedHtml
+    + '<div class="table-scroll" style="max-height:260px;border:1px solid var(--br-border);border-radius:10px;background:var(--br-surface);">'
+    + `<table><thead><tr><th style="width:28px;"><input type="checkbox" data-ai-fix-sel-all ${allChecked ? "checked" : ""} aria-label="Select all eligible reports"></th><th>Report</th><th>Readiness / Rate</th><th>AI Status</th><th style="text-align:right;">Action</th></tr></thead><tbody>`
+    + list.map(item => {
+      const checked = aiAutoFixSelectedIds.has(item.reportId) ? "checked" : "";
+      const pillCls = item.escalationReady ? "pill fail"
+        : item.containsQueryChanges ? "pill warn"
+          : item.planStatus === "Accepted" ? "pill ok"
+            : item.bucket === "Blocked" ? "pill fail" : "pill warn";
+      const statusText = item.escalationReady ? "3 Attempts Failed — Escalate"
+        : item.containsQueryChanges ? "Query Approval Needed"
+          : item.autoApplied ? "Auto-Fixed & Staged"
+            : item.planStatus || item.bucket || "Eligible";
+      const rateText = item.conversionRate != null ? `${Number(item.conversionRate).toFixed(1).replace(/\.0$/, "")}%` : "—";
+      return "<tr>"
+        + `<td><input type="checkbox" data-ai-fix-sel="${escapeHtml(item.reportId)}" ${checked} aria-label="Opt in ${escapeHtml(item.name || "report")}"></td>`
+        + `<td><strong>${escapeHtml(item.name || "")}</strong><div class="mono" style="font-size:11px;color:var(--br-text-muted);">${escapeHtml(item.path || "")}</div></td>`
+        + `<td><span style="font-size:12px;">${escapeHtml(item.blockReasonCode || item.bucket || "")} (${escapeHtml(rateText)})</span></td>`
+        + `<td><span class="${pillCls}">${escapeHtml(statusText)}</span></td>`
+        + `<td style="text-align:right;white-space:nowrap;">
+            <button type="button" class="btn2 btn-sm" data-ai-fix-inspect="${escapeHtml(item.reportId)}">Inspect</button>
+            <button type="button" class="btn2 btn-sm" data-ai-fix-one="${escapeHtml(item.reportId)}" ${data.running || !data.configured ? "disabled" : ""}>Fix Now →</button>
+           </td>`
+        + "</tr>";
+    }).join("")
+    + "</tbody></table></div>";
+  updateAiAutoFixBulkButton();
+}
+
+function renderEscalationBanner(data, escalated) {
+  const banner = document.getElementById("assess-ai-escalation-banner");
+  if (!banner) return;
+  if (!Array.isArray(escalated) || escalated.length === 0) {
+    banner.style.display = "none";
+    banner.innerHTML = "";
+    return;
+  }
+
+  banner.style.display = "block";
+  banner.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
+        <div>
+          <strong style="font-size:13.5px;color:var(--br-danger-text, #b91c1c);">Escalation Ready: ${escalated.length} Report(s) Could Not Verify After 3 AI Attempts</strong>
+          <div style="font-size:12.5px;color:var(--br-text-secondary);margin-top:2px;">
+            Confirm 1-click escalation to Bold Reports Support (<code>support@boldreports.com</code>). Includes issue summary, runtime errors, all 3 Q&amp;A attempts, and credential-masked RDLs (zero DB passwords/tokens).
+          </div>
+        </div>
+      </div>
+      ${escalated.map(esc => `
+        <div class="card" style="padding:10px 12px;background:var(--br-surface);border-color:var(--br-border);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div style="min-width:0;">
+              <strong>${escapeHtml(esc.reportName || "Report")}</strong>
+              <span class="pill fail" style="margin-left:6px;font-size:10.5px;">${escapeHtml(String(esc.attemptsUsed || 3))}/3 Attempts Failed</span>
+              <div style="font-size:12px;color:var(--br-text-muted);margin-top:3px;">${escapeHtml(esc.summary || "")}</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn2 btn-sm" data-ai-fix-inspect="${escapeHtml(esc.reportId)}">Inspect Q&amp;A</button>
+              ${data.smtpConfigured
+                ? `<button type="button" class="btn btn-sm" data-escalate-action="smtp" data-report-id="${escapeHtml(esc.reportId)}">Send to Support Now</button>`
+                : ""}
+              <button type="button" class="btn2 btn-sm" data-escalate-action="mailclient" data-report-id="${escapeHtml(esc.reportId)}">Open Mail App</button>
+              <button type="button" class="btn2 btn-sm" data-escalate-action="download" data-report-id="${escapeHtml(esc.reportId)}">Download Package (.zip)</button>
+            </div>
+          </div>
+        </div>`).join("")}
+    </div>`;
+}
+
+let aiAutoFixToggleClosedLabel = "Reports ▾";
+
+function toggleAiAutoFixBody() {
+  const body = document.getElementById("assess-ai-autofix-body");
+  const btn = document.getElementById("btn-toggle-ai-autofix-body");
+  if (!body) return;
+  const open = body.style.display === "none";
+  body.style.display = open ? "block" : "none";
+  if (btn) {
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.innerText = open ? "Hide AI Fixes ▴" : aiAutoFixToggleClosedLabel;
+  }
+}
+
+async function acceptAiFixFromStep2(reportId, triggerBtn) {
+  if (!currentRun || !reportId) return;
+  const orig = triggerBtn ? triggerBtn.innerText : "";
+  if (triggerBtn) { triggerBtn.disabled = true; triggerBtn.innerText = "Applying…"; }
+  try {
+    const res = await Api.acceptAiFix(currentRun.id, reportId);
+    showToast(res?.message || "Accepted verified AI changes into staging.");
+    await refreshLibraryState();
+  } catch (err) {
+    showToast(err?.message || "Could not accept AI fix.", true);
+  } finally {
+    if (triggerBtn) { triggerBtn.disabled = false; triggerBtn.innerText = orig; }
+  }
+}
+
+async function revertAiFixFromStep2(reportId, triggerBtn) {
+  if (!currentRun || !reportId) return;
+  const orig = triggerBtn ? triggerBtn.innerText : "";
+  if (triggerBtn) { triggerBtn.disabled = true; triggerBtn.innerText = "Reverting…"; }
+  try {
+    const res = await Api.revertAiFix(currentRun.id, reportId);
+    showToast(res?.message || "Reverted staged report to .original.rdl.");
+    await refreshLibraryState();
+  } catch (err) {
+    showToast(err?.message || "Could not revert report.", true);
+  } finally {
+    if (triggerBtn) { triggerBtn.disabled = false; triggerBtn.innerText = orig; }
+  }
+}
+
+async function runBulkAiAutoFix(reportIds = null) {
+  if (!currentRun) return;
+  const targetIds = Array.isArray(reportIds)
+    ? reportIds
+    : aiAutoFixSelectedIds.size > 0 ? Array.from(aiAutoFixSelectedIds) : null;
+  const allowQueryEdits = !!document.getElementById("chk-ai-autofix-query")?.checked;
+  const btn = document.getElementById("btn-ai-autofix-run-bulk");
+  if (btn) { btn.disabled = true; btn.innerText = "Starting…"; }
+  try {
+    const res = await Api.runAiAutoFix(currentRun.id, {
+      reportIds: targetIds,
+      allowQueryEdits,
+      includeVisuals: true
+    });
+    if (res?.started) {
+      showToast(`Started verified AI Auto-Fix on ${res.targetedCount || 1} report(s).`);
+      startAiAutoFixPolling(currentRun.id);
+    } else {
+      showToast(res?.message || "No reports needed AI Auto-Fix.");
+    }
+    await refreshAiAutoFixPanel();
+  } catch (err) {
+    showToast(err?.message || "Could not start AI Auto-Fix.", true);
+    await refreshAiAutoFixPanel();
+  }
+}
+
+async function handleEscalationAction(reportId, method, triggerBtn) {
+  if (!currentRun || !reportId) return;
+  const origText = triggerBtn ? triggerBtn.innerText : "";
+  if (triggerBtn) { triggerBtn.disabled = true; triggerBtn.innerText = "Preparing…"; }
+  try {
+    const replyInput = document.getElementById(`esc-reply-${reportId}`)?.value?.trim() || "";
+    const notesInput = document.getElementById(`esc-notes-${reportId}`)?.value?.trim() || "";
+    const res = await Api.escalateAiFailure(currentRun.id, reportId, {
+      method,
+      replyTo: replyInput || null,
+      notes: notesInput || null
+    });
+    if (res?.success) {
+      showToast(res.message || (method === "download"
+        ? `Downloaded sanitized escalation package (${res.fileName || ".zip"}).`
+        : "Support escalation triggered."));
+    } else {
+      showToast(res?.message || "Could not complete escalation.", true);
+    }
+  } catch (err) {
+    showToast("Support escalation failed: " + (err?.message || "unknown error"), true);
+  } finally {
+    if (triggerBtn) { triggerBtn.disabled = false; triggerBtn.innerText = origText; }
+  }
+}
+
+function startAiAutoFixPolling(runId) {
+  if (aiAutoFixPollTimer && aiAutoFixRunId === runId) return;
+  stopAiAutoFixPolling();
+  aiAutoFixRunId = runId;
+  aiAutoFixPollTimer = setInterval(() => {
+    if (!currentRun || currentRun.id !== runId) { stopAiAutoFixPolling(); return; }
+    refreshAiAutoFixPanel();
+  }, 3000);
+}
+
+function stopAiAutoFixPolling() {
+  if (aiAutoFixPollTimer) clearInterval(aiAutoFixPollTimer);
+  aiAutoFixPollTimer = null;
+  aiAutoFixRunId = null;
 }
 
 function getFidelityStatusMeta(status) {

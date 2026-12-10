@@ -248,16 +248,22 @@ public sealed class AiRdlRestructurerTests : IDisposable
     }
 
     [Fact]
-    public async Task AnSsrsRunIsRefusedWithoutContactingAProvider()
+    public async Task AnSsrsRunWithIssuesIsRepairedWhileACleanSsrsReportSkipsProvider()
     {
         using var h = Build(new ProviderStub(AnthropicReply(Plan)));
-        var (run, report) = await SeedAsync(h, SourceKind.SsrsRest);
+        var (issueRun, issueReport) = await SeedAsync(h, SourceKind.SsrsRest);
+        var (cleanRun, cleanReport) = await SeedAsync(h, SourceKind.SsrsRest, rate: 100, findingStatus: MapStatus.Mapped);
 
         using var scope = h.Services.CreateScope();
-        var plan = await h.Restructurer(scope).RestructureAsync(run, report);
+        var restructurer = h.Restructurer(scope);
 
-        Assert.Equal(AiRdlRestructurer.States.Failed, plan.Status);
-        Assert.Equal(0, h.Provider.Calls);
+        var repaired = await restructurer.RestructureAsync(issueRun, issueReport);
+        Assert.Equal(AiRdlRestructurer.States.Ready, repaired.Status);
+        Assert.Equal(1, h.Provider.Calls);
+
+        var refusedClean = await restructurer.RestructureAsync(cleanRun, cleanReport);
+        Assert.Equal(AiRdlRestructurer.States.NoChanges, refusedClean.Status);
+        Assert.Equal(1, h.Provider.Calls);
     }
 
     [Fact]

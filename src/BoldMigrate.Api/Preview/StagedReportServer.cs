@@ -26,6 +26,7 @@ public sealed class StagedReportServer : ReportingServer
     private readonly Func<MigrationCatalogItem, byte[], string?> _saveReport;
     private readonly ILogger _logger;
     private readonly bool _allowUntrustedSqlCert;
+    private readonly IReadOnlyDictionary<string, byte[]>? _reportOverrides;
 
     internal StagedCatalog Catalog => _catalog;
     internal string CurrentFolder => CurrentContextFolder;
@@ -48,13 +49,15 @@ public sealed class StagedReportServer : ReportingServer
         ICredentialStore credentials,
         Func<MigrationCatalogItem, byte[], string?> saveReport,
         ILogger logger,
-        bool allowUntrustedSqlCert = false)
+        bool allowUntrustedSqlCert = false,
+        IReadOnlyDictionary<string, byte[]>? reportOverrides = null)
     {
         _catalog = catalog;
         _credentials = credentials;
         _saveReport = saveReport;
         _logger = logger;
         _allowUntrustedSqlCert = allowUntrustedSqlCert;
+        _reportOverrides = reportOverrides;
     }
 
     public override Stream GetReport()
@@ -67,7 +70,15 @@ public sealed class StagedReportServer : ReportingServer
         }
 
         _contextFolder.Value = StagedCatalog.ParentOf(report.SourcePath);
-        var bytes = File.ReadAllBytes(report.StagedFilePath!);
+        byte[] bytes;
+        if (_reportOverrides != null && _reportOverrides.TryGetValue(report.SourcePath, out var overridden))
+        {
+            bytes = overridden;
+        }
+        else
+        {
+            bytes = File.ReadAllBytes(report.StagedFilePath!);
+        }
         bytes = EnsureTrustServerCertificateInRdl(bytes, _allowUntrustedSqlCert);
         return new MemoryStream(bytes);
     }

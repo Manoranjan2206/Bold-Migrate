@@ -108,7 +108,12 @@ public class SettingsController : ControllerBase
             AiVisualMaxPerRun = newSettings.AiVisualMaxPerRun,
             AiMaxImageEdge = newSettings.AiMaxImageEdge,
             AiAllowLocalClaudeKey = newSettings.AiAllowLocalClaudeKey,
-            AiAllowLocalClaudeHelper = newSettings.AiAllowLocalClaudeHelper
+            AiAllowLocalClaudeHelper = newSettings.AiAllowLocalClaudeHelper,
+            AiPrivacyStrictMasking = newSettings.AiPrivacyStrictMasking,
+            AiPrivacyMaskScreenshots = newSettings.AiPrivacyMaskScreenshots,
+            AiAutoFixEnabled = newSettings.AiAutoFixEnabled,
+            AiAutoFixAutoApplySafeFixes = newSettings.AiAutoFixAutoApplySafeFixes,
+            AiAutoFixMaxAttempts = newSettings.AiAutoFixMaxAttempts
         };
 
         var (valid, error) = candidate.ValidateAndNormalize();
@@ -243,6 +248,16 @@ public class SettingsController : ControllerBase
                 settings.AiAllowLocalClaudeKey = persisted.AiAllowLocalClaudeKey.Value;
             if (persisted.AiAllowLocalClaudeHelper.HasValue)
                 settings.AiAllowLocalClaudeHelper = persisted.AiAllowLocalClaudeHelper.Value;
+            if (persisted.AiPrivacyStrictMasking.HasValue)
+                settings.AiPrivacyStrictMasking = persisted.AiPrivacyStrictMasking.Value;
+            if (persisted.AiPrivacyMaskScreenshots.HasValue)
+                settings.AiPrivacyMaskScreenshots = persisted.AiPrivacyMaskScreenshots.Value;
+            if (persisted.AiAutoFixEnabled.HasValue)
+                settings.AiAutoFixEnabled = persisted.AiAutoFixEnabled.Value;
+            if (persisted.AiAutoFixAutoApplySafeFixes.HasValue)
+                settings.AiAutoFixAutoApplySafeFixes = persisted.AiAutoFixAutoApplySafeFixes.Value;
+            if (persisted.AiAutoFixMaxAttempts.HasValue)
+                settings.AiAutoFixMaxAttempts = persisted.AiAutoFixMaxAttempts.Value;
 
             settings.ValidateAndNormalize();
         }
@@ -307,7 +322,12 @@ public class SettingsController : ControllerBase
                 AiVisualMaxPerRun = settings.AiVisualMaxPerRun,
                 AiMaxImageEdge = settings.AiMaxImageEdge,
                 AiAllowLocalClaudeKey = settings.AiAllowLocalClaudeKey,
-                AiAllowLocalClaudeHelper = settings.AiAllowLocalClaudeHelper
+                AiAllowLocalClaudeHelper = settings.AiAllowLocalClaudeHelper,
+                AiPrivacyStrictMasking = settings.AiPrivacyStrictMasking,
+                AiPrivacyMaskScreenshots = settings.AiPrivacyMaskScreenshots,
+                AiAutoFixEnabled = settings.AiAutoFixEnabled,
+                AiAutoFixAutoApplySafeFixes = settings.AiAutoFixAutoApplySafeFixes,
+                AiAutoFixMaxAttempts = settings.AiAutoFixMaxAttempts
             };
             var json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
             System.IO.File.WriteAllText(path, json);
@@ -366,6 +386,11 @@ public class SettingsController : ControllerBase
         dst.AiMaxImageEdge = src.AiMaxImageEdge;
         dst.AiAllowLocalClaudeKey = src.AiAllowLocalClaudeKey;
         dst.AiAllowLocalClaudeHelper = src.AiAllowLocalClaudeHelper;
+        dst.AiPrivacyStrictMasking = src.AiPrivacyStrictMasking;
+        dst.AiPrivacyMaskScreenshots = src.AiPrivacyMaskScreenshots;
+        dst.AiAutoFixEnabled = src.AiAutoFixEnabled;
+        dst.AiAutoFixAutoApplySafeFixes = src.AiAutoFixAutoApplySafeFixes;
+        dst.AiAutoFixMaxAttempts = src.AiAutoFixMaxAttempts;
     }
 
     private sealed class PersistedSettingsDto
@@ -465,5 +490,20 @@ public class SettingsController : ControllerBase
         public bool? AiAllowLocalClaudeKey { get; set; }
 
         public bool? AiAllowLocalClaudeHelper { get; set; }
+
+        [JsonPropertyName("Ai.Privacy.StrictMasking")]
+        public bool? AiPrivacyStrictMasking { get; set; }
+
+        [JsonPropertyName("Ai.Privacy.MaskScreenshots")]
+        public bool? AiPrivacyMaskScreenshots { get; set; }
+
+        [JsonPropertyName("Ai.AutoFix.Enabled")]
+        public bool? AiAutoFixEnabled { get; set; }
+
+        [JsonPropertyName("Ai.AutoFix.AutoApplySafeFixes")]
+        public bool? AiAutoFixAutoApplySafeFixes { get; set; }
+
+        [JsonPropertyName("Ai.AutoFix.MaxAttempts")]
+        public int? AiAutoFixMaxAttempts { get; set; }
     }
 }

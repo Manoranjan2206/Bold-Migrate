@@ -317,4 +317,135 @@ public class RdlEditApplierTests
         Assert.Null(empty.Rdl);
         Assert.Equal("The plan proposed no edits.", empty.Error);
     }
+
+    [Fact]
+    public void SetLayoutUpdatesAllowedGeometryAndRejectsNonLayoutProperty()
+    {
+        var layoutEdit = new RdlEdit(
+            RdlEditApplier.SetLayout, "txtTotal", "", Property: "Width", Value: "3.5in", Xml: "",
+            Finding: "Overflow", Reason: "Widen total box.");
+        var badEdit = new RdlEdit(
+            RdlEditApplier.SetLayout, "txtTotal", "", Property: "CommandText", Value: "SELECT 1", Xml: "",
+            Finding: "Bad", Reason: "Not a layout property.");
+
+        var res = RdlEditApplier.Apply(Bytes, [layoutEdit, badEdit]);
+
+        Assert.NotNull(res.Rdl);
+        Assert.Equal(1, res.Applied);
+        Assert.Equal(1, res.Skipped);
+        var updated = Encoding.UTF8.GetString(res.Rdl!);
+        Assert.Contains("<Width>3.5in</Width>", updated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InsertAndRemoveElementWorkWithoutDuplicatingNames()
+    {
+        var insert = new RdlEdit(
+            RdlEditApplier.InsertElement,
+            ItemName: "Body",
+            ChildPath: "ReportItems",
+            Property: "",
+            Value: "",
+            Xml: "<Textbox Name=\"txtAddedNote\"><Top>1.2in</Top><Left>0.1in</Left><Height>0.25in</Height><Width>2in</Width><Paragraphs><Paragraph><TextRuns><TextRun><Value>Added</Value></TextRun></TextRuns></Paragraph></Paragraphs></Textbox>",
+            Finding: "Missing footer note",
+            Reason: "Insert summary note.");
+
+        var resInsert = RdlEditApplier.Apply(Bytes, [insert]);
+        Assert.NotNull(resInsert.Rdl);
+        Assert.Equal(1, resInsert.Applied);
+        Assert.Contains("txtAddedNote", Encoding.UTF8.GetString(resInsert.Rdl!), StringComparison.Ordinal);
+
+        var remove = new RdlEdit(
+            RdlEditApplier.RemoveElement,
+            ItemName: "txtAddedNote",
+            ChildPath: "",
+            Property: "",
+            Value: "",
+            Xml: "",
+            Finding: "Cleanup",
+            Reason: "Remove note.");
+
+        var resRemove = RdlEditApplier.Apply(resInsert.Rdl!, [remove]);
+        Assert.NotNull(resRemove.Rdl);
+        Assert.Equal(1, resRemove.Applied);
+        Assert.DoesNotContain("txtAddedNote", Encoding.UTF8.GetString(resRemove.Rdl!), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SetQueryAndSetFieldsAreBlockedByDefaultAndAppliedOnlyWhenAllowed()
+    {
+        var queryEdit = new RdlEdit(
+            RdlEditApplier.SetQuery,
+            ItemName: "Sales",
+            ChildPath: "",
+            Property: "",
+            Value: "SELECT CustomerName, Amount, OrderDate FROM dbo.Orders",
+            Xml: "",
+            Finding: "Query missing OrderDate column",
+            Reason: "Include OrderDate from dbo.Orders.");
+
+        var fieldsEdit = new RdlEdit(
+            RdlEditApplier.SetFields,
+            ItemName: "Sales",
+            ChildPath: "",
+            Property: "",
+            Value: "",
+            Xml: "<Fields><Field Name=\"CustomerName\"><DataField>CustomerName</DataField></Field><Field Name=\"Amount\"><DataField>Amount</DataField></Field><Field Name=\"OrderDate\"><DataField>OrderDate</DataField></Field></Fields>",
+            Finding: "Missing OrderDate field",
+            Reason: "Sync fields with updated query.");
+
+        // Blocked under default options
+        var blocked = RdlEditApplier.Apply(Bytes, [queryEdit, fieldsEdit]);
+        Assert.Null(blocked.Rdl);
+        Assert.False(blocked.AppliedQueryOrFieldEdit);
+        Assert.All(blocked.Outcomes, o => Assert.False(o.Applied));
+
+        // Permitted when AllowQueryEdits = true
+        var allowed = RdlEditApplier.Apply(Bytes, [queryEdit, fieldsEdit], new RdlApplyOptions(AllowQueryEdits: true));
+        Assert.NotNull(allowed.Rdl);
+        Assert.Equal(2, allowed.Applied);
+        Assert.True(allowed.AppliedQueryOrFieldEdit);
+        var updated = Encoding.UTF8.GetString(allowed.Rdl!);
+        Assert.Contains("OrderDate", updated, StringComparison.Ordinal);
+        Assert.Contains("<Field Name=\"OrderDate\">", updated, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SetQueryRejectsDestructiveSqlStatementsEvenWhenOptedIn()
+    {
+        var destructive = new RdlEdit(
+            RdlEditApplier.SetQuery,
+            ItemName: "Sales",
+            ChildPath: "",
+            Property: "",
+            Value: "DROP TABLE dbo.Orders; SELECT CustomerName, Amount FROM dbo.Orders",
+            Xml: "",
+            Finding: "Bad SQL",
+            Reason: "Should be blocked.");
+
+        var res = RdlEditApplier.Apply(Bytes, [destructive], new RdlApplyOptions(AllowQueryEdits: true));
+        Assert.Null(res.Rdl);
+        Assert.Equal(0, res.Applied);
+        Assert.False(res.AppliedQueryOrFieldEdit);
+    }
+
+    [Fact]
+    public void ExtractRequiredParametersFindsParametersWithoutDefaults()
+    {
+        var rdlWithParams = Rdl.Replace(
+            "</DataSets>",
+            """
+            </DataSets>
+            <ReportParameters>
+              <ReportParameter Name="StartDate"><DataType>DateTime</DataType><Prompt>Start Date</Prompt></ReportParameter>
+              <ReportParameter Name="Region"><DataType>String</DataType><Prompt>Region</Prompt><DefaultValue><Values><Value>US</Value></Values></DefaultValue></ReportParameter>
+            </ReportParameters>
+            """,
+            StringComparison.Ordinal);
+
+        var required = RdlEditApplier.ExtractRequiredParameters(Encoding.UTF8.GetBytes(rdlWithParams));
+        var single = Assert.Single(required);
+        Assert.Equal("StartDate", single.Name);
+        Assert.Equal("DateTime", single.DataType);
+    }
 }

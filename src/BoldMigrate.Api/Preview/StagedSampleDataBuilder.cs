@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using System.Globalization;
 using System.Xml.Linq;
 using BoldMigrate.Core.Common;
@@ -28,18 +28,19 @@ public static class StagedSampleDataBuilder
         StagedCatalog catalog,
         string? reportPath,
         string contextFolder = "/",
-        SampleDataOptions? options = null)
+        SampleDataOptions? options = null,
+        byte[]? rdlBytesOverride = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         var sampleOptions = (options ?? SampleDataOptions.Default).Normalized();
 
         var reportItem = catalog.ResolveReference(reportPath, contextFolder, ItemType.Report);
-        if (reportItem == null || !StagedCatalog.IsStaged(reportItem))
+        if (reportItem == null || (rdlBytesOverride == null && !StagedCatalog.IsStaged(reportItem)))
         {
             return null;
         }
 
-        var rawBytes = File.ReadAllBytes(reportItem.StagedFilePath!);
+        var rawBytes = rdlBytesOverride ?? File.ReadAllBytes(reportItem.StagedFilePath!);
         var reportFolder = StagedCatalog.ParentOf(reportItem.SourcePath);
         var doc = SafeXml.LoadBytes(rawBytes);
         var ns = doc.Root?.Name.Namespace ?? XNamespace.None;

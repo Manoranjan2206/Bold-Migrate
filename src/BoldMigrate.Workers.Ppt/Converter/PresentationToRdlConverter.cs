@@ -1,4 +1,4 @@
-﻿using Syncfusion.Presentation;
+using Syncfusion.Presentation;
 using Syncfusion.Drawing;
 using System.IO;
 using System.Linq;
@@ -61,7 +61,7 @@ namespace PresentationToRDL
             {
                 double slideHeight = 0;
                 double slideNo = 0;
-                var connectionString = "Data Source=dataplatformdemodata.syncfusion.com;Initial Catalog=AdventureWorks;User ID='demoreadonly@data-platform-demo';Password='N@c)=Y8s*1&dh'";
+                var connectionString = string.Empty;
                 var newDataSource = rdlHelper.CreateDataSource("DataSource1", "SQL", connectionString);
                 rdlHelper.reportDef.DataSources = new DataSources();
                 rdlHelper.reportDef.DataSources.Add(newDataSource);

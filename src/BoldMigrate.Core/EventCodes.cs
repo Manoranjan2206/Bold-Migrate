@@ -89,6 +89,8 @@ public static class EventCodes
     public const string ConvAiRestructureFail = "CONV-AI-RESTRUCTURE-FAIL";
     public const string ConvAiRestructureAccept = "CONV-AI-RESTRUCTURE-ACCEPT";
     public const string ConvAiRestructureRevert = "CONV-AI-RESTRUCTURE-REVERT";
+    public const string ConvAiAutoFix = "CONV-AI-AUTOFIX";
+    public const string ConvAiEscalated = "CONV-AI-ESCALATED";
     public const string FidRecorded = "FID-RECORDED";
 
     // Operational Stage Diagnostics & Errors
@@ -107,6 +109,7 @@ public static class EventCodes
     public const string ValdAiStart = "VALD-AI-START";
     public const string ValdAiVerdict = "VALD-AI-VERDICT";
     public const string ValdAiFail = "VALD-AI-FAIL";
+    public const string ValdAiLayoutAudit = "VALD-AI-LAYOUT-AUDIT";
     public const string CutDeltaEdit = "CUT-DELTA-EDIT";
     public const string RetryError = "RETRY-ERROR";
 
@@ -171,6 +174,12 @@ public static class EventCodes
         [ConvTimeout] = new(ConvTimeout, "Error", "Conversion worker exceeded the configured timeout"),
         [ConvPreflight] = new(ConvPreflight, "Information", "Crystal Reports conversion preflight check executed"),
         [ConvAiAttempt] = new(ConvAiAttempt, "Information", "An AI-assisted conversion repair attempt executed"),
+        [ConvAiRestructure] = new(ConvAiRestructure, "Information", "An on-demand AI RDL repair plan ran for a report"),
+        [ConvAiRestructureFail] = new(ConvAiRestructureFail, "Warning", "An AI RDL repair attempt could not be applied"),
+        [ConvAiRestructureAccept] = new(ConvAiRestructureAccept, "Information", "An operator accepted a verified AI RDL repair candidate"),
+        [ConvAiRestructureRevert] = new(ConvAiRestructureRevert, "Information", "An operator reverted an AI RDL repair back to the prior definition"),
+        [ConvAiAutoFix] = new(ConvAiAutoFix, "Information", "An opt-in AI Auto-Fix and Verify pass executed for a report"),
+        [ConvAiEscalated] = new(ConvAiEscalated, "Warning", "A report failed all AI repair attempts and prepared a Support escalation bundle"),
         [FidRecorded] = new(FidRecorded, "Information", "Fidelity ledger findings were recorded for a converted report"),
 
         // Operational Stage Diagnostics & Errors
@@ -189,6 +198,7 @@ public static class EventCodes
         [ValdAiStart] = new(ValdAiStart, "Information", "An on-demand AI visual review was requested for one report"),
         [ValdAiVerdict] = new(ValdAiVerdict, "Information", "An AI visual review returned a verdict, with provider, model and token counts"),
         [ValdAiFail] = new(ValdAiFail, "Warning", "An AI visual review failed; the report's own validation result is unchanged"),
+        [ValdAiLayoutAudit] = new(ValdAiLayoutAudit, "Information", "An AI single-image layout audit ran against synthetic sample data"),
         [CutDeltaEdit] = new(CutDeltaEdit, "Warning", "Delta sync preserved an unsynced local designer edit"),
         [RetryError] = new(RetryError, "Error", "Background retry of failed items encountered an unhandled error")
     };

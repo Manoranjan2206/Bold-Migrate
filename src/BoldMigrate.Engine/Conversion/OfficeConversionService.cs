@@ -467,6 +467,26 @@ public class OfficeConversionService : IOfficeConversionService
         var rdlPath = ResolvePrimaryOutput(outputRoot, exec.Result.Outputs);
         TransformResult? primaryTransform = null;
 
+        // If the isolated Office plugin exported page 1 as a document-faithful PNG, copy it to
+        // screenshots/{reportId}-source.png so Step 2 Swipe/Side-by-Side/Ink Match work automatically.
+        var previewPngPath = ResolveOptionalPreviewPng(outputRoot, exec.Result.Outputs);
+        if (previewPngPath != null)
+        {
+            try
+            {
+                var ssDir = Path.Combine(runStaging, "screenshots");
+                Directory.CreateDirectory(ssDir);
+                await File.WriteAllBytesAsync(
+                    Path.Combine(ssDir, $"{reportItem.Id}-source.png"),
+                    await File.ReadAllBytesAsync(previewPngPath, ct),
+                    ct);
+            }
+            catch (Exception ex)
+            {
+                _sysLogger.LogDebug(ex, "Could not copy Office source preview PNG for {ReportId}.", reportItem.Id);
+            }
+        }
+
         if (rdlPath != null)
         {
             var allItems = await store.GetCatalogItemsAsync(runId, null, ct);
@@ -600,6 +620,20 @@ public class OfficeConversionService : IOfficeConversionService
             }
         }
 
+        return null;
+    }
+
+    private static string? ResolveOptionalPreviewPng(string outputRoot, IEnumerable<string>? outputs)
+    {
+        if (outputs == null) return null;
+        var prefix = Path.GetFullPath(outputRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        foreach (var raw in outputs)
+        {
+            if (string.IsNullOrWhiteSpace(raw) || raw.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(raw)) continue;
+            if (!raw.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) continue;
+            var full = Path.GetFullPath(Path.Combine(outputRoot, raw.Replace('/', Path.DirectorySeparatorChar)));
+            if (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && File.Exists(full)) return full;
+        }
         return null;
     }
 

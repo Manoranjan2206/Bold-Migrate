@@ -142,6 +142,21 @@
       html += section("Conversion", facts + note);
     }
 
+    const aiRep = window.__aiRepairedMap?.get?.(r.id);
+    if (aiRep) {
+      const edits = Array.isArray(aiRep.edits) ? aiRep.edits : [];
+      const itemsHtml = edits.map((e) =>
+        '<div style="padding:6px 8px;border:1px solid var(--br-border);border-radius:6px;margin-top:5px;font-size:12px;">'
+        + (e.finding ? '<div><strong>Issue:</strong> ' + esc(e.finding) + "</div>" : "")
+        + '<div><strong>Fixed:</strong> <code>' + esc(e.operation || "") + "</code> on <code>" + esc(e.target || "") + "</code> — " + esc(e.reason || "") + "</div>"
+        + "</div>"
+      ).join("");
+      html += section("AI Auto-Fix (" + edits.length + " fix" + (edits.length === 1 ? "" : "es") + " applied)",
+        (aiRep.summary ? '<p class="drawer-text">' + esc(aiRep.summary) + "</p>" : "")
+        + '<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;">Show / hide all ' + esc(String(edits.length)) + " AI fixes</summary>"
+        + itemsHtml + "</details>");
+    }
+
     // Visual check outcome.
     let visual = "";
     if (valRecord.status === "DataSourceOffline") {
@@ -176,9 +191,12 @@
       '<label class="drawer-include' + (model.isBlocked ? " is-disabled" : "") + '">'
       + '<input type="checkbox" id="rd-include" data-report-id="' + id + '"' + (selected ? " checked" : "") + (model.isBlocked ? " disabled" : "") + ">"
       + "<span>" + (model.isBlocked ? "Blocked: cannot be migrated" : "Include in this migration") + "</span></label>";
+    const aiRep = window.__aiRepairedMap?.get?.(r.id);
+    const aiFixCount = aiRep ? (Number(aiRep.appliedCount) || (aiRep.edits?.length || 0)) : 0;
     const buttons = [
       '<button type="button" class="btn btn-sm" data-drawer-action="viewer" data-report-id="' + id + '">View</button>',
       '<button type="button" class="btn2 btn-sm" data-drawer-action="designer" data-report-id="' + id + '">Edit</button>',
+      aiRep ? '<button type="button" class="btn2 btn-sm" data-drawer-action="ai-fix" data-report-id="' + id + '">View AI Fixes (' + esc(String(aiFixCount)) + ")</button>" : "",
       model.hasVisual ? '<button type="button" class="btn2 btn-sm" data-drawer-action="compare" data-report-id="' + id + '">Compare</button>' : "",
       '<button type="button" class="btn2 btn-sm" data-drawer-action="validate" data-report-id="' + id + '">Run visual check</button>',
       '<button type="button" class="btn-ghost btn-sm" data-drawer-action="diff" data-report-id="' + id + '">' + (model.converted ? "View converted RDL" : "View RDL diff") + "</button>"
@@ -229,6 +247,7 @@
     else if (action === "viewer" && typeof openInteractiveViewer === "function") openInteractiveViewer(id, path, "staged");
     else if (action === "designer" && typeof openInteractiveDesigner === "function") openInteractiveDesigner(id, path, "staged");
     else if (action === "diff" && typeof openRdlDiffModal === "function") openRdlDiffModal(id);
+    else if (action === "ai-fix" && typeof openVisualCompareModal === "function") openVisualCompareModal(id, false, "ai-fix");
     else if (action === "compare" && typeof openVisualCompareModal === "function") openVisualCompareModal(id);
     else if (action === "zoom" && typeof openSnapshotZoom === "function") {
       const thumb = v?.screenshotUrl || v?.crystalPreviewThumbUrl || v?.crystalDesignThumbUrl;

@@ -157,6 +157,33 @@ function bindModalAccessibility() {
   document.getElementById("btn-viewer-dl-json")?.addEventListener("click", () => downloadSampleData("json"));
   document.getElementById("btn-viewer-dl-csv")?.addEventListener("click", () => downloadSampleData("csv"));
   document.getElementById("btn-close-designer")?.addEventListener("click", closeInteractiveDesigner);
+  document.getElementById("btn-designer-ai-copilot")?.addEventListener("click", () => toggleDesignerCopilot());
+  document.getElementById("btn-close-designer-copilot")?.addEventListener("click", () => toggleDesignerCopilot(false));
+  document.getElementById("copilot-quick-chips")?.addEventListener("click", (ev) => {
+    const chip = ev.target.closest("[data-copilot-prompt]");
+    if (!chip) return;
+    const promptEl = document.getElementById("copilot-prompt");
+    if (promptEl) {
+      promptEl.value = chip.getAttribute("data-copilot-prompt") || "";
+      promptEl.focus();
+    }
+  });
+  document.getElementById("btn-copilot-run")?.addEventListener("click", () => runDesignerCopilotFix());
+  document.getElementById("copilot-result-body")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-copilot-action]");
+    if (!btn || !__designerActiveReport) return;
+    const act = btn.getAttribute("data-copilot-action");
+    if (act === "accept") acceptDesignerCopilotFix();
+    else if (act === "revert") revertDesignerCopilotFix();
+    else if (act === "rerun-params") runDesignerCopilotFix();
+    else if (act === "settings") {
+      closeInteractiveDesigner();
+      if (typeof openSettingsModal === "function") openSettingsModal("ai");
+    } else if (act?.startsWith("escalate-")) {
+      const method = act.replace("escalate-", "");
+      handleAiFixEscalate(__designerActiveReport.reportId, method, btn, "copilot");
+    }
+  });
 
   // Render Error Logs, Snapshot Zoom & RDL Diff Modals
   document.getElementById("btn-close-render-logs")?.addEventListener("click", closeRenderLogsModal);
@@ -672,6 +699,8 @@ function switchViewerToDesigner() {
   }
 }
 
+let __designerActiveReport = null;
+
 async function openInteractiveDesigner(reportId, reportPath, mode = "staged") {
   const modal = document.getElementById("modal-interactive-designer");
   const host = document.getElementById("interactive-designer-host");
@@ -681,6 +710,14 @@ async function openInteractiveDesigner(reportId, reportPath, mode = "staged") {
   if (!modal || !host) return;
 
   const targetPath = reportPath || reportId;
+  __designerActiveReport = { reportId, reportPath: targetPath, mode };
+  const copilotBtn = document.getElementById("btn-designer-ai-copilot");
+  const copilotDrawer = document.getElementById("designer-ai-copilot-drawer");
+  if (copilotBtn) copilotBtn.style.display = mode === "staged" ? "inline-flex" : "none";
+  if (copilotDrawer && mode !== "staged") copilotDrawer.style.display = "none";
+  const copilotBody = document.getElementById("copilot-result-body");
+  if (copilotBody) copilotBody.innerHTML = "";
+
   title.innerText = `Report Designer — ${reportDisplayName(reportId, targetPath)}`;
   const subtitle = document.getElementById("interactive-designer-subtitle");
   if (subtitle) {
@@ -750,6 +787,9 @@ async function openInteractiveDesigner(reportId, reportPath, mode = "staged") {
 function closeInteractiveDesigner() {
   const modal = document.getElementById("modal-interactive-designer");
   const host = document.getElementById("interactive-designer-host");
+  const drawer = document.getElementById("designer-ai-copilot-drawer");
+  __designerActiveReport = null;
+  if (drawer) drawer.style.display = "none";
   if (modal) modal.style.display = "none";
   if (host) {
     try { $(host).boldReportDesigner("destroy"); } catch {}
@@ -986,6 +1026,32 @@ function bindVisualCompareDelegation() {
         if (typeof openSettingsModal === "function") openSettingsModal("ai");
       } else if (act === "rerun") {
         loadAiVisualVerdict(true);
+      } else if (act === "fix-with-ai") {
+        setCompareMode("ai-fix");
+      } else if (act === "layout-audit") {
+        runCompareZeroPiiLayoutAudit();
+      }
+      return;
+    }
+    const aiFixAction = ev.target.closest("[data-cmp-ai-fix-action]");
+    if (aiFixAction && __cmpActiveReportId) {
+      const act = aiFixAction.dataset.cmpAiFixAction;
+      if (act === "settings") {
+        closeVisualCompareModal();
+        if (typeof openSettingsModal === "function") openSettingsModal("ai");
+      } else if (act === "run") {
+        runCompareAiFix();
+      } else if (act === "layout-audit") {
+        runCompareZeroPiiLayoutAudit(true);
+      } else if (act === "accept") {
+        acceptCompareAiFix();
+      } else if (act === "revert") {
+        revertCompareAiFix();
+      } else if (act === "refresh") {
+        loadCompareAiFixPanel(true);
+      } else if (act?.startsWith("escalate-")) {
+        const method = act.replace("escalate-", "");
+        handleAiFixEscalate(__cmpActiveReportId, method, aiFixAction, "cmp");
       }
       return;
     }
@@ -1095,7 +1161,7 @@ async function openVisualCompareModal(reportId, refreshSource = false, initialMo
   const convertedRun = crystalRun || officeRun;
   const r = valRec || (libRec ? { reportId: libRec.id, name: libRec.name, path: libRec.path, screenshotUrl: null } : null);
 
-  if (!convertedRun && (!r || !r.screenshotUrl)) {
+  if (!convertedRun && (!r || !r.screenshotUrl) && initialMode !== "ai-fix" && initialMode !== "xml") {
     showToast("Run Step 2 visual verification on this report first to capture its snapshot.");
     return;
   }
@@ -1442,7 +1508,7 @@ function activeCompareMode() {
 }
 
 function setCompareMode(mode) {
-  const modes = ["swipe", "side", "diff", "ai", "crystal-ai", "fidelity", "xml", "data", "crystal-design", "crystal-preview", "evidence"];
+  const modes = ["swipe", "side", "diff", "ai", "ai-fix", "crystal-ai", "fidelity", "xml", "data", "crystal-design", "crystal-preview", "evidence"];
   for (const m of modes) {
     const pane = document.getElementById(`cmp-pane-${m}`);
     const btn = document.getElementById(`cmp-mode-${m}`);
@@ -1454,7 +1520,7 @@ function setCompareMode(mode) {
 
   renderCompareLayerBar();
   const noticeEl = document.getElementById("cmp-source-notice");
-  if (noticeEl && ["crystal-design", "crystal-preview", "crystal-ai", "fidelity", "xml", "evidence"].includes(mode)) {
+  if (noticeEl && ["crystal-design", "crystal-preview", "crystal-ai", "ai-fix", "fidelity", "xml", "evidence"].includes(mode)) {
     noticeEl.style.display = "none";
   } else if (noticeEl && !__cmpAfterSrc && !["data"].includes(mode)) {
     noticeEl.style.display = "block";
@@ -1465,7 +1531,8 @@ function setCompareMode(mode) {
   if (mode === "ai") {
     syncAiComparePreview();
     loadAiVisualVerdict();
-  } else if (mode === "crystal-ai") loadCompareCrystalAiPanel();
+  } else if (mode === "ai-fix") loadCompareAiFixPanel();
+  else if (mode === "crystal-ai") loadCompareCrystalAiPanel();
   else if (mode === "xml") loadCompareXmlDiff();
   else if (mode === "data") loadDataDiff();
   else if (mode === "crystal-design") loadCrystalDesignComparison();
@@ -1519,8 +1586,12 @@ function buildAiNotice(title, detail, warn) {
     + '<div style="margin-top:4px;font-size:12.5px;">' + escapeHtml(detail || "") + "</div></div>";
 }
 
-function aiReviewButton(label) {
-  return '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">'
+function aiReviewButton(label, showFixShortcut = false) {
+  return '<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px;">'
+    + '<button type="button" class="btn2 btn-sm" data-ai-verdict-action="layout-audit" title="Render with Zero-PII synthetic sample data and audit Bold Reports layout only">Zero-PII Sample Layout Audit</button>'
+    + (showFixShortcut
+      ? '<button type="button" class="btn btn-sm" data-ai-verdict-action="fix-with-ai">Fix Layout &amp; Issues with AI →</button>'
+      : '')
     + '<button type="button" class="btn btn-ghost" data-ai-verdict-action="rerun">'
     + escapeHtml(label) + "</button></div>";
 }
@@ -1614,7 +1685,485 @@ function buildAiVerdictHtml(d) {
     + escapeHtml((d.providerId || "") + " · " + (d.model || "") + " · " + seconds + " s" + tokens)
     + "</p>";
 
-  return html + aiReviewButton("Re-run review");
+  const showFix = d.verdict !== "Match" || !d.dataComplete || diffs.length > 0;
+  return html + aiReviewButton("Re-run review", showFix);
+}
+
+async function runCompareZeroPiiLayoutAudit(renderInsideAiFix = false) {
+  if (!currentRun || !__cmpActiveReportId) return;
+  const host = document.getElementById(renderInsideAiFix ? "cmp-ai-fix-audit-slot" : "cmp-ai-body");
+  if (host) {
+    host.innerHTML = '<div style="padding:18px;text-align:center;color:var(--br-text-muted);font-size:13px;"><span class="bm-spin"></span> Rendering with synthetic Zero-PII sample data and auditing Bold Reports layout…</div>';
+  }
+  try {
+    const res = await Api.runAiLayoutAudit(currentRun.id, __cmpActiveReportId);
+    if (renderInsideAiFix) {
+      if (host) {
+        host.innerHTML = res?.available === false
+          ? buildAiNotice("Zero-PII Layout Audit unavailable.", res?.reason || "Configure an AI provider key first.", true)
+          : `<div class="note" style="margin-top:10px;"><strong>Zero-PII Sample Layout Audit: ${escapeHtml(res.verdict || "Audited")}</strong><div style="margin-top:4px;font-size:12.5px;">${escapeHtml(res.summary || "")}</div></div>`;
+      }
+      return;
+    }
+    if (host) host.innerHTML = buildAiVerdictHtml(res);
+  } catch (err) {
+    if (host) host.innerHTML = buildAiNotice("Zero-PII Layout Audit failed.", err?.message || "Unknown error", true);
+  }
+}
+
+async function loadCompareAiFixPanel(force = false) {
+  const host = document.getElementById("cmp-ai-fix-body");
+  if (!host || !currentRun || !__cmpActiveReportId) return;
+  if (host.dataset.loadedFor === __cmpActiveReportId && !force) return;
+
+  const reportId = __cmpActiveReportId;
+  host.innerHTML = '<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;"><span class="bm-spin"></span> Loading AI Fix &amp; Layout state…</div>';
+  try {
+    const status = await Api.getAiFixStatus(currentRun.id, reportId);
+    if (__cmpActiveReportId !== reportId) return;
+    host.dataset.loadedFor = reportId;
+    host.innerHTML = await buildCompareAiFixHtml(status);
+  } catch (err) {
+    host.innerHTML = buildAiNotice("Could not load AI Fix & Layout options.", err?.message || "Unknown error", true);
+  }
+}
+
+async function buildCompareAiFixHtml(status) {
+  const providerLabel = status.model ? `${status.provider} (${status.model})` : (status.provider || "not configured");
+  const plan = status.plan || null;
+  const reqParams = (plan?.missingParameters && plan.missingParameters.length > 0)
+    ? plan.missingParameters
+    : (status.requiredParameters || []);
+
+  let candidatePreviewHtml = "";
+  if (plan?.hasCandidate || plan?.hasOriginal) {
+    try {
+      const rdlDiff = await Api.getAiCandidateRdl(currentRun.id, __cmpActiveReportId);
+      const beforeXml = (plan.status === "Accepted" && rdlDiff?.hasOriginal) ? rdlDiff.originalRdl : rdlDiff?.stagedRdl;
+      const afterXml = (plan.status === "Accepted") ? rdlDiff?.stagedRdl : rdlDiff?.candidateRdl;
+
+      if (plan.containsQueryChanges || status.queryPending) {
+        candidatePreviewHtml += `
+          <div class="card" style="padding:12px;margin-bottom:12px;border-color:var(--br-warn, #d97706);">
+            <strong style="font-size:12.5px;">SQL Query &amp; Fields Review (Approval Required)</strong>
+            ${plan.originalQuerySummary || plan.updatedQuerySummary
+              ? `<div class="diff-split" style="margin-top:8px;">
+                  <div class="diff-pane"><div class="diff-pane-title">Original Query Summary</div><pre class="diff-code" style="max-height:140px;">${escapeHtml(plan.originalQuerySummary || "(unchanged)")}</pre></div>
+                  <div class="diff-pane"><div class="diff-pane-title">Proposed AI Query Summary</div><pre class="diff-code" style="max-height:140px;">${escapeHtml(plan.updatedQuerySummary || "(unchanged)")}</pre></div>
+                </div>`
+              : ""}
+          </div>`;
+      }
+
+      if (beforeXml && afterXml) {
+        const beforeFormatted = formatRdlXmlForDiff(beforeXml);
+        const afterFormatted = formatRdlXmlForDiff(afterXml);
+        const diffSummary = summarizeChangedXmlLines(beforeFormatted, afterFormatted);
+        candidatePreviewHtml += `
+          <div class="card" style="padding:12px;margin-bottom:12px;">
+            <strong style="font-size:13px;">Before vs After RDL Changes (${plan.status === "Accepted" ? "Original .original.rdl → Current Staged RDL" : "Current Staged RDL → Verified AI Candidate"})</strong>
+            ${diffSummary
+              ? `<div style="margin-top:8px;font-size:12px;">${diffSummary}</div>`
+              : `<div style="margin-top:6px;font-size:12px;color:var(--br-text-muted);">No XML text difference detected.</div>`}
+            <details style="margin-top:8px;">
+              <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--br-cobalt-text, var(--br-text-secondary));">Show Full Side-by-Side Before &amp; After RDL XML</summary>
+              <div class="diff-split" style="margin-top:8px;">
+                <div class="diff-pane"><div class="diff-pane-title">Before (Original RDL)</div><pre class="diff-code" style="max-height:280px;">${escapeHtml(beforeFormatted)}</pre></div>
+                <div class="diff-pane"><div class="diff-pane-title">After (AI Repaired RDL)</div><pre class="diff-code" style="max-height:280px;">${escapeHtml(afterFormatted)}</pre></div>
+              </div>
+            </details>
+          </div>`;
+      }
+    } catch { }
+  }
+
+  return `
+    <div class="card" style="padding:14px 16px;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div>
+          <strong style="font-size:14px;">AI Layout Optimization, Query Repair &amp; Verification</strong>
+          <div style="font-size:12px;color:var(--br-text-muted);margin-top:3px;">
+            Active provider: <strong>${escapeHtml(providerLabel)}</strong> · Masking: <strong>${status.strictMasking ? "Strict Reversible" : "Standard"}</strong> · Connections &amp; DB passwords never leave your machine.
+          </div>
+        </div>
+        ${!status.configured
+          ? `<button type="button" class="btn2 btn-sm" data-cmp-ai-fix-action="settings">Configure AI Provider →</button>`
+          : `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn2 btn-sm" data-cmp-ai-fix-action="refresh">↻ Refresh</button>
+              <button type="button" class="btn2 btn-sm" data-cmp-ai-fix-action="layout-audit">Zero-PII Sample Layout Audit</button>
+            </div>`}
+      </div>
+
+      ${(status.instructions && status.instructions.length > 0)
+        ? `<div style="font-size:12px;color:var(--br-text-secondary);margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--br-surface-alt);">
+            <strong>What AI can repair here:</strong> ${escapeHtml(status.instructions.slice(0, 3).join(" · "))}
+          </div>`
+        : ""}
+
+      <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;">
+        <label class="f" style="margin:0;">Optional instruction (leave blank to auto-diagnose fidelity gaps, runtime errors &amp; layout issues)
+          <textarea id="cmp-ai-fix-prompt" rows="2" placeholder="e.g., Fix page overflow and align totals, or fix SQL compatibility without touching connections..." style="width:100%;font-size:12.5px;padding:8px;border:1px solid var(--br-border);border-radius:6px;background:var(--br-surface-alt);color:var(--br-text);">${escapeHtml(plan?.userPrompt || "")}</textarea>
+        </label>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12px;">
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="cmp-ai-fix-query" ${plan?.containsQueryChanges ? "checked" : ""}> Allow SQL Query &amp; Fields edits (always requires Accept)
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="cmp-ai-fix-visuals" ${status.maskScreenshots ? "" : "checked"}> Include visual snapshots
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="cmp-ai-fix-zero-pii" ${status.maskScreenshots ? "checked" : ""}> Use Zero-PII synthetic sample screenshot only
+          </label>
+        </div>
+
+        ${reqParams.length > 0
+          ? `<div class="note" style="margin-top:4px;font-size:12px;">
+              <strong>Execution Parameters (${reqParams.length}) — provide sample/runtime values to execute &amp; verify query edits:</strong>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px;">
+                ${reqParams.map(p => `
+                  <label class="f" style="margin:0;font-size:11.5px;">${escapeHtml(p.prompt || p.name)} <code>(${escapeHtml(p.dataType || "String")})</code>
+                    <input type="text" data-ai-fix-param="${escapeHtml(p.name)}" value="${escapeHtml(p.defaultValue || "")}" placeholder="${escapeHtml(p.name)}" style="font-size:12px;padding:5px 8px;">
+                  </label>`).join("")}
+              </div>
+            </div>`
+          : ""}
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button type="button" class="btn btn-sm" data-cmp-ai-fix-action="run" ${!status.configured ? "disabled" : ""}>Analyze, Repair &amp; Verify (Max 3 Attempts)</button>
+        </div>
+      </div>
+      <div id="cmp-ai-fix-audit-slot"></div>
+    </div>
+    ${candidatePreviewHtml}
+    ${buildAiFixPlanHtml(plan, { actionAttr: "data-cmp-ai-fix-action", context: "cmp", smtpConfigured: status.smtpConfigured })}`;
+}
+
+function formatRdlXmlForDiff(xml) {
+  if (!xml) return "";
+  const raw = String(xml).trim();
+  // Normalize minified single-line XML by breaking tags cleanly for line comparison.
+  const expanded = raw.replace(/>\s*</g, ">\n<");
+  let indent = 0;
+  return expanded.split(/\r?\n/).map(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return "";
+    if (/^<\//.test(trimmed)) indent = Math.max(0, indent - 1);
+    const out = "  ".repeat(indent) + trimmed;
+    if (/^<[^!?/][^>]*[^/]>$/.test(trimmed) && !trimmed.includes("</")) indent++;
+    return out;
+  }).filter(Boolean).join("\n");
+}
+
+function summarizeChangedXmlLines(beforeText, afterText) {
+  const bLines = beforeText.split("\n");
+  const aLines = afterText.split("\n");
+  const bSet = new Set(bLines.map(l => l.trim()));
+  const aSet = new Set(aLines.map(l => l.trim()));
+  const removed = bLines.filter(l => l.trim() && !aSet.has(l.trim())).slice(0, 12);
+  const added = aLines.filter(l => l.trim() && !bSet.has(l.trim())).slice(0, 12);
+  if (removed.length === 0 && added.length === 0) return "";
+  return `<div style="display:flex;flex-direction:column;gap:4px;">
+    ${removed.map(l => `<div class="mono" style="padding:3px 6px;border-radius:4px;background:color-mix(in srgb, var(--br-danger, #dc2626) 8%, transparent);color:var(--br-danger-text, #b91c1c);font-size:11.5px;">- ${escapeHtml(l.trim())}</div>`).join("")}
+    ${added.map(l => `<div class="mono" style="padding:3px 6px;border-radius:4px;background:color-mix(in srgb, var(--br-success, #16a34a) 8%, transparent);color:var(--br-success-text, #15803d);font-size:11.5px;">+ ${escapeHtml(l.trim())}</div>`).join("")}
+  </div>`;
+}
+
+function buildAiFixPlanHtml(plan, opts = {}) {
+  if (!plan) {
+    return `<p class="note" style="margin:0;font-size:12.5px;">No AI repair run yet for this report. Click above to diagnose and verify fixes locally.</p>`;
+  }
+  const attr = opts.actionAttr || "data-cmp-ai-fix-action";
+  const ctx = opts.context || "cmp";
+  const pillCls = plan.status === "Accepted" || plan.status === "Ready" ? "ok"
+    : plan.status === "NeedsParameters" || plan.status === "NoChanges" ? "warn"
+      : plan.status === "Failed" ? "fail" : "";
+
+  const paramNotice = plan.status === "NeedsParameters"
+    ? `<div class="note note-warn" style="margin-bottom:10px;">
+        <strong>Parameter Values Required Before Execution Verification:</strong>
+        <div style="font-size:12px;margin-top:3px;">Enter values above for the ${escapeHtml(String((plan.missingParameters || []).length))} required report parameter(s) and re-run verification.</div>
+      </div>`
+    : "";
+
+  const escalationBanner = plan.escalationReady
+    ? `<div class="card" style="padding:12px;margin-bottom:12px;border-color:var(--br-danger, #dc2626);background:color-mix(in srgb, var(--br-danger, #dc2626) 6%, var(--br-surface));">
+        <strong style="font-size:13px;color:var(--br-danger-text, #b91c1c);">All ${escapeHtml(String(plan.attemptsUsed || 3))}/3 Verification Attempts Failed — Confirm 1-Click Support Escalation</strong>
+        <div style="font-size:12px;color:var(--br-text-secondary);margin-top:4px;">
+          ${escapeHtml(plan.escalationReason || plan.errorMessage || "Escalation bundle includes issue details, runtime errors, 3-attempt Q&A transcript, and redacted RDLs (zero DB credentials).")}
+        </div>
+        <div style="display:grid;grid-template-columns:1fr;gap:6px;margin-top:8px;">
+          <input type="email" id="esc-reply-${escapeHtml(ctx)}-${escapeHtml(plan.reportId)}" placeholder="Optional reply-to email" style="font-size:12px;padding:6px 8px;border:1px solid var(--br-border);border-radius:6px;background:var(--br-surface);">
+          <input type="text" id="esc-notes-${escapeHtml(ctx)}-${escapeHtml(plan.reportId)}" placeholder="Optional operator notes for support team" style="font-size:12px;padding:6px 8px;border:1px solid var(--br-border);border-radius:6px;background:var(--br-surface);">
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+          ${opts.smtpConfigured !== false
+            ? `<button type="button" class="btn btn-sm" ${attr}="escalate-smtp">Send to Support Now</button>`
+            : ""}
+          <button type="button" class="btn2 btn-sm" ${attr}="escalate-mailclient">Open Mail App</button>
+          <button type="button" class="btn2 btn-sm" ${attr}="escalate-download">Download Sanitized .zip</button>
+        </div>
+      </div>`
+    : "";
+
+  const actionBar = (plan.status === "Ready" || plan.hasOriginal)
+    ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        ${plan.status === "Ready"
+          ? `<button type="button" class="btn btn-sm" ${attr}="accept">${plan.containsQueryChanges ? "Accept Query &amp; Report Changes" : "Accept &amp; Apply Fix"}</button>`
+          : ""}
+        ${plan.hasOriginal && (plan.status === "Accepted" || plan.autoApplied)
+          ? `<button type="button" class="btn2 btn-sm" ${attr}="revert">Revert to .original.rdl</button>`
+          : ""}
+      </div>`
+    : "";
+
+  const editsList = Array.isArray(plan.edits) ? plan.edits : [];
+  const unresolvedList = Array.isArray(plan.unresolved) ? plan.unresolved : [];
+
+  const editsBreakdownHtml = editsList.length > 0
+    ? `<h4 style="margin:10px 0 6px;font-size:12.5px;">Issues Detected &amp; Fixes (${editsList.length})</h4>
+       <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:10px;">
+         ${editsList.map(e => `
+           <div style="border:1px solid var(--br-border);border-radius:8px;padding:8px 10px;background:var(--br-surface-alt);font-size:12px;">
+             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+               <span><code>${escapeHtml(e.operation || "")}</code> on <code>${escapeHtml(e.target || e.itemName || "")}</code></span>
+               <span class="pill ${e.applied ? "ok" : "warn"}" style="font-size:10.5px;">${e.applied ? "Applied" : escapeHtml(e.message || "Skipped")}</span>
+             </div>
+             ${e.finding ? `<div style="margin-top:4px;"><strong style="color:var(--br-warn-text, #b45309);">Issue:</strong> ${escapeHtml(e.finding)}</div>` : ""}
+             ${e.reason ? `<div style="margin-top:2px;"><strong style="color:var(--br-success-text, #15803d);">Fix:</strong> ${escapeHtml(e.reason)}</div>` : ""}
+             ${e.change ? `<div class="mono" style="margin-top:3px;font-size:11px;color:var(--br-text-muted);">${escapeHtml(e.change)}</div>` : ""}
+           </div>`).join("")}
+       </div>`
+    : "";
+
+  const unresolvedHtml = unresolvedList.length > 0
+    ? `<div class="note" style="margin-bottom:10px;font-size:12px;">
+         <strong>Remaining External / Manual Notes (${unresolvedList.length}):</strong>
+         <ul style="margin:4px 0 0 18px;padding:0;">
+           ${unresolvedList.map(u => `<li><strong>${escapeHtml(u.finding || "")}:</strong> ${escapeHtml(u.reason || "")}</li>`).join("")}
+         </ul>
+       </div>`
+    : "";
+
+  const attempts = Array.isArray(plan.attempts) ? plan.attempts : [];
+  const attemptsHtml = attempts.length > 0
+    ? `<h4 style="margin:10px 0 6px;font-size:12.5px;">Verification Loop Trace (${attempts.length}/${escapeHtml(String(plan.maxAttempts || 3))})</h4>
+       <div style="display:flex;flex-direction:column;gap:6px;">
+         ${attempts.map(a => `
+           <div style="border:1px solid var(--br-border);border-radius:8px;padding:8px 10px;background:var(--br-surface-alt);">
+             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+               <strong style="font-size:12px;">Attempt ${escapeHtml(String(a.attemptNumber))}</strong>
+               <span class="pill ${a.verificationPassed ? "ok" : "fail"}" style="font-size:10.5px;">${a.verificationPassed ? "Verified" : "Verification Failed"}</span>
+             </div>
+             ${a.aiSummary ? `<div style="font-size:12px;margin-top:4px;">${escapeHtml(a.aiSummary)}</div>` : ""}
+             ${(a.verificationErrors && a.verificationErrors.length > 0)
+               ? `<div style="font-size:11.5px;color:var(--br-danger-text, #b91c1c);margin-top:4px;">${a.verificationErrors.map(er => escapeHtml(er)).join("<br>")}</div>`
+               : ""}
+           </div>`).join("")}
+       </div>`
+    : "";
+
+  return `
+    ${paramNotice}
+    ${escalationBanner}
+    <div class="card" style="padding:12px 14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div>
+          <span class="pill ${pillCls}">${escapeHtml(plan.status || "Unknown")}</span>
+          ${plan.verifiedDom ? `<span class="pill ok" style="margin-left:4px;">RDL DOM OK</span>` : ""}
+          ${plan.verifiedRender ? `<span class="pill ok" style="margin-left:4px;">Render Verified</span>` : ""}
+          ${plan.containsQueryChanges ? `<span class="pill warn" style="margin-left:4px;">Query Modified</span>` : ""}
+          ${plan.autoApplied ? `<span class="pill ok" style="margin-left:4px;">Auto-Applied</span>` : ""}
+        </div>
+        <span style="font-size:11.5px;color:var(--br-text-muted);">Masked tokens: ${escapeHtml(String(plan.maskedTokensCount || 0))} · Applied edits: ${escapeHtml(String(plan.applied || 0))}</span>
+      </div>
+      <div style="font-size:12.5px;margin-bottom:8px;">${escapeHtml(plan.summary || plan.errorMessage || "")}</div>
+      ${actionBar}
+      ${editsBreakdownHtml}
+      ${unresolvedHtml}
+      ${attemptsHtml}
+    </div>`;
+}
+
+function collectAiFixParams(containerSelector) {
+  const params = {};
+  document.querySelectorAll(`${containerSelector} [data-ai-fix-param]`).forEach(inp => {
+    const k = inp.getAttribute("data-ai-fix-param");
+    const v = inp.value;
+    if (k && v !== undefined && v !== null && String(v).trim() !== "") params[k] = String(v);
+  });
+  return Object.keys(params).length > 0 ? params : null;
+}
+
+async function runCompareAiFix() {
+  if (!currentRun || !__cmpActiveReportId) return;
+  const host = document.getElementById("cmp-ai-fix-body");
+  const userPrompt = document.getElementById("cmp-ai-fix-prompt")?.value?.trim() || null;
+  const allowQueryEdits = !!document.getElementById("cmp-ai-fix-query")?.checked;
+  const includeVisuals = !!document.getElementById("cmp-ai-fix-visuals")?.checked;
+  const singleImageLayoutAuditOnly = !!document.getElementById("cmp-ai-fix-zero-pii")?.checked;
+  const parameters = collectAiFixParams("#cmp-ai-fix-body");
+  if (host) {
+    host.innerHTML = '<div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;"><span class="bm-spin"></span> Running masked AI repair &amp; local Bold Reports verification (up to 3 attempts)…</div>';
+  }
+  try {
+    await Api.runAiFix(currentRun.id, __cmpActiveReportId, {
+      userPrompt,
+      allowQueryEdits,
+      autoApplySafeFixes: false,
+      includeVisuals,
+      singleImageLayoutAuditOnly,
+      parameters
+    });
+    await loadCompareAiFixPanel(true);
+    if (typeof refreshLibraryState === "function") refreshLibraryState();
+  } catch (err) {
+    if (host) host.innerHTML = buildAiNotice("AI Fix could not complete.", err?.message || "Unknown error", true);
+  }
+}
+
+async function acceptCompareAiFix() {
+  if (!currentRun || !__cmpActiveReportId) return;
+  try {
+    const res = await Api.acceptAiFix(currentRun.id, __cmpActiveReportId);
+    showToast(res?.message || "Accepted verified AI changes into staging.");
+    await loadCompareAiFixPanel(true);
+    if (typeof refreshLibraryState === "function") refreshLibraryState();
+  } catch (err) {
+    showToast(err?.message || "Could not accept AI changes.", true);
+  }
+}
+
+async function revertCompareAiFix() {
+  if (!currentRun || !__cmpActiveReportId) return;
+  try {
+    const res = await Api.revertAiFix(currentRun.id, __cmpActiveReportId);
+    showToast(res?.message || "Reverted staged report to .original.rdl.");
+    await loadCompareAiFixPanel(true);
+    if (typeof refreshLibraryState === "function") refreshLibraryState();
+  } catch (err) {
+    showToast(err?.message || "Could not revert report.", true);
+  }
+}
+
+async function handleAiFixEscalate(reportId, method, btn, ctx) {
+  if (!currentRun || !reportId) return;
+  const orig = btn ? btn.innerText : "";
+  if (btn) { btn.disabled = true; btn.innerText = "Preparing…"; }
+  try {
+    const replyTo = document.getElementById(`esc-reply-${ctx}-${reportId}`)?.value?.trim() || null;
+    const notes = document.getElementById(`esc-notes-${ctx}-${reportId}`)?.value?.trim() || null;
+    const res = await Api.escalateAiFailure(currentRun.id, reportId, { method, replyTo, notes });
+    if (res?.success) {
+      showToast(res.message || (method === "download"
+        ? `Downloaded sanitized escalation package (${res.fileName || ".zip"}).`
+        : "Support escalation triggered."));
+    } else {
+      showToast(res?.message || "Escalation did not complete.", true);
+    }
+  } catch (err) {
+    showToast("Escalation failed: " + (err?.message || "unknown error"), true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerText = orig; }
+  }
+}
+
+function toggleDesignerCopilot(forceOpen = null) {
+  const drawer = document.getElementById("designer-ai-copilot-drawer");
+  if (!drawer) return;
+  const open = forceOpen === null ? drawer.style.display === "none" : !!forceOpen;
+  drawer.style.display = open ? "flex" : "none";
+  if (open && __designerActiveReport) {
+    loadDesignerCopilotStatus();
+  }
+}
+
+async function loadDesignerCopilotStatus() {
+  const host = document.getElementById("copilot-result-body");
+  if (!host || !currentRun || !__designerActiveReport) return;
+  const reportId = __designerActiveReport.reportId;
+  host.innerHTML = '<div style="padding:12px;color:var(--br-text-muted);">Loading Copilot status…</div>';
+  try {
+    const status = await Api.getAiFixStatus(currentRun.id, reportId);
+    if (__designerActiveReport?.reportId !== reportId) return;
+    if (!status.configured) {
+      host.innerHTML = buildAiNotice("No AI provider configured.", status.reason || "Add a key in Settings -> AI.", true)
+        + `<div style="margin-top:8px;"><button type="button" class="btn2 btn-sm" data-copilot-action="settings">Configure AI →</button></div>`;
+      return;
+    }
+    const reqParams = status.plan?.missingParameters?.length ? status.plan.missingParameters : (status.requiredParameters || []);
+    const paramsHtml = reqParams.length > 0
+      ? `<div class="note" style="margin-bottom:8px;font-size:11.5px;">
+          <strong>Report Parameters:</strong>
+          ${reqParams.map(p => `<label class="f" style="margin:4px 0 0;font-size:11px;">${escapeHtml(p.prompt || p.name)}
+            <input type="text" data-ai-fix-param="${escapeHtml(p.name)}" value="${escapeHtml(p.defaultValue || "")}" style="font-size:11.5px;padding:4px 6px;">
+          </label>`).join("")}
+        </div>`
+      : "";
+    host.innerHTML = paramsHtml + buildAiFixPlanHtml(status.plan, {
+      actionAttr: "data-copilot-action",
+      context: "copilot",
+      smtpConfigured: status.smtpConfigured
+    });
+  } catch (err) {
+    host.innerHTML = buildAiNotice("Copilot load failed.", err?.message || "Unknown error", true);
+  }
+}
+
+async function runDesignerCopilotFix() {
+  if (!currentRun || !__designerActiveReport) return;
+  const host = document.getElementById("copilot-result-body");
+  const btn = document.getElementById("btn-copilot-run");
+  const prompt = document.getElementById("copilot-prompt")?.value?.trim() || null;
+  const allowQueryEdits = !!document.getElementById("copilot-allow-query")?.checked;
+  const parameters = collectAiFixParams("#copilot-result-body");
+  if (btn) { btn.disabled = true; btn.innerText = "Verifying…"; }
+  if (host) host.innerHTML = '<div style="padding:14px;text-align:center;color:var(--br-text-muted);"><span class="bm-spin"></span> Masking secrets, repairing &amp; verifying…</div>';
+  try {
+    const res = await Api.runAiFix(currentRun.id, __designerActiveReport.reportId, {
+      userPrompt: prompt,
+      allowQueryEdits,
+      autoApplySafeFixes: false,
+      includeVisuals: true,
+      allowIterativeOnAccepted: true,
+      parameters
+    });
+    if (res?.plan?.autoApplied) {
+      await openInteractiveDesigner(__designerActiveReport.reportId, __designerActiveReport.reportPath, __designerActiveReport.mode);
+      toggleDesignerCopilot(true);
+    } else {
+      await loadDesignerCopilotStatus();
+    }
+  } catch (err) {
+    if (host) host.innerHTML = buildAiNotice("Copilot fix failed.", err?.message || "Unknown error", true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerText = "Analyze & Verify"; }
+  }
+}
+
+async function acceptDesignerCopilotFix() {
+  if (!currentRun || !__designerActiveReport) return;
+  const active = { ...__designerActiveReport };
+  try {
+    const res = await Api.acceptAiFix(currentRun.id, active.reportId);
+    showToast(res?.message || "Applied fix & reloaded designer.");
+    await openInteractiveDesigner(active.reportId, active.reportPath, active.mode);
+    toggleDesignerCopilot(true);
+  } catch (err) {
+    showToast(err?.message || "Could not accept fix.", true);
+  }
+}
+
+async function revertDesignerCopilotFix() {
+  if (!currentRun || !__designerActiveReport) return;
+  const active = { ...__designerActiveReport };
+  try {
+    const res = await Api.revertAiFix(currentRun.id, active.reportId);
+    showToast(res?.message || "Reverted to .original.rdl & reloaded designer.");
+    await openInteractiveDesigner(active.reportId, active.reportPath, active.mode);
+    toggleDesignerCopilot(true);
+  } catch (err) {
+    showToast(err?.message || "Could not revert fix.", true);
+  }
 }
 
 // A number the review did not measure is shown as "—", never as 0: a verdict recorded before the
@@ -2038,7 +2587,7 @@ function resetCrystalCompareCaches() {
   __cmpFidelityFilter = "all";
   __cmpFidelitySearch = "";
   __cmpPreviewPageIdx = 0;
-  ["cmp-ai-body", "cmp-crystal-ai-body", "cmp-data-body", "cmp-crystal-design-body", "cmp-crystal-preview-body", "cmp-evidence-body"].forEach(id => {
+  ["cmp-ai-body", "cmp-ai-fix-body", "cmp-crystal-ai-body", "cmp-data-body", "cmp-crystal-design-body", "cmp-crystal-preview-body", "cmp-evidence-body"].forEach(id => {
     const el = document.getElementById(id);
     if (el) delete el.dataset.loadedFor;
   });

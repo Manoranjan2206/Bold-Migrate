@@ -257,6 +257,100 @@ const Api = {
     return data;
   },
 
+  // AI Auto-Fix, RDL Restructuring & 3-Attempt Support Escalation (on demand, all source kinds)
+  async getAiFixStatus(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-fix`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to load AI Fix status (HTTP ${res.status})`);
+    return data;
+  },
+
+  async runAiFix(runId, reportId, payload = {}) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-fix`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload || {})
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || data?.reason || `AI fix could not run (HTTP ${res.status})`);
+    return data;
+  },
+
+  async getAiCandidateRdl(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-fix/candidate-rdl`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to load candidate RDL (HTTP ${res.status})`);
+    return data;
+  },
+
+  async acceptAiFix(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-fix/accept`, { method: "POST" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to accept AI fix (HTTP ${res.status})`);
+    return data;
+  },
+
+  async revertAiFix(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-fix/revert`, { method: "POST" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to revert AI fix (HTTP ${res.status})`);
+    return data;
+  },
+
+  async getAiAutoFixStatus(runId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/ai-auto-fix`);
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Failed to load AI Auto-Fix status (HTTP ${res.status})`);
+    return data;
+  },
+
+  async runAiAutoFix(runId, payload = {}) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/ai-auto-fix`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload || {})
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || `Could not start AI Auto-Fix (HTTP ${res.status})`);
+    return data;
+  },
+
+  async runAiLayoutAudit(runId, reportId) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-layout-audit`, { method: "POST" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.message || data?.reason || `Zero-PII layout audit failed (HTTP ${res.status})`);
+    return data;
+  },
+
+  async escalateAiFailure(runId, reportId, payload = {}) {
+    const res = await this.request(`${this.baseUrl}/runs/${runId}/reports/${reportId}/ai-escalate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload || { method: "download" })
+    });
+    const ct = res.headers.get("content-type") || "";
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(errData?.message || `Escalation failed (HTTP ${res.status})`);
+    }
+    if (ct.includes("application/zip") || ct.includes("application/octet-stream")) {
+      const blob = await res.blob();
+      const disp = res.headers.get("content-disposition") || "";
+      const match = /filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i.exec(disp);
+      const fileName = match ? decodeURIComponent(match[1]) : `migrate-ai-escalation-${reportId}.zip`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      return { success: true, method: "download", fileName, attachmentBytes: blob.size };
+    }
+    return await res.json();
+  },
+
   // Crystal AI recovery for failed or missed Crystal conversions (uses active provider in Settings -> AI).
   async getCrystalAiRecoverStatus(runId) {
     const res = await this.request(`${this.baseUrl}/runs/${runId}/crystal/ai-recover`);

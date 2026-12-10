@@ -570,4 +570,252 @@ public class AiEndpointTests
         var res = await client.SendAsync(req);
         Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
     }
+
+    [Fact]
+    public async Task AiPrivacyAndAutoFixSettingsRoundTripPersistAcrossRequests()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+
+        var currentRes = await client.GetAsync("/api/settings");
+        Assert.Equal(HttpStatusCode.OK, currentRes.StatusCode);
+        var currentJson = System.Text.Json.Nodes.JsonNode.Parse(await currentRes.Content.ReadAsStringAsync())!.AsObject();
+
+        currentJson["Ai.Privacy.StrictMasking"] = false;
+        currentJson["Ai.Privacy.MaskScreenshots"] = true;
+        currentJson["Ai.AutoFix.Enabled"] = true;
+        currentJson["Ai.AutoFix.AutoApplySafeFixes"] = false;
+        currentJson["Ai.AutoFix.MaxAttempts"] = 2;
+
+        var put = new HttpRequestMessage(HttpMethod.Put, "/api/settings")
+        {
+            Content = new StringContent(currentJson.ToJsonString(), System.Text.Encoding.UTF8, "application/json")
+        };
+        put.Headers.Add("Cookie", $"{SecurityMiddleware.CsrfCookieName}={Csrf}");
+        put.Headers.Add(SecurityMiddleware.CsrfHeaderName, Csrf);
+        put.Headers.Add("Origin", "http://localhost");
+
+        var putRes = await client.SendAsync(put);
+        Assert.Equal(HttpStatusCode.OK, putRes.StatusCode);
+
+        var afterRes = await client.GetAsync("/api/settings");
+        Assert.Equal(HttpStatusCode.OK, afterRes.StatusCode);
+        using var doc = JsonDocument.Parse(await afterRes.Content.ReadAsStringAsync());
+        Assert.False(doc.RootElement.GetProperty("Ai.Privacy.StrictMasking").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("Ai.Privacy.MaskScreenshots").GetBoolean());
+        Assert.True(doc.RootElement.GetProperty("Ai.AutoFix.Enabled").GetBoolean());
+        Assert.False(doc.RootElement.GetProperty("Ai.AutoFix.AutoApplySafeFixes").GetBoolean());
+        Assert.Equal(2, doc.RootElement.GetProperty("Ai.AutoFix.MaxAttempts").GetInt32());
+    }
+
+    [Fact]
+    public async Task AiFixStatusAutoFixAndSupportEscalationPackageRedactSecrets()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+
+        var (runId, reportId) = await SeedConvertedReportAsync(factory, client, "CrystalUpload");
+
+        using (var seedScope = factory.Services.CreateScope())
+        {
+            var store = seedScope.ServiceProvider.GetRequiredService<BoldMigrate.Core.Interfaces.IMigrationStore>();
+            var staging = seedScope.ServiceProvider.GetRequiredService<BoldMigrate.Core.Interfaces.IStagingStore>();
+            var item = (await store.GetCatalogItemAsync(reportId))!;
+            var stagedPath = Path.Combine(staging.GetRunStagingPath(runId), "Sales.rdl");
+            Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
+            await File.WriteAllTextAsync(stagedPath, "<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition\"><ReportSections><ReportSection><Body><Height>2in</Height></Body><Width>8in</Width></ReportSection></ReportSections></Report>");
+            item.StagedFilePath = stagedPath;
+            await store.UpdateCatalogItemAsync(item);
+        }
+
+        // 1. Cross-site ai-fix POST without CSRF header is blocked
+        var csrfReq = new HttpRequestMessage(HttpMethod.Post, $"/api/migration/runs/{runId}/reports/{reportId}/ai-fix")
+        {
+            Content = JsonContent.Create(new { userPrompt = "Fix layout" })
+        };
+        csrfReq.Headers.Add("Origin", "https://evil.example");
+        csrfReq.Headers.Add("Sec-Fetch-Site", "cross-site");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(csrfReq)).StatusCode);
+
+        // 2. GET ai-auto-fix and ai-fix return expected status metadata
+        var bulkStatusRes = await client.GetAsync($"/api/migration/runs/{runId}/ai-auto-fix");
+        Assert.Equal(HttpStatusCode.OK, bulkStatusRes.StatusCode);
+        using (var bDoc = JsonDocument.Parse(await bulkStatusRes.Content.ReadAsStringAsync()))
+        {
+            Assert.True(bDoc.RootElement.GetProperty("eligibleCount").GetInt32() >= 1);
+            Assert.True(bDoc.RootElement.GetProperty("strictMasking").GetBoolean());
+        }
+
+        // 3. Single-image layout audit fails cleanly with available=false when no AI key is stored
+        var auditReq = new HttpRequestMessage(HttpMethod.Post, $"/api/migration/runs/{runId}/reports/{reportId}/ai-layout-audit");
+        auditReq.Headers.Add("Cookie", $"{SecurityMiddleware.CsrfCookieName}={Csrf}");
+        auditReq.Headers.Add(SecurityMiddleware.CsrfHeaderName, Csrf);
+        auditReq.Headers.Add("Origin", "http://localhost");
+        var auditRes = await client.SendAsync(auditReq);
+        Assert.Equal(HttpStatusCode.OK, auditRes.StatusCode);
+        using (var aDoc = JsonDocument.Parse(await auditRes.Content.ReadAsStringAsync()))
+        {
+            Assert.False(aDoc.RootElement.GetProperty("available").GetBoolean());
+        }
+
+        // 4. Seed a 3-attempt escalation record and verify ai-escalate downloads a sanitized transcript bundle
+        using (var scope = factory.Services.CreateScope())
+        {
+            var restructurer = scope.ServiceProvider.GetRequiredService<BoldMigrate.Engine.Ai.AiRdlRestructurer>();
+            var escPath = restructurer.EscalationPath(runId, reportId);
+            Directory.CreateDirectory(Path.GetDirectoryName(escPath)!);
+            var escalationRecord = new BoldMigrate.Engine.Ai.AiRdlRestructurer.AiEscalationRecord
+            {
+                RunId = runId,
+                ReportId = reportId,
+                ReportName = "Sales",
+                ReportPath = "/Sales",
+                SourceKind = "CrystalUpload",
+                BlockReasonCode = "CR-NO-EQUIV",
+                ProviderId = "openai",
+                Model = "gpt-4o",
+                IssueSummary = "Verification failed after 3 attempts.",
+                RuntimeErrors = ["Password=TopSecretDbPassword99!; expression error on __FLD_01__"],
+                FidelityIssues = ["Subreport layout mismatch"],
+                Attempts =
+                [
+                    new() { AttemptNumber = 1, QuestionSummary = "Attempt 1 question", AiSummary = "Resize attempt 1", VerificationErrors = ["Err 1"] },
+                    new() { AttemptNumber = 2, QuestionSummary = "Attempt 2 question", AiSummary = "Resize attempt 2", VerificationErrors = ["Err 2"] },
+                    new() { AttemptNumber = 3, QuestionSummary = "Attempt 3 question", AiSummary = "Resize attempt 3", VerificationErrors = ["Err 3"] }
+                ],
+                OriginalRdlRedacted = "<Report><DataSources><ConnectString>Password=TopSecretDbPassword99!</ConnectString></DataSources></Report>",
+                LastCandidateRdlRedacted = "<Report><Candidate /></Report>"
+            };
+            await File.WriteAllBytesAsync(escPath, System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(escalationRecord));
+        }
+
+        var fixGet = await client.GetAsync($"/api/migration/runs/{runId}/reports/{reportId}/ai-fix");
+        Assert.Equal(HttpStatusCode.OK, fixGet.StatusCode);
+        using (var fDoc = JsonDocument.Parse(await fixGet.Content.ReadAsStringAsync()))
+        {
+            Assert.True(fDoc.RootElement.GetProperty("escalationAvailable").GetBoolean());
+        }
+
+        var escReq = new HttpRequestMessage(HttpMethod.Post, $"/api/migration/runs/{runId}/reports/{reportId}/ai-escalate")
+        {
+            Content = JsonContent.Create(new { method = "download", notes = "Please help with Password=TopSecretDbPassword99!" })
+        };
+        escReq.Headers.Add("Cookie", $"{SecurityMiddleware.CsrfCookieName}={Csrf}");
+        escReq.Headers.Add(SecurityMiddleware.CsrfHeaderName, Csrf);
+        escReq.Headers.Add("Origin", "http://localhost");
+        var escRes = await client.SendAsync(escReq);
+        Assert.Equal(HttpStatusCode.OK, escRes.StatusCode);
+        Assert.Equal("application/zip", escRes.Content.Headers.ContentType?.MediaType);
+
+        await using var zipStream = await escRes.Content.ReadAsStreamAsync();
+        using var zip = new System.IO.Compression.ZipArchive(zipStream, System.IO.Compression.ZipArchiveMode.Read);
+        var entryNames = zip.Entries.Select(e => e.FullName).ToList();
+        Assert.Contains("ai-escalation-transcript.md", entryNames);
+        Assert.Contains("ai-attempts.json", entryNames);
+        Assert.Contains("ai-original-redacted.rdl", entryNames);
+
+        using var transcriptReader = new StreamReader(zip.GetEntry("ai-escalation-transcript.md")!.Open());
+        var transcript = await transcriptReader.ReadToEndAsync();
+        Assert.Contains("Attempt 1", transcript, StringComparison.Ordinal);
+        Assert.Contains("Attempt 3", transcript, StringComparison.Ordinal);
+        Assert.DoesNotContain("TopSecretDbPassword99!", transcript, StringComparison.Ordinal);
+
+        using var origReader = new StreamReader(zip.GetEntry("ai-original-redacted.rdl")!.Open());
+        var origRdl = await origReader.ReadToEndAsync();
+        Assert.DoesNotContain("TopSecretDbPassword99!", origRdl, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BoldRdlVerificationGateCheckBoldDomAcceptsValidRdlWithDataSetsAndRejectsInvalidXml()
+    {
+        var validWithDataSets = System.Text.Encoding.UTF8.GetBytes("""
+            <?xml version="1.0" encoding="utf-8"?>
+            <Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition">
+              <DataSources>
+                <DataSource Name="Demo"><ConnectionProperties><DataProvider>SQL</DataProvider><ConnectString>Data Source=srv;Initial Catalog=db</ConnectString></ConnectionProperties></DataSource>
+              </DataSources>
+              <DataSets>
+                <DataSet Name="Orders">
+                  <Query><DataSourceName>Demo</DataSourceName><CommandText>SELECT 1 AS Amount</CommandText></Query>
+                  <Fields><Field Name="Amount"><DataField>Amount</DataField></Field></Fields>
+                </DataSet>
+              </DataSets>
+              <ReportSections><ReportSection><Body><Height>2in</Height></Body><Width>7.5in</Width></ReportSection></ReportSections>
+            </Report>
+            """);
+
+        var (valid, errors, _) = BoldMigrate.Api.Preview.BoldRdlVerificationGate.CheckBoldDom(validWithDataSets);
+        Assert.True(valid, string.Join("; ", errors));
+        Assert.Empty(errors);
+
+        var (invalid, badErrors, _) = BoldMigrate.Api.Preview.BoldRdlVerificationGate.CheckBoldDom(
+            System.Text.Encoding.UTF8.GetBytes("<Report xmlns=\"http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition\"></Report>"));
+        Assert.False(invalid);
+        Assert.NotEmpty(badErrors);
+    }
+
+    [Fact]
+    public async Task BoldRdlVerificationGateVerifyAsyncFallsBackToSampleDataWhenSqlServerOffline()
+    {
+        using var factory = new BoldMigrateApiFactory();
+        using var client = factory.CreateClient(new() { HandleCookies = false });
+        var (runId, reportId) = await SeedConvertedReportAsync(factory, client, "CrystalUpload");
+
+        var candidateRdl = System.Text.Encoding.UTF8.GetBytes("""
+            <?xml version="1.0" encoding="utf-8"?>
+            <Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition" xmlns:rd="http://schemas.microsoft.com/SQLServer/reporting/reportdesigner">
+              <DataSources>
+                <DataSource Name="DemoSalesDb">
+                  <ConnectionProperties>
+                    <DataProvider>SQL</DataProvider>
+                    <ConnectString>Data Source=nonexistent-sql-host.invalid;Initial Catalog=SalesDemo;Connect Timeout=1;Integrated Security=true</ConnectString>
+                  </ConnectionProperties>
+                </DataSource>
+              </DataSources>
+              <DataSets>
+                <DataSet Name="Orders">
+                  <Query><DataSourceName>DemoSalesDb</DataSourceName><CommandText>SELECT TotalAmount FROM dbo.Orders</CommandText></Query>
+                  <Fields><Field Name="TotalAmount"><DataField>TotalAmount</DataField></Field></Fields>
+                </DataSet>
+              </DataSets>
+              <CodeModules>
+                <CodeModule>NonExistent.Helper, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null</CodeModule>
+              </CodeModules>
+              <ReportSections>
+                <ReportSection>
+                  <Body>
+                    <ReportItems>
+                      <Textbox Name="txtAmount">
+                        <Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!TotalAmount.Value</Value></TextRun></TextRuns></Paragraph></Paragraphs>
+                        <Top>0.2in</Top><Left>0.2in</Left><Height>0.3in</Height><Width>2.0in</Width>
+                      </Textbox>
+                    </ReportItems>
+                    <Height>1in</Height>
+                  </Body>
+                  <Width>7.5in</Width>
+                  <Page><PageWidth>8.5in</PageWidth><PageHeight>11in</PageHeight></Page>
+                </ReportSection>
+              </ReportSections>
+            </Report>
+            """);
+
+        using var scope = factory.Services.CreateScope();
+        var store = scope.ServiceProvider.GetRequiredService<BoldMigrate.Core.Interfaces.IMigrationStore>();
+        var staging = scope.ServiceProvider.GetRequiredService<BoldMigrate.Core.Interfaces.IStagingStore>();
+        var gate = scope.ServiceProvider.GetRequiredService<BoldMigrate.Engine.Ai.IRdlVerificationGate>();
+
+        var run = (await store.GetRunAsync(runId))!;
+        var item = (await store.GetCatalogItemAsync(reportId))!;
+        var stagedPath = Path.Combine(staging.GetRunStagingPath(runId), "OfflineDemo.rdl");
+        Directory.CreateDirectory(Path.GetDirectoryName(stagedPath)!);
+        await File.WriteAllBytesAsync(stagedPath, candidateRdl);
+        item.SourcePath = "/OfflineDemo";
+        item.StagedFilePath = stagedPath;
+        await store.UpdateCatalogItemAsync(item);
+
+        var result = await gate.VerifyAsync(run, item, candidateRdl, parameters: null, executeReport: true, CancellationToken.None);
+        Assert.True(result.DomValid, string.Join("; ", result.Errors));
+        Assert.True(result.RenderVerified, string.Join("; ", result.Errors));
+        Assert.True(result.Passed, string.Join("; ", result.Errors));
+    }
 }

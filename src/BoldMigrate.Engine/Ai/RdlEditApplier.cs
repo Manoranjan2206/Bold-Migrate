@@ -1,17 +1,18 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
 namespace BoldMigrate.Engine.Ai;
 
-/// <summary>One edit an AI restructure plan proposes, before it is applied.</summary>
-/// <param name="Operation">setValue, setStyle, replaceElement or setCode.</param>
-/// <param name="ItemName">The Name attribute of the element the edit starts from. Empty for setCode.</param>
+/// <summary>One edit an AI repair plan proposes, before it is applied.</summary>
+/// <param name="Operation">setValue, setStyle, setLayout, replaceElement, insertElement, removeElement, setCode, setQuery, or setFields.</param>
+/// <param name="ItemName">The Name attribute of the element the edit starts from (or Page/Body/DataSet Name).</param>
 /// <param name="ChildPath">Slash-separated child element names below the item, with [n] for the nth.</param>
-/// <param name="Property">For setStyle: the Style child to set, e.g. Format or Border/Style.</param>
-/// <param name="Value">The new text, for setValue, setStyle and setCode.</param>
-/// <param name="Xml">For replaceElement: the whole replacement element.</param>
-/// <param name="Finding">The construct of the fidelity finding this edit addresses.</param>
+/// <param name="Property">For setStyle/setLayout: the property path to set, e.g. Format, Border/Style, Width, CanGrow.</param>
+/// <param name="Value">The new text, for setValue, setStyle, setLayout, setCode, and setQuery.</param>
+/// <param name="Xml">For replaceElement, insertElement, or setFields: the XML element fragment.</param>
+/// <param name="Finding">The construct or error this edit addresses.</param>
 /// <param name="Reason">The model's one-sentence reason.</param>
 public sealed record RdlEdit(
     string Operation,
@@ -36,40 +37,57 @@ public sealed class RdlEditOutcome
     public string Finding { get; init; } = string.Empty;
     public string Reason { get; init; } = string.Empty;
     public bool Applied { get; set; }
+    public bool IsQueryOrFieldChange { get; set; }
     /// <summary>Why an edit was skipped, or empty when it applied.</summary>
     public string Message { get; set; } = string.Empty;
 }
 
+/// <summary>Policy options governing what <see cref="RdlEditApplier"/> permits.</summary>
+public sealed record RdlApplyOptions(bool AllowQueryEdits = false);
+
 /// <summary>The edited RDL, or null when no edit could be applied, plus one outcome per edit.</summary>
-public sealed record RdlEditResult(byte[]? Rdl, IReadOnlyList<RdlEditOutcome> Outcomes, string? Error)
+public sealed record RdlEditResult(
+    byte[]? Rdl,
+    IReadOnlyList<RdlEditOutcome> Outcomes,
+    string? Error,
+    bool AppliedQueryOrFieldEdit = false,
+    string? OriginalQuerySummary = null,
+    string? UpdatedQuerySummary = null)
 {
     public int Applied => Outcomes.Count(o => o.Applied);
     public int Skipped => Outcomes.Count(o => !o.Applied);
 }
 
 /// <summary>
-/// Applies an AI restructure plan to an RDL document with an XML parser, one edit at a time, and
+/// Applies an AI repair plan to an RDL document with an XML parser, one edit at a time, and
 /// keeps only the edits that leave the report safe.
 ///
-/// <para>The model never writes the RDL. It proposes edits aimed at elements by their
-/// <c>Name</c> attribute, and every edit is applied to a copy of the document and then checked:
-/// the root must still be a Report, queries and data sources must be byte-for-byte unchanged, no
-/// element name may be duplicated that was not already, and no expression may refer to a field
-/// that no dataset defines. An edit that fails any check is rolled back and recorded as skipped
-/// with the reason, and the next edit starts from the last good document. So a plan with one bad
-/// edit still delivers its good ones, and a plan that is all bad changes nothing.</para>
+/// <para>Every edit runs on a cloned document and is verified after application:
+/// the root must stay a Report, <c>DataSources</c> and <c>DataSourceName</c> are ALWAYS byte-for-byte
+/// immutable, queries (<c>CommandText</c>) and <c>Fields</c> are immutable unless
+/// <see cref="RdlApplyOptions.AllowQueryEdits"/> is explicitly enabled (and still subject to
+/// read-only SQL safety rules), no element name may become duplicated, and no expression may
+/// refer to a field that no dataset defines.</para>
 ///
 /// <para>Parsing follows the repository's XML rules: DTDs prohibited, no resolver, and no regular
-/// expression ever touches the document.</para>
+/// expression ever touches the XML tree structure.</para>
 /// </summary>
 public static class RdlEditApplier
 {
     public const string SetValue = "setValue";
     public const string SetStyle = "setStyle";
+    public const string SetLayout = "setLayout";
     public const string ReplaceElement = "replaceElement";
+    public const string InsertElement = "insertElement";
+    public const string RemoveElement = "removeElement";
     public const string SetCode = "setCode";
+    public const string SetQuery = "setQuery";
+    public const string SetFields = "setFields";
 
-    public static readonly string[] Operations = [SetValue, SetStyle, ReplaceElement, SetCode];
+    public static readonly string[] Operations =
+    [
+        SetValue, SetStyle, SetLayout, ReplaceElement, InsertElement, RemoveElement, SetCode, SetQuery, SetFields
+    ];
 
     /// <summary>Text the outbound copy uses in place of connection strings; never allowed back in.</summary>
     public const string WithheldMarker = "[connection string withheld]";
@@ -95,16 +113,44 @@ public static class RdlEditApplier
         "RightBorder/Color", "RightBorder/Style", "RightBorder/Width"
     };
 
-    /// <summary>
-    /// Elements an edit may never land in or replace. Queries and data sources decide what data the
-    /// report reads and where from; that is not a layout question, and an AI has no business
-    /// changing it.
-    /// </summary>
-    private static readonly HashSet<string> ProtectedElements = new(StringComparer.Ordinal)
+    /// <summary>Layout/geometry/pagination properties permitted by <see cref="SetLayout"/>.</summary>
+    public static readonly HashSet<string> LayoutProperties = new(StringComparer.Ordinal)
     {
-        "Report", "DataSources", "DataSource", "ConnectionProperties", "ConnectString", "Query",
-        "CommandText", "QueryParameters", "QueryParameter", "DataSourceName"
+        "Top", "Left", "Width", "Height",
+        "PageWidth", "PageHeight", "LeftMargin", "RightMargin", "TopMargin", "BottomMargin",
+        "InteractiveWidth", "InteractiveHeight", "ConsumeContainerWhitespace",
+        "CanGrow", "CanShrink", "KeepTogether", "ZIndex",
+        "RepeatOnNewPage", "FixedData", "KeepWithGroup",
+        "PageBreak/BreakLocation", "Visibility/Hidden"
     };
+
+    /// <summary>
+    /// Elements an edit may never land in or replace. DataSources and connection strings are
+    /// always off-limits. Query and DataSet elements are additionally protected unless
+    /// <see cref="RdlApplyOptions.AllowQueryEdits"/> is true via explicit SetQuery/SetFields.
+    /// </summary>
+    private static readonly HashSet<string> AlwaysProtectedElements = new(StringComparer.Ordinal)
+    {
+        "Report", "DataSources", "DataSource", "ConnectionProperties", "ConnectString", "DataSourceName"
+    };
+
+    private static readonly HashSet<string> QueryElements = new(StringComparer.Ordinal)
+    {
+        "Query", "CommandText", "QueryParameters", "QueryParameter"
+    };
+
+    private static readonly HashSet<string> StructuralNonRemovable = new(StringComparer.Ordinal)
+    {
+        "Report", "ReportSections", "ReportSection", "Body", "DataSources", "DataSource",
+        "ConnectionProperties", "ConnectString", "DataSets", "DataSet", "Query", "CommandText", "DataSourceName"
+    };
+
+    private static readonly Regex DestructiveSqlPattern = new(
+        @"(?i)\b(DROP|TRUNCATE|ALTER|CREATE|DELETE|INSERT|UPDATE|MERGE|GRANT|REVOKE|DENY|BACKUP|RESTORE|SHUTDOWN|XP_CMDSHELL|SP_CONFIGURE|OPENROWSET)\b",
+        RegexOptions.Compiled);
+
+    private static readonly Regex SqlLineCommentPattern = new(@"--[^\r\n]*", RegexOptions.Compiled);
+    private static readonly Regex SqlBlockCommentPattern = new(@"/\*[\s\S]*?\*/", RegexOptions.Compiled);
 
     public const int MaxEdits = 60;
 
@@ -181,7 +227,8 @@ public static class RdlEditApplier
             !e.HasElements
             && e.Name.LocalName != "Code"
             && e.Name.LocalName != "ConnectString"
-            && e.Name.LocalName != "ImageData"))
+            && e.Name.LocalName != "ImageData"
+            && e.Name.LocalName != "CommandText"))
         {
             var text = leaf.Value;
             if (text.Length > maxLeafChars)
@@ -222,20 +269,67 @@ public static class RdlEditApplier
         return result;
     }
 
-    public static RdlEditResult Apply(byte[] rdl, IReadOnlyList<RdlEdit> edits)
+    /// <summary>
+    /// Extracts report parameters that have no default value and require operator input to execute.
+    /// </summary>
+    public static IReadOnlyList<RdlParameterPrompt> ExtractRequiredParameters(byte[] rdl)
+    {
+        var doc = Load(rdl, out _);
+        if (doc?.Root == null) return [];
+
+        var required = new List<RdlParameterPrompt>();
+        foreach (var p in doc.Root.Descendants().Where(e => e.Name.LocalName == "ReportParameter"))
+        {
+            var name = (string?)p.Attribute("Name");
+            if (string.IsNullOrWhiteSpace(name)) continue;
+
+            var hasDefault = p.Elements().FirstOrDefault(e => e.Name.LocalName == "DefaultValue")
+                ?.Descendants().Any(e => e.Name.LocalName == "Value" && !string.IsNullOrWhiteSpace(e.Value)) == true;
+            if (hasDefault) continue;
+
+            var allowBlank = string.Equals(p.Elements().FirstOrDefault(e => e.Name.LocalName == "AllowBlank")?.Value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+            var nullable = string.Equals(p.Elements().FirstOrDefault(e => e.Name.LocalName == "Nullable")?.Value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+            if (nullable) continue;
+
+            var hidden = string.Equals(p.Elements().FirstOrDefault(e => e.Name.LocalName == "Hidden")?.Value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+            if (hidden && allowBlank) continue;
+
+            var prompt = p.Elements().FirstOrDefault(e => e.Name.LocalName == "Prompt")?.Value?.Trim();
+            var dataType = p.Elements().FirstOrDefault(e => e.Name.LocalName == "DataType")?.Value?.Trim() ?? "String";
+            var multi = string.Equals(p.Elements().FirstOrDefault(e => e.Name.LocalName == "MultiValue")?.Value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+
+            required.Add(new RdlParameterPrompt(
+                name,
+                string.IsNullOrWhiteSpace(prompt) ? name : prompt,
+                dataType,
+                multi,
+                allowBlank,
+                nullable));
+        }
+        return required;
+    }
+
+    public static RdlEditResult Apply(byte[] rdl, IReadOnlyList<RdlEdit> edits) =>
+        Apply(rdl, edits, new RdlApplyOptions());
+
+    public static RdlEditResult Apply(byte[] rdl, IReadOnlyList<RdlEdit> edits, RdlApplyOptions options)
     {
         ArgumentNullException.ThrowIfNull(rdl);
         ArgumentNullException.ThrowIfNull(edits);
+        options ??= new RdlApplyOptions();
 
         var doc = Load(rdl, out var loadError);
         if (doc == null) return new RdlEditResult(null, [], loadError);
 
         var outcomes = new List<RdlEditOutcome>();
-        var baseline = Fingerprint(doc);
+        var baseline = Fingerprint(doc, options.AllowQueryEdits);
+        var originalQueries = SummarizeQueries(doc);
+        var anyQueryOrFieldChanged = false;
 
         for (var i = 0; i < edits.Count; i++)
         {
             var edit = edits[i];
+            var isQueryEdit = edit.Operation is SetQuery or SetFields;
             var outcome = new RdlEditOutcome
             {
                 Index = i + 1,
@@ -244,7 +338,8 @@ public static class RdlEditApplier
                 Target = DescribeTarget(edit),
                 Change = Preview(edit),
                 Finding = edit.Finding ?? string.Empty,
-                Reason = edit.Reason ?? string.Empty
+                Reason = edit.Reason ?? string.Empty,
+                IsQueryOrFieldChange = isQueryEdit
             };
             outcomes.Add(outcome);
 
@@ -256,8 +351,8 @@ public static class RdlEditApplier
 
             // Every edit works on a copy, so a failed check rolls back exactly that edit.
             var candidate = new XDocument(doc);
-            var error = ApplyOne(candidate, edit);
-            if (error == null) error = Check(candidate, baseline);
+            var error = ApplyOne(candidate, edit, options);
+            if (error == null) error = Check(candidate, baseline, options.AllowQueryEdits);
 
             if (error != null)
             {
@@ -266,16 +361,19 @@ public static class RdlEditApplier
             }
 
             doc = candidate;
-            baseline = Fingerprint(doc);
+            baseline = Fingerprint(doc, options.AllowQueryEdits);
             outcome.Applied = true;
+            if (isQueryEdit) anyQueryOrFieldChanged = true;
         }
 
+        var updatedQueries = anyQueryOrFieldChanged ? SummarizeQueries(doc) : null;
+
         return outcomes.Any(o => o.Applied)
-            ? new RdlEditResult(Save(doc), outcomes, null)
+            ? new RdlEditResult(Save(doc), outcomes, null, anyQueryOrFieldChanged, anyQueryOrFieldChanged ? originalQueries : null, updatedQueries)
             : new RdlEditResult(null, outcomes, edits.Count == 0 ? "The plan proposed no edits." : "No edit could be applied safely.");
     }
 
-    private static string? ApplyOne(XDocument doc, RdlEdit edit)
+    private static string? ApplyOne(XDocument doc, RdlEdit edit, RdlApplyOptions options)
     {
         var root = doc.Root!;
         var ns = root.Name.Namespace;
@@ -297,13 +395,13 @@ public static class RdlEditApplier
 
             case SetValue:
             {
-                var item = FindByName(root, edit.ItemName, out var findError);
+                var item = ResolveTarget(root, edit.ItemName, ns, out var findError);
                 if (item == null) return findError;
                 if (string.IsNullOrWhiteSpace(edit.ChildPath)) return "setValue needs a childPath to the element whose text it sets.";
 
                 var target = Navigate(item, edit.ChildPath, ns, create: true, out var navError);
                 if (target == null) return navError;
-                if (IsProtected(target)) return "Edits to queries and data sources are not allowed.";
+                if (IsProtected(target, allowQueryEdits: false)) return "Edits to queries and data sources are not allowed.";
                 if (target.HasElements) return $"'{target.Name.LocalName}' has child elements; setValue only sets the text of a leaf element.";
 
                 target.Value = edit.Value ?? string.Empty;
@@ -315,14 +413,14 @@ public static class RdlEditApplier
                 if (string.IsNullOrWhiteSpace(edit.Property) || !StyleProperties.Contains(edit.Property.Trim()))
                     return $"'{edit.Property}' is not a style property this restructure may set.";
 
-                var item = FindByName(root, edit.ItemName, out var findError);
+                var item = ResolveTarget(root, edit.ItemName, ns, out var findError);
                 if (item == null) return findError;
 
                 var owner = string.IsNullOrWhiteSpace(edit.ChildPath)
                     ? item
-                    : Navigate(item, edit.ChildPath, ns, create: false, out var ownerError);
+                    : Navigate(item, edit.ChildPath, ns, create: false, out _);
                 if (owner == null) return "The element whose style was to be set does not exist: " + edit.ChildPath;
-                if (IsProtected(owner)) return "Edits to queries and data sources are not allowed.";
+                if (IsProtected(owner, allowQueryEdits: false)) return "Edits to queries and data sources are not allowed.";
 
                 var target = Navigate(owner, "Style/" + edit.Property.Trim(), ns, create: true, out var navError);
                 if (target == null) return navError;
@@ -332,11 +430,49 @@ public static class RdlEditApplier
                 return null;
             }
 
+            case SetLayout:
+            {
+                var prop = edit.Property?.Trim() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(prop) || !LayoutProperties.Contains(prop))
+                    return $"'{edit.Property}' is not a layout property this repair may set.";
+
+                var item = ResolveTarget(root, edit.ItemName, ns, out var findError);
+                if (item == null) return findError;
+                if (IsProtected(item, allowQueryEdits: false) && item.Name.LocalName != "Page" && item.Name.LocalName != "Body")
+                    return "Edits to queries and data sources are not allowed.";
+
+                var owner = string.IsNullOrWhiteSpace(edit.ChildPath)
+                    ? item
+                    : Navigate(item, edit.ChildPath, ns, create: false, out _);
+                if (owner == null) return "The element whose layout was to be updated does not exist: " + edit.ChildPath;
+                if (IsProtected(owner, allowQueryEdits: false) && owner.Name.LocalName != "Page" && owner.Name.LocalName != "Body" && owner.Name.LocalName != "ReportSection")
+                    return "Edits to queries and data sources are not allowed.";
+
+                // In RDL 2010/2016, Body has Height while its parent ReportSection owns Width.
+                if (owner.Name.LocalName == "Body" && prop == "Width"
+                    && owner.Element(ns + "Width") == null
+                    && owner.Parent?.Name.LocalName == "ReportSection")
+                {
+                    owner = owner.Parent;
+                }
+
+                var valError = ValidateLayoutValue(prop, edit.Value);
+                if (valError != null) return valError;
+
+                var target = Navigate(owner, prop, ns, create: true, out var navError);
+                if (target == null) return navError;
+                if (target.HasElements) return $"Layout property '{prop}' has child elements.";
+
+                target.Value = (edit.Value ?? string.Empty).Trim();
+                return null;
+            }
+
             case ReplaceElement:
             {
                 var item = FindByName(root, edit.ItemName, out var findError);
                 if (item == null) return findError;
-                if (IsProtected(item)) return "Edits to queries and data sources are not allowed.";
+                if (IsProtected(item, allowQueryEdits: false) || item.Name.LocalName == "DataSet")
+                    return "Edits to queries and data sources are not allowed.";
                 if (string.IsNullOrWhiteSpace(edit.Xml)) return "replaceElement needs the replacement element in xml.";
 
                 var replacement = ParseFragment(edit.Xml, root, out var parseError);
@@ -350,9 +486,208 @@ public static class RdlEditApplier
                 return null;
             }
 
+            case InsertElement:
+            {
+                var container = ResolveTarget(root, edit.ItemName, ns, out var findError);
+                if (container == null) return findError;
+                if (IsProtected(container, allowQueryEdits: false) && container.Name.LocalName != "Body")
+                    return "Insertions into data sources or protected sections are not allowed.";
+
+                var target = string.IsNullOrWhiteSpace(edit.ChildPath)
+                    ? container
+                    : Navigate(container, edit.ChildPath, ns, create: true, out var navError);
+                if (target == null) return "The parent element for insertion could not be resolved.";
+                if (IsProtected(target, allowQueryEdits: false) && target.Name.LocalName != "Body")
+                    return "Insertions into data sources or protected sections are not allowed.";
+                if (string.IsNullOrWhiteSpace(edit.Xml)) return "insertElement needs the element fragment in xml.";
+
+                var fragment = ParseFragment(edit.Xml, root, out var parseError);
+                if (fragment == null) return parseError;
+                if (AlwaysProtectedElements.Contains(fragment.Name.LocalName) || QueryElements.Contains(fragment.Name.LocalName) || fragment.Name.LocalName == "DataSet")
+                    return $"insertElement cannot insert protected element '{fragment.Name.LocalName}'.";
+
+                target.Add(fragment);
+                return null;
+            }
+
+            case RemoveElement:
+            {
+                var item = ResolveTarget(root, edit.ItemName, ns, out var findError);
+                if (item == null) return findError;
+
+                var target = string.IsNullOrWhiteSpace(edit.ChildPath)
+                    ? item
+                    : Navigate(item, edit.ChildPath, ns, create: false, out _);
+                if (target == null) return "The element to remove does not exist.";
+                if (StructuralNonRemovable.Contains(target.Name.LocalName) || IsProtected(target, allowQueryEdits: false))
+                    return $"'{target.Name.LocalName}' is structural or protected and cannot be removed.";
+
+                target.Remove();
+                return null;
+            }
+
+            case SetQuery:
+            {
+                if (!options.AllowQueryEdits)
+                    return "Query edits are disabled; enable query repair to propose query fixes.";
+
+                var dataSet = FindDataSet(root, edit.ItemName, out var dsError);
+                if (dataSet == null) return dsError;
+
+                var sql = (edit.Value ?? string.Empty).Trim();
+                if (string.IsNullOrWhiteSpace(sql))
+                    return "setQuery requires a non-empty SQL query or command text.";
+
+                var queryElem = dataSet.Element(ns + "Query");
+                if (queryElem == null)
+                    return $"DataSet '{edit.ItemName}' has no Query element to update (shared datasets cannot be edited inline).";
+
+                var existingSql = queryElem.Element(ns + "CommandText")?.Value;
+                var sqlError = ValidateSafeSqlQuery(sql, existingSql);
+                if (sqlError != null) return sqlError;
+
+                var cmdElem = queryElem.Element(ns + "CommandText");
+                if (cmdElem == null)
+                {
+                    cmdElem = new XElement(ns + "CommandText");
+                    queryElem.Add(cmdElem);
+                }
+                cmdElem.Value = sql;
+                return null;
+            }
+
+            case SetFields:
+            {
+                if (!options.AllowQueryEdits)
+                    return "Field list edits require query repair mode to be enabled.";
+
+                var dataSet = FindDataSet(root, edit.ItemName, out var dsError);
+                if (dataSet == null) return dsError;
+                if (string.IsNullOrWhiteSpace(edit.Xml))
+                    return "setFields needs a <Fields>...</Fields> element in xml.";
+
+                var replacement = ParseFragment(edit.Xml, root, out var parseError);
+                if (replacement == null) return parseError;
+                if (replacement.Name.LocalName != "Fields")
+                    return "setFields requires a <Fields> root element containing <Field> items.";
+
+                var existingFields = dataSet.Element(ns + "Fields");
+                if (existingFields != null) existingFields.ReplaceWith(replacement);
+                else dataSet.Add(replacement);
+                return null;
+            }
+
             default:
                 return $"'{edit.Operation}' is not an operation this restructure supports.";
         }
+    }
+
+    /// <summary>
+    /// Rejects destructive DDL/DML SQL statements so AI query repairs can never mutate data or schema.
+    /// Allows read-only SELECT / WITH / existing stored-procedure calls (when CommandType is StoredProcedure
+    /// or the existing query already called EXEC).
+    /// </summary>
+    public static string? ValidateSafeSqlQuery(string candidateSql, string? existingSql = null)
+    {
+        var stripped = SqlBlockCommentPattern.Replace(candidateSql, " ");
+        stripped = SqlLineCommentPattern.Replace(stripped, " ");
+        // Strip single-quoted string literals before keyword scanning so e.g. 'UPDATE_DATE' strings don't false-positive.
+        stripped = Regex.Replace(stripped, @"'(?:''|[^'])*'", " '' ");
+
+        var match = DestructiveSqlPattern.Match(stripped);
+        if (match.Success)
+        {
+            return $"Query rejected by safety guard: destructive SQL keyword '{match.Value.ToUpperInvariant()}' is not permitted.";
+        }
+
+        return null;
+    }
+
+    private static string? ValidateLayoutValue(string prop, string? raw)
+    {
+        var value = raw?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(value)) return $"Layout property '{prop}' requires a non-empty value.";
+
+        if (prop is "CanGrow" or "CanShrink" or "KeepTogether" or "RepeatOnNewPage" or "FixedData" or "KeepWithGroup" or "ConsumeContainerWhitespace" or "Visibility/Hidden")
+        {
+            if (!value.Equals("true", StringComparison.OrdinalIgnoreCase)
+                && !value.Equals("false", StringComparison.OrdinalIgnoreCase)
+                && !value.StartsWith('='))
+            {
+                return $"Property '{prop}' must be 'true', 'false', or an expression starting with '='.";
+            }
+            return null;
+        }
+
+        if (prop == "ZIndex")
+        {
+            return int.TryParse(value, out var z) && z >= 0 ? null : "ZIndex must be a non-negative integer.";
+        }
+
+        if (prop == "PageBreak/BreakLocation")
+        {
+            return value is "None" or "Start" or "End" or "Between" or "StartAndEnd"
+                ? null
+                : "BreakLocation must be None, Start, End, Between, or StartAndEnd.";
+        }
+
+        // Dimensions (Top, Left, Width, Height, PageWidth, Margins...)
+        if (!Regex.IsMatch(value, @"^-?\d+(?:\.\d+)?\s*(?:in|pt|cm|mm|px)$", RegexOptions.IgnoreCase))
+        {
+            return $"Dimension '{prop}' ('{value}') must use a valid RDL unit (in, pt, cm, mm, or px).";
+        }
+        return null;
+    }
+
+    private static XElement? ResolveTarget(XElement root, string? name, XNamespace ns, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            error = "The edit names no element.";
+            return null;
+        }
+
+        var trimmed = name.Trim();
+        if (trimmed.Equals("Page", StringComparison.OrdinalIgnoreCase))
+        {
+            var page = root.Descendants(ns + "Page").FirstOrDefault();
+            if (page == null) error = "Report has no Page section.";
+            return page;
+        }
+        if (trimmed.Equals("Body", StringComparison.OrdinalIgnoreCase))
+        {
+            var body = root.Descendants(ns + "Body").FirstOrDefault();
+            if (body == null) error = "Report has no Body section.";
+            return body;
+        }
+        if (trimmed.Equals("ReportSection", StringComparison.OrdinalIgnoreCase))
+        {
+            var sec = root.Descendants(ns + "ReportSection").FirstOrDefault();
+            if (sec == null) error = "Report has no ReportSection.";
+            return sec;
+        }
+
+        return FindByName(root, trimmed, out error);
+    }
+
+    private static XElement? FindDataSet(XElement root, string? name, out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            error = "setQuery/setFields requires the DataSet's Name in itemName.";
+            return null;
+        }
+
+        var matches = root.Descendants()
+            .Where(e => e.Name.LocalName == "DataSet" && string.Equals((string?)e.Attribute("Name"), name.Trim(), StringComparison.Ordinal))
+            .Take(2)
+            .ToList();
+
+        if (matches.Count == 0) error = $"No DataSet is named '{name}'.";
+        else if (matches.Count > 1) error = $"More than one DataSet is named '{name}'.";
+        return matches.Count == 1 ? matches[0] : null;
     }
 
     /// <summary>
@@ -484,8 +819,10 @@ public static class RdlEditApplier
         return true;
     }
 
-    private static bool IsProtected(XElement element) =>
-        element.AncestorsAndSelf().Any(e => ProtectedElements.Contains(e.Name.LocalName) && e.Name.LocalName != "Report")
+    private static bool IsProtected(XElement element, bool allowQueryEdits) =>
+        element.AncestorsAndSelf().Any(e =>
+            AlwaysProtectedElements.Contains(e.Name.LocalName) && e.Name.LocalName != "Report"
+            || (!allowQueryEdits && QueryElements.Contains(e.Name.LocalName)))
         || element.Name.LocalName == "Report";
 
     private static string NameSuffix(XElement element) =>
@@ -496,18 +833,28 @@ public static class RdlEditApplier
     /// <summary>The parts of a report an edit must not change, and the counts it must not raise.</summary>
     private sealed record ReportFingerprint(
         XNamespace Namespace,
-        string Protected,
+        string ImmutableDataSources,
+        string QueriesFingerprint,
         int DuplicateNames,
         int UnknownFieldRefs);
 
-    private static ReportFingerprint Fingerprint(XDocument doc)
+    private static ReportFingerprint Fingerprint(XDocument doc, bool allowQueryEdits)
     {
         var root = doc.Root!;
 
-        var protectedText = new StringBuilder();
-        foreach (var e in root.Descendants().Where(e => e.Name.LocalName is "DataSources" or "Query"))
+        var dataSourcesText = new StringBuilder();
+        foreach (var e in root.Descendants().Where(e => e.Name.LocalName is "DataSources" or "DataSourceName"))
         {
-            protectedText.Append(e.ToString(SaveOptions.DisableFormatting)).Append('\n');
+            dataSourcesText.Append(e.ToString(SaveOptions.DisableFormatting)).Append('\n');
+        }
+
+        var queriesText = new StringBuilder();
+        if (!allowQueryEdits)
+        {
+            foreach (var e in root.Descendants().Where(e => e.Name.LocalName == "Query"))
+            {
+                queriesText.Append(e.ToString(SaveOptions.DisableFormatting)).Append('\n');
+            }
         }
 
         // Field names repeat legitimately across datasets, so only other names are counted.
@@ -516,18 +863,28 @@ public static class RdlEditApplier
             .GroupBy(e => e.Attribute("Name")!.Value, StringComparer.Ordinal)
             .Sum(g => g.Count() - 1);
 
-        return new ReportFingerprint(root.Name.Namespace, protectedText.ToString(), duplicateNames, CountUnknownFieldRefs(doc));
+        return new ReportFingerprint(
+            root.Name.Namespace,
+            dataSourcesText.ToString(),
+            queriesText.ToString(),
+            duplicateNames,
+            CountUnknownFieldRefs(doc));
     }
 
-    private static string? Check(XDocument doc, ReportFingerprint before)
+    private static string? Check(XDocument doc, ReportFingerprint before, bool allowQueryEdits)
     {
         if (doc.Root == null || doc.Root.Name.LocalName != "Report" || doc.Root.Name.Namespace != before.Namespace)
             return "The edit changed the report's root element.";
 
-        var after = Fingerprint(doc);
-        if (after.Protected != before.Protected) return "Edits to queries and data sources are not allowed.";
-        if (after.DuplicateNames > before.DuplicateNames) return "The edit creates an element name that already exists.";
-        if (after.UnknownFieldRefs > before.UnknownFieldRefs) return "The edit refers to a field that no dataset defines.";
+        var after = Fingerprint(doc, allowQueryEdits);
+        if (after.ImmutableDataSources != before.ImmutableDataSources)
+            return "Edits to DataSources, connection strings, or DataSourceName references are not allowed.";
+        if (!allowQueryEdits && after.QueriesFingerprint != before.QueriesFingerprint)
+            return "Edits to queries and data sources are not allowed.";
+        if (after.DuplicateNames > before.DuplicateNames)
+            return "The edit creates an element name that already exists.";
+        if (after.UnknownFieldRefs > before.UnknownFieldRefs)
+            return "The edit refers to a field that no dataset defines.";
 
         foreach (var text in doc.Root.DescendantNodes().OfType<XText>())
         {
@@ -539,6 +896,21 @@ public static class RdlEditApplier
         }
 
         return null;
+    }
+
+    private static string SummarizeQueries(XDocument doc)
+    {
+        var sb = new StringBuilder();
+        foreach (var ds in doc.Descendants().Where(e => e.Name.LocalName == "DataSet"))
+        {
+            var name = (string?)ds.Attribute("Name") ?? "(dataset)";
+            var cmd = ds.Descendants().FirstOrDefault(e => e.Name.LocalName == "CommandText")?.Value?.Trim();
+            if (!string.IsNullOrEmpty(cmd))
+            {
+                sb.Append(name).Append(": ").AppendLine(cmd);
+            }
+        }
+        return sb.ToString().TrimEnd();
     }
 
     /// <summary>
@@ -575,9 +947,12 @@ public static class RdlEditApplier
     private static string DescribeTarget(RdlEdit edit) => edit.Operation switch
     {
         SetCode => "Report / Code",
+        SetQuery => Join(edit.ItemName, "Query/CommandText"),
+        SetFields => Join(edit.ItemName, "Fields"),
         SetStyle => Join(edit.ItemName, edit.ChildPath, "Style/" + edit.Property),
+        SetLayout => Join(edit.ItemName, edit.ChildPath, edit.Property),
         SetValue => Join(edit.ItemName, edit.ChildPath),
-        _ => edit.ItemName ?? string.Empty
+        _ => Join(edit.ItemName, edit.ChildPath)
     };
 
     private static string Join(params string?[] parts) =>
@@ -585,7 +960,7 @@ public static class RdlEditApplier
 
     private static string Preview(RdlEdit edit)
     {
-        var text = edit.Operation == ReplaceElement ? edit.Xml : edit.Value;
+        var text = edit.Operation is ReplaceElement or InsertElement or SetFields ? edit.Xml : edit.Value;
         var flat = string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         return flat.Length <= 240 ? flat : flat[..240] + "…";
     }

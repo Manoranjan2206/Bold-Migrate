@@ -38,6 +38,7 @@
     const runId = urlParams.get('runId');
     const reportId = urlParams.get('reportId');
     const reportPath = urlParams.get('reportPath') || reportId;
+    const viewerService = urlParams.get('mode') === 'sample' ? 'viewer-sample' : 'viewer';
 
     if (!runId || !reportPath) {
       document.body.setAttribute('data-render-status', 'error');
@@ -49,7 +50,7 @@
 
       try {
         $("#viewer").boldReportViewer({
-          reportServiceUrl: "/api/preview/runs/" + encodeURIComponent(runId) + "/viewer",
+          reportServiceUrl: "/api/preview/runs/" + encodeURIComponent(runId) + "/" + viewerService,
           reportPath: reportPath,
           printMode: true,
           // Authoritative completion signal from the viewer itself. Preferred over the DOM

@@ -80,6 +80,15 @@ async function loadAiSettings() {
     const settings = await Api.getSettings().catch(() => null);
     const modelEl = document.getElementById("setting-ai-model");
     if (modelEl) modelEl.value = settings?.["Ai.Visual.Model"] || "";
+    const setChk = (id, v, fallback) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = v === undefined || v === null ? fallback : !!v;
+    };
+    setChk("setting-ai-strict-masking", settings?.["Ai.Privacy.StrictMasking"], true);
+    setChk("setting-ai-mask-screenshots", settings?.["Ai.Privacy.MaskScreenshots"], false);
+    setChk("setting-ai-autofix-enabled", settings?.["Ai.AutoFix.Enabled"], false);
+    setChk("setting-ai-autofix-autoapply", settings?.["Ai.AutoFix.AutoApplySafeFixes"], true);
+    setNum("setting-ai-autofix-attempts", settings?.["Ai.AutoFix.MaxAttempts"] ?? 3);
 
     onAiProviderChange();
   } catch (err) {
@@ -281,7 +290,12 @@ async function saveAiSettings() {
         "Ai.Visual.Deployment": p?.requiresEndpoint ? (value("setting-ai-deployment") || null) : current["Ai.Visual.Deployment"] || null,
         "Ai.Visual.TimeoutSeconds": num("setting-ai-timeout", 90),
         "Ai.Visual.MaxPerRun": num("setting-ai-max-per-run", 25),
-        "Ai.MaxImageEdge": num("setting-ai-max-edge", 1568)
+        "Ai.MaxImageEdge": num("setting-ai-max-edge", 1568),
+        "Ai.Privacy.StrictMasking": !!document.getElementById("setting-ai-strict-masking")?.checked,
+        "Ai.Privacy.MaskScreenshots": !!document.getElementById("setting-ai-mask-screenshots")?.checked,
+        "Ai.AutoFix.Enabled": !!document.getElementById("setting-ai-autofix-enabled")?.checked,
+        "Ai.AutoFix.AutoApplySafeFixes": !!document.getElementById("setting-ai-autofix-autoapply")?.checked,
+        "Ai.AutoFix.MaxAttempts": Math.min(3, Math.max(1, num("setting-ai-autofix-attempts", 3)))
       });
 
       showToast("AI review settings saved.");

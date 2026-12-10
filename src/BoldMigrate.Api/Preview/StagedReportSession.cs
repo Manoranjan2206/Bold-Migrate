@@ -37,7 +37,10 @@ public sealed class StagedReportSession
         _logger = logger;
     }
 
-    public async Task<StagedReportServer?> CreateServerAsync(Guid runId, CancellationToken ct = default)
+    public async Task<StagedReportServer?> CreateServerAsync(
+        Guid runId,
+        CancellationToken ct = default,
+        IReadOnlyDictionary<string, byte[]>? reportOverrides = null)
     {
         if (await _store.GetRunAsync(runId, ct) == null) return null;
 
@@ -48,7 +51,8 @@ public sealed class StagedReportSession
             _credentials,
             (item, bytes) => SaveReportAsync(item, bytes).GetAwaiter().GetResult(),
             _logger,
-            _settings.PreviewAllowUntrustedSqlCert);
+            _settings.PreviewAllowUntrustedSqlCert,
+            reportOverrides);
     }
 
     /// <summary>

@@ -238,6 +238,50 @@ public class MigrationSettings
     public bool AiAllowLocalClaudeHelper { get; set; } = true;
 
     /// <summary>
+    /// Ai.Privacy.StrictMasking: when true, applies Tier 2 reversible masking (pseudonymizing
+    /// dataset fields, parameter names, SQL identifiers, and sensitive static literals) on top of
+    /// Tier 1 secret/connection-string withholding before calling external AI providers, and
+    /// deterministically remaps AI edits back onto the real report.
+    /// Default: true
+    /// </summary>
+    [JsonPropertyName("Ai.Privacy.StrictMasking")]
+    public bool AiPrivacyStrictMasking { get; set; } = true;
+
+    /// <summary>
+    /// Ai.Privacy.MaskScreenshots: when true, avoids sending real-data source/destination PNGs
+    /// to external vision models and uses synthetic sample-data layout audits or local-only visual
+    /// scoring instead.
+    /// Default: false
+    /// </summary>
+    [JsonPropertyName("Ai.Privacy.MaskScreenshots")]
+    public bool AiPrivacyMaskScreenshots { get; set; } = false;
+
+    /// <summary>
+    /// Ai.AutoFix.Enabled: opt-in automated 3-attempt AI repair &amp; verification pass for reports
+    /// with compatibility gaps, render errors, or visual issues.
+    /// Default: false
+    /// </summary>
+    [JsonPropertyName("Ai.AutoFix.Enabled")]
+    public bool AiAutoFixEnabled { get; set; } = false;
+
+    /// <summary>
+    /// Ai.AutoFix.AutoApplySafeFixes: when opt-in Auto-Fix &amp; Verify is run and passes
+    /// verification, layout/style/expression fixes auto-apply to staging (keeping .original.rdl
+    /// for 1-click Revert). Query/field edits ALWAYS pause for explicit operator Accept.
+    /// Default: true
+    /// </summary>
+    [JsonPropertyName("Ai.AutoFix.AutoApplySafeFixes")]
+    public bool AiAutoFixAutoApplySafeFixes { get; set; } = true;
+
+    /// <summary>
+    /// Ai.AutoFix.MaxAttempts: maximum number of AI repair + verification retries per report
+    /// before escalating to Bold Reports Support (1 to 3).
+    /// Default: 3
+    /// </summary>
+    [JsonPropertyName("Ai.AutoFix.MaxAttempts")]
+    public int AiAutoFixMaxAttempts { get; set; } = 3;
+
+    /// <summary>
     /// Run.ScheduledWindow: Cron expression when heavy stages run, or null.
     /// Default: null (not set)
     /// </summary>
@@ -457,6 +501,7 @@ public class MigrationSettings
         AiVisualTimeoutSeconds = Math.Clamp(AiVisualTimeoutSeconds, 10, 600);
         AiVisualMaxPerRun = Math.Clamp(AiVisualMaxPerRun, 1, 500);
         AiMaxImageEdge = Math.Clamp(AiMaxImageEdge, 256, 4096);
+        AiAutoFixMaxAttempts = Math.Clamp(AiAutoFixMaxAttempts, 1, 3);
 
         // 0 is kept, because it means "work it out from this machine"; anything else is the
         // operator's explicit ceiling, up to the 16 that no estate has yet been shown to beat.

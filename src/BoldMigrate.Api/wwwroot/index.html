@@ -923,6 +923,26 @@
             </div>
             <div id="assess-crystal-ai-body" style="display:none;margin-top:10px;"></div>
           </div>
+
+          <div class="crystal-fidelity-card" id="assess-ai-autofix-card" style="display:none;">
+            <div class="crystal-fidelity-head">
+              <span style="min-width:0;">
+                <strong class="detail-row-title">AI Auto-Fix &amp; Verify (Layout, Fields &amp; Gated Query Repair)</strong>
+                <span class="detail-row-sub" id="assess-ai-autofix-status">Opt-in AI repair runs locally verified attempts (max 3). Credentials stay isolated.</span>
+              </span>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--br-text-secondary);cursor:pointer;">
+                  <input type="checkbox" id="chk-ai-autofix-query"> Allow Query edits
+                </label>
+                <button type="button" class="btn2 btn-sm" id="btn-ai-autofix-configure" style="display:none;">Configure AI Provider →</button>
+                <button type="button" class="btn2 btn-sm" id="btn-toggle-ai-autofix-body" aria-expanded="false">Reports ▾</button>
+                <button type="button" class="btn btn-sm" id="btn-ai-autofix-run-bulk" disabled>Run AI Auto-Fix &amp; Verify</button>
+              </div>
+            </div>
+            <div id="assess-ai-autofix-body" style="display:none;margin-top:10px;"></div>
+          </div>
+
+          <div class="crystal-fidelity-card" id="assess-ai-escalation-banner" style="display:none;border-color:var(--br-danger, #dc2626);background:color-mix(in srgb, var(--br-danger, #dc2626) 6%, var(--br-surface));"></div>
         </div>
 
         <div id="dep-verify-results" class="note" style="display:none;margin-bottom:14px;font-size:12.5px;"></div>
@@ -1896,6 +1916,34 @@
                 </div>
               </div>
 
+              <div class="grid" style="margin-top:14px;">
+                <div class="card" style="padding:12px 14px;">
+                  <strong style="font-size:13px;display:block;margin-bottom:8px;">Data Privacy &amp; Reversible Masking</strong>
+                  <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;margin-bottom:8px;cursor:pointer;">
+                    <input type="checkbox" id="setting-ai-strict-masking" checked style="margin-top:2px;">
+                    <span>Strict reversible masking (withhold all <code>&lt;DataSources&gt;</code> &amp; credentials; pseudonymize fields, parameters, SQL literals &amp; static labels; remap cleanly on return)</span>
+                  </label>
+                  <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;cursor:pointer;">
+                    <input type="checkbox" id="setting-ai-mask-screenshots" style="margin-top:2px;">
+                    <span>Never send real data screenshots (use Zero-PII synthetic sample renders for AI Layout Audit instead of real source/target images)</span>
+                  </label>
+                </div>
+                <div class="card" style="padding:12px 14px;">
+                  <strong style="font-size:13px;display:block;margin-bottom:8px;">Opt-In Auto-Fix &amp; Verify (3-Attempt Cap)</strong>
+                  <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;margin-bottom:8px;cursor:pointer;">
+                    <input type="checkbox" id="setting-ai-autofix-enabled" style="margin-top:2px;">
+                    <span>Enable opt-in AI Auto-Fix &amp; Verify card in Step 2 for reports below Full / with runtime errors</span>
+                  </label>
+                  <label style="display:flex;align-items:flex-start;gap:8px;font-size:12.5px;margin-bottom:10px;cursor:pointer;">
+                    <input type="checkbox" id="setting-ai-autofix-autoapply" checked style="margin-top:2px;">
+                    <span>Auto-apply verified layout &amp; expression fixes to staging (keeps <code>.original.rdl</code> for 1-click Revert; Query changes always pause for Accept)</span>
+                  </label>
+                  <label class="f" style="margin-bottom:0;">Max AI repair attempts before 1-click Support Escalation
+                    <input type="number" id="setting-ai-autofix-attempts" value="3" min="1" max="3">
+                  </label>
+                </div>
+              </div>
+
               <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
                 <button type="button" class="btn2" id="btn-ai-test-key">Test Key</button>
                 <button type="button" class="btn" id="btn-ai-save">Save AI Settings</button>
@@ -2109,9 +2157,35 @@
           <span class="pill warn" id="interactive-designer-mode-pill">Local Staged</span>
           <small id="interactive-designer-subtitle" style="color:var(--br-text-muted);">Saves directly to staging and marks report for updated upload.</small>
         </div>
-        <button type="button" class="modal-close-btn" id="btn-close-designer" aria-label="Close designer">&times;</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="btn2 btn-sm" id="btn-designer-ai-copilot" title="Toggle Lightweight AI Copilot for layout, expressions &amp; verified RDL fixes">AI Copilot</button>
+          <button type="button" class="modal-close-btn" id="btn-close-designer" aria-label="Close designer">&times;</button>
+        </div>
       </div>
-      <div style="padding:0;flex:1;overflow:hidden;position:relative;"><div id="interactive-designer-host" style="width:100%;height:100%;"></div></div>
+      <div style="padding:0;flex:1;overflow:hidden;position:relative;display:flex;">
+        <div id="interactive-designer-host" style="flex:1;min-width:0;height:100%;"></div>
+        <aside id="designer-ai-copilot-drawer" aria-label="Designer AI Copilot" style="display:none;width:370px;min-width:300px;max-width:440px;height:100%;border-left:1px solid var(--br-border);background:var(--br-surface);overflow-y:auto;padding:14px;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:13.5px;">AI Copilot (Verified RDL Fixes)</strong>
+            <button type="button" class="btn2 btn-sm" id="btn-close-designer-copilot">Hide</button>
+          </div>
+          <p class="note" style="margin:0;font-size:11.5px;">Credentials &amp; connections stay hidden. Up to 3 verified attempts; Query edits hold for your approval.</p>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;" id="copilot-quick-chips">
+            <button type="button" class="chip" data-copilot-prompt="Fix page width overflow and margins so all tablixes fit within PageWidth">Fix Overflow</button>
+            <button type="button" class="chip" data-copilot-prompt="Eliminate overlapping report items and widen clipped textboxes">Fix Overlaps</button>
+            <button type="button" class="chip" data-copilot-prompt="Repair invalid RDL expressions or field references for Bold Reports RDL 2016">Fix Expressions</button>
+            <button type="button" class="chip" data-copilot-prompt="Inspect dataset SQL query and Fields for runtime compatibility issues">Check Query</button>
+          </div>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+            <input type="checkbox" id="copilot-allow-query"> Allow Query &amp; Fields edits (always requires Accept)
+          </label>
+          <textarea id="copilot-prompt" rows="3" placeholder="Describe layout, expression, or query issue to fix..." style="width:100%;font-size:12.5px;padding:8px;border:1px solid var(--br-border);border-radius:6px;background:var(--br-surface-alt);color:var(--br-text);resize:vertical;"></textarea>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-sm" id="btn-copilot-run" style="flex:1;">Analyze &amp; Verify</button>
+          </div>
+          <div id="copilot-result-body" role="status" aria-live="polite" style="font-size:12.5px;"></div>
+        </aside>
+      </div>
     </div>
   </div>
 
@@ -2154,9 +2228,10 @@
           <button type="button" class="chip" id="cmp-mode-side" data-cmp-mode="side">Side-by-Side</button>
           <button type="button" class="chip" id="cmp-mode-diff" data-cmp-mode="diff" title="Unaligned pixel diff; use Render Match (AI) for semantic content judgement">Pixel Diff</button>
 
-          <span class="cmp-divider-v cmp-ai-visual" aria-hidden="true"></span>
-          <span class="cmp-tab-group cmp-ai-visual">AI &amp; Fix</span>
+          <span class="cmp-divider-v" aria-hidden="true"></span>
+          <span class="cmp-tab-group">AI &amp; Fix</span>
           <button type="button" class="chip cmp-ai-visual" id="cmp-mode-ai" data-cmp-mode="ai" title="On demand: compare Source / Crystal render and Bold Reports render with AI">Render Match (AI)</button>
+          <button type="button" class="chip" id="cmp-mode-ai-fix" data-cmp-mode="ai-fix" title="On demand: AI layout audit, verified RDL/Query repair (max 3 attempts), and 1-click Support Escalation">Fix &amp; Layout (AI)</button>
           <button type="button" class="chip cmp-crystal-only" id="cmp-mode-crystal-ai" data-cmp-mode="crystal-ai" style="display:none;" title="On demand: repair failed or missed Crystal conversions using Settings -> AI">Crystal AI Recovery</button>
 
           <span class="cmp-divider-v" aria-hidden="true"></span>
@@ -2240,6 +2315,13 @@
                 Select <strong>Render Match (AI)</strong> to evaluate whether the Source / Crystal render and Bold Reports render match.
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- AI Fix & Layout Inline Tab (All Source Kinds) -->
+        <div id="cmp-pane-ai-fix" style="display:none;">
+          <div id="cmp-ai-fix-body" role="status" aria-live="polite">
+            <div style="padding:24px;text-align:center;color:var(--br-text-muted);font-size:13px;">Loading AI Fix &amp; Layout Repair options...</div>
           </div>
         </div>
 
@@ -2395,19 +2477,19 @@
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-viewer.min.js"></script>
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-designer.min.js"></script>
 
-  <script src="/js/api.js?v=8.1"></script>
+  <script src="/js/api.js?v=8.2"></script>
   <script src="/js/scanner.js?v=8.1"></script>
   <script src="/js/app.js?v=8.1"></script>
-  <script src="/js/modals.js?v=8.1"></script>
+  <script src="/js/modals.js?v=8.3"></script>
   <script src="/js/connections.js?v=8.1"></script>
   <script src="/js/office.js?v=8.1"></script>
-  <script src="/js/library.js?v=8.1"></script>
+  <script src="/js/library.js?v=8.5"></script>
   <script src="/js/validation.js?v=8.1"></script>
   <script src="/js/migration.js?v=8.1"></script>
   <script src="/js/tools.js?v=8.1"></script>
-  <script src="/js/ai.js?v=8.1"></script>
+  <script src="/js/ai.js?v=8.2"></script>
   <script src="/js/support.js?v=1"></script>
-  <script src="/js/redesign.js?v=8.1"></script>
+  <script src="/js/redesign.js?v=8.2"></script>
   <script src="/js/bolddelete.js?v=8.1"></script>
   <!-- Builds the desktop sidebar and status bar. No-ops in the browser. Loads last so every
        control it delegates to already exists. -->

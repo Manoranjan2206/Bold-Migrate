@@ -44,6 +44,8 @@ public sealed class SupportRequest
     public string ReplyTo { get; set; } = string.Empty;
 
     public Guid? RunId { get; set; }
+    public Guid? EscalationReportId { get; set; }
+    public bool IncludeAiTranscript { get; set; } = true;
     public bool IncludeRunDetails { get; set; } = true;
     public bool IncludeLog { get; set; } = true;
     public bool IncludeSettings { get; set; } = true;
