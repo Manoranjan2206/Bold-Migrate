@@ -101,15 +101,50 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
         }
 
         /// <summary>
-        /// The first .xml or .xsd document in <paramref name="folders"/> that holds data with an element for every one of
-        /// <paramref name="tables"/>: the data set the report was designed against, saved under another name.
+        /// How much of a report's tables one candidate document covers.
         /// </summary>
-        public static string Find(IEnumerable<string> folders, IReadOnlyCollection<string> tables)
+        public sealed class Match
         {
+            public string File;
+            public int Covered;
+            public int Total;
+
+            /// <summary>The tables the document has no element for, as the report spells them.</summary>
+            public List<string> Missing = new List<string>();
+
+            public bool IsComplete => Missing.Count == 0;
+        }
+
+        /// <summary>
+        /// A document must cover at least this much of a report's tables to be taken as its data set. A report's own
+        /// data set regularly leaves out the tables that happened to be empty when it was saved — an export of one
+        /// order carries no rows for the note and attachment tables, and writes no element for them — so requiring
+        /// every table rejects the very file the customer sent. Below this, the document is more likely to belong to
+        /// a different report than to be an incomplete export of this one. The bar is low because the document that covers
+        /// the most tables already wins, so this only rejects a folder holding nothing relevant; what a chosen document
+        /// did not supply is reported rather than hidden.
+        /// </summary>
+        public const double MinimumCoverage = 0.25;
+
+        /// <summary>
+        /// The .xml or .xsd document in <paramref name="folders"/> that best covers <paramref name="tables"/>: the data
+        /// set the report was designed against, saved under another name. A document covering every table wins; failing
+        /// that, the one covering the most, if it reaches <see cref="MinimumCoverage"/>.
+        /// </summary>
+        public static string Find(IEnumerable<string> folders, IReadOnlyCollection<string> tables) => Find(folders, tables, out _);
+
+        /// <inheritdoc cref="Find(IEnumerable{string}, IReadOnlyCollection{string})"/>
+        /// <param name="match">What the chosen document covers, so the caller can say which tables it did not supply;
+        /// null when no document reached <see cref="MinimumCoverage"/>.</param>
+        public static string Find(IEnumerable<string> folders, IReadOnlyCollection<string> tables, out Match match)
+        {
+            match = null;
             if (folders == null || tables == null || tables.Count == 0)
             {
                 return null;
             }
+
+            Match best = null;
             foreach (string folder in folders.Where(f => !string.IsNullOrWhiteSpace(f) && Directory.Exists(f)))
             {
                 IEnumerable<string> files;
@@ -124,11 +159,40 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
                 foreach (string file in files)
                 {
                     XmlDataFile data = Read(file);
-                    if (data != null && data.HasData && tables.All(t => data.PathOf(t) != null))
+                    if (data == null || !data.HasData)
                     {
-                        return Path.GetFullPath(file);
+                        continue;
+                    }
+
+                    var candidate = new Match { File = Path.GetFullPath(file), Total = tables.Count };
+                    foreach (string table in tables)
+                    {
+                        if (data.PathOf(table) != null)
+                        {
+                            candidate.Covered++;
+                        }
+                        else
+                        {
+                            candidate.Missing.Add(table);
+                        }
+                    }
+
+                    if (candidate.IsComplete)
+                    {
+                        match = candidate;
+                        return candidate.File;
+                    }
+                    if (best == null || candidate.Covered > best.Covered)
+                    {
+                        best = candidate;
                     }
                 }
+            }
+
+            if (best != null && best.Covered >= Math.Max(1, (int)Math.Ceiling(tables.Count * MinimumCoverage)))
+            {
+                match = best;
+                return best.File;
             }
             return null;
         }

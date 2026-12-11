@@ -103,6 +103,18 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Compare
                     {
                         case "Text":
                         case "Field":
+                            if (match.Kind == "Barcode")
+                            {
+                                // The barcode item draws bars from the value; the font, alignment and formatting of
+                                // the Crystal text object were how it encoded them, and no longer apply.
+                                result.Checks.Add(new DesignCheck
+                                {
+                                    Band = band.Name, Item = item.Name, Attribute = "barcode", Crystal = "drawn in a barcode font",
+                                    Rdl = "Bold Reports barcode item", Ok = true,
+                                    Note = "the barcode encodes the value itself, so the text object's font and formatting no longer apply",
+                                });
+                                break;
+                            }
                             CompareText(result, ledger, band.Name, item, match);
                             break;
                         case "Line":
@@ -195,7 +207,10 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Compare
 
         static bool Compatible(string crystal, string rdl) =>
             crystal == rdl || (crystal == "Field" && rdl == "Text") || (crystal == "Picture" && (rdl == "Box" || rdl == "Text")) ||
-            (crystal == "OnDemandSubreport" && (rdl == "Text" || rdl == "Subreport"));
+            (crystal == "OnDemandSubreport" && (rdl == "Text" || rdl == "Subreport")) ||
+            // Crystal has no barcode object: it draws one as a field or text object in a barcode font, which the
+            // converter maps to the Bold Reports barcode item.
+            ((crystal == "Field" || crystal == "Text") && rdl == "Barcode");
 
         static bool Same(string a, string b) => string.Equals(a ?? "none", b ?? "none", StringComparison.OrdinalIgnoreCase);
 

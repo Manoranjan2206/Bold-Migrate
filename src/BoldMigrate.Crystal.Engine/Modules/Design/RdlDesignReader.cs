@@ -41,7 +41,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Design
                     : Enumerable.Empty<XElement>();
                 foreach (XElement item in own.Concat(movedHere ?? Enumerable.Empty<XElement>()))
                 {
-                    DesignItem read = Item(item, ns);
+                    DesignItem read = Item(item, ns, crystal);
                     if (read == null)
                     {
                         continue;
@@ -57,7 +57,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Design
                         read.Text = child.Text;
                     }
                     band.Items.Add(read);
-                    AddNested(band, item, ns, read.Left, read.Top);
+                    AddNested(band, item, ns, read.Left, read.Top, crystal);
                 }
                 model.Bands.Add(band);
             }
@@ -65,7 +65,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Design
         }
 
         /// <summary>The items the converter nested in a box's rectangle, at their place in the section.</summary>
-        static void AddNested(DesignBand band, XElement box, XNamespace ns, double left, double top)
+        static void AddNested(DesignBand band, XElement box, XNamespace ns, double left, double top, DesignModel crystal)
         {
             if (box.Name.LocalName != "Rectangle")
             {
@@ -77,7 +77,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Design
                 {
                     continue;
                 }
-                DesignItem read = Item(child, ns);
+                DesignItem read = Item(child, ns, crystal);
                 if (read == null)
                 {
                     continue;
@@ -85,14 +85,37 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Design
                 read.Left += left;
                 read.Top += top;
                 band.Items.Add(read);
-                AddNested(band, child, ns, read.Left, read.Top);
+                AddNested(band, child, ns, read.Left, read.Top, crystal);
             }
         }
 
         static string Custom(XElement e, XNamespace ns, string name) =>
             e.Element(ns + "CustomProperties")?.Elements(ns + "CustomProperty").FirstOrDefault(p => (string)p.Element(ns + "Name") == name)?.Element(ns + "Value")?.Value;
 
-        static DesignItem Item(XElement e, XNamespace ns)
+
+        /// <summary>
+        /// Marks the Crystal object a barcode item was made from as a barcode on the Crystal side of the comparison,
+        /// so both designs draw it the same way.
+        /// </summary>
+        static void MarkCrystalBarcode(DesignModel crystal, string name)
+        {
+            if (crystal == null || string.IsNullOrEmpty(name))
+            {
+                return;
+            }
+            foreach (DesignBand band in crystal.Bands)
+            {
+                foreach (DesignItem source in band.Items)
+                {
+                    if (string.Equals(source.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        source.Kind = "Barcode";
+                    }
+                }
+            }
+        }
+
+        static DesignItem Item(XElement e, XNamespace ns, DesignModel crystal)
         {
             var item = new DesignItem
             {
@@ -120,6 +143,19 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Design
                 case "Textbox":
                     item.Kind = "Text";
                     ReadTextbox(e, style, ns, item);
+                    break;
+                case "CustomReportItem":
+                    // A Crystal field drawn in a barcode font becomes a Bold Reports barcode item. Its value is the
+                    // text it encodes, so the comparison can still see what the item shows.
+                    item.Kind = "Barcode";
+                    item.Text = e.Descendants(ns + "CustomProperty")
+                        .Where(p => p.Element(ns + "Name")?.Value == "BarcodeValue")
+                        .Select(p => p.Element(ns + "Value")?.Value)
+                        .FirstOrDefault();
+                    // Crystal has no barcode object, so its side of the comparison still reads this as a text object
+                    // in a substituted font. Mark it there too, so both drawings show a barcode and the comparison
+                    // measures the conversion rather than the difference between a barcode and the text behind it.
+                    MarkCrystalBarcode(crystal, item.Name);
                     break;
                 case "Line":
                     item.Kind = "Line";

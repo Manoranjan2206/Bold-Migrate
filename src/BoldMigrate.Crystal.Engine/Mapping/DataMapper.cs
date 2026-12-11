@@ -1414,12 +1414,20 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
             XmlDataFile data = XmlDataFile.Read(target.DataFile);
             if (data == null)
             {
-                string found = XmlDataFile.Find(_ctx.DataFolders, _tableNames);
+                string found = XmlDataFile.Find(_ctx.DataFolders, _tableNames, out XmlDataFile.Match match);
                 if (found != null)
                 {
+                    // A partly covering document is still this report's data set: an export regularly writes no
+                    // element for a table that was empty. Say which tables it did not supply, so an empty region on
+                    // the page is explained rather than discovered.
+                    string covers = match == null || match.IsComplete
+                        ? ", the data set beside the report with an element for each of its tables"
+                        : ", the data set beside the report, which covers " + match.Covered + " of its " + match.Total +
+                          " tables and has no element for " + string.Join(", ", match.Missing) +
+                          " (a table with no rows is written out of such a document): those tables read empty";
                     target.ConnectString = found;
                     target.Relocation = Path.GetFileName(stored) + " is not at " + stored + " (where the report was designed) on this machine; the RDL reads " + found +
-                                        ", the data set beside the report with an element for each of its tables, which must be where the report runs";
+                                        covers + ", which must be where the report runs";
                     target.DataFile = found;
                     data = XmlDataFile.Read(found);
                 }

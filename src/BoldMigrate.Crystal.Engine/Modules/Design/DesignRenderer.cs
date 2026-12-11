@@ -161,10 +161,33 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Design
                 }
             }
             DrawBorders(g, item, bounds, openTop, openBottom);
+            if (item.Kind == "Barcode")
+            {
+                // Both sides draw a barcode the same way: what Crystal shows depends on a commercial font being
+                // installed, and what Bold Reports shows is drawn by the barcode item, so comparing either one's
+                // glyphs would measure the font rather than the conversion.
+                DrawBars(g, bounds);
+                return;
+            }
             string text = item.Bound ? "«" + item.Name + "»" : item.Text;
             if (!string.IsNullOrEmpty(text) && item.Kind != "Box")
             {
                 DrawText(g, item, bounds, text);
+            }
+        }
+
+        /// <summary>A barcode, drawn schematically as evenly spaced bars filling the item.</summary>
+        static void DrawBars(Graphics g, Rectangle bounds)
+        {
+            if (bounds.Width <= 2 || bounds.Height <= 2)
+            {
+                return;
+            }
+            int step = Math.Max(2, bounds.Width / 24);
+            int bar = Math.Max(1, step / 2);
+            for (int x = bounds.Left + 1; x + bar <= bounds.Right - 1; x += step)
+            {
+                g.FillRectangle(Brushes.Black, new Rectangle(x, bounds.Top + 1, bar, Math.Max(1, bounds.Height - 2)));
             }
         }
 

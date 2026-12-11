@@ -29,7 +29,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
             switch (kind)
             {
                 case "Field":
-                    slot.Items.Add(MapField(item, slot));
+                    slot.Items.Add(BarcodeOrOriginal(item, slot, MapField(item, slot)));
                     if (_symbol != null)
                     {
                         slot.Items.Add(_symbol);
@@ -38,7 +38,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
                     break;
                 case "Text":
                 case "FieldHeading":
-                    slot.Items.Add(MapText(item, slot));
+                    slot.Items.Add(BarcodeOrOriginal(item, slot, MapText(item, slot)));
                     break;
                 case "Line":
                     MapLine(item, slot, bodySlots);

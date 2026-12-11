@@ -137,6 +137,14 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Data
             var schema = new StringBuilder("Table,Column,Type\r\n");
             var map = new StringBuilder("Report,Alias,Kind,File,Schema,Name,Command\r\n");
             int fromFolder = 0, dummy = 0;
+
+            // One XML data set supplies every table that needs it, chosen for the report as a whole. Picking per
+            // table would mix rows from different exports that happen to share the ERP's table names.
+            var dataFolderList = dataFolders as IList<string> ?? dataFolders?.ToList() ?? new List<string>();
+            var wanted = tables.Where(t => t.Kind.Equals("Table", StringComparison.OrdinalIgnoreCase))
+                               .Select(t => t.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            string xmlDocument = wanted.Count == 0 ? null : XmlRows.ChooseDocument(dataFolderList, wanted);
+
             foreach (IGrouping<string, PreviewTable> group in tables.GroupBy(t => t.File, StringComparer.OrdinalIgnoreCase))
             {
                 // Every alias of a table reads the same file: its columns are the union of what each one uses.
@@ -149,9 +157,39 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Data
                     }
                 }
                 PreviewTable first = group.First();
-                string source = dataFolders.Select(d => Path.Combine(d, first.Name + ".csv")).FirstOrDefault(System.IO.File.Exists);
+                string source = dataFolderList.Select(d => Path.Combine(d, first.Name + ".csv")).FirstOrDefault(System.IO.File.Exists);
                 string target = Path.Combine(folder, group.Key + ".csv");
-                if (source != null && first.Kind.Equals("Table", StringComparison.OrdinalIgnoreCase))
+                bool isTable = first.Kind.Equals("Table", StringComparison.OrdinalIgnoreCase);
+
+                // A customer's own data usually arrives as the XML data set their system exports, not as a CSV per
+                // table. Read the rows out of it when there is no CSV for this table.
+                bool useXml = source == null && isTable && xmlDocument != null;
+                string fromXml = !useXml ? null
+                    : XmlRows.TryWriteCsv(xmlDocument, first.Name, columns.Select(c => c.Name).ToList(), target);
+
+                if (fromXml == null && useXml)
+                {
+                    // The report's data set has no rows for this table. That is the table being empty, not the data
+                    // being absent: an export writes no element for a table that had nothing in it. Dummy rows here
+                    // would put records on the page that Crystal leaves blank, and would make the two previews
+                    // incomparable for no reason.
+                    XmlRows.WriteEmpty(columns.Select(c => c.Name).ToList(), target);
+                    fromXml = xmlDocument;
+                }
+
+                if (fromXml != null)
+                {
+                    foreach (PreviewColumn c in columns)
+                    {
+                        schema.Append(Csv.Field(group.Key) + "," + Csv.Field(c.Name) + "," + Csv.Field(c.SqlType) + "\r\n");
+                    }
+                    foreach (PreviewTable t in group)
+                    {
+                        t.FromDataFolder = true;
+                    }
+                    fromFolder++;
+                }
+                else if (source != null && isTable)
                 {
                     System.IO.File.Copy(source, target, true);
                     // The data folder's own column types win (its _schema.csv), else the report's field types.

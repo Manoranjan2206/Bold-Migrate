@@ -23,6 +23,13 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
         public bool IsSubreport;
 
         /// <summary>
+        /// Set when the report emits a Bold Reports barcode item. The destination server must have the
+        /// BoldReports.CRI.Barcode extension registered in its ReportExtensions.config for such a report to render,
+        /// so the converter warns about it rather than letting the operator discover it at run time.
+        /// </summary>
+        public bool UsesBarcodeItem;
+
+        /// <summary>
         /// Where a data file (Excel workbook, Access database, XML document) is looked for when it is not at the path the
         /// report stores: the .rpt's own folder first, then the data folders of the settings. Null: none.
         /// </summary>

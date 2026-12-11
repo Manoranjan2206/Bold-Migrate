@@ -225,6 +225,28 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Formula
         /// <paramref name="reportVariables"/> are the report-level variables (name, VB type) the function uses.
         /// </summary>
         /// <exception cref="FormulaNotTranslatableException">This is the shared empty context, which has no report to hold code.</exception>
+        /// <summary>
+        /// The VB source of a function already registered in the report code, or null. The barcode mapping reads the
+        /// generator formula's own source to recover the value it encodes.
+        /// </summary>
+        public string CodeFunctionSource(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
+            foreach (string function in _codeFunctions)
+            {
+                if (System.Text.RegularExpressions.Regex.IsMatch(
+                        function, @"\bFunction\s+" + System.Text.RegularExpressions.Regex.Escape(name) + @"\s*\("))
+                {
+                    return function;
+                }
+            }
+            return null;
+        }
+
         public string RegisterCodeFunction(string name, Func<string, string> source, IEnumerable<KeyValuePair<string, string>> reportVariables)
         {
             if (source == null)
