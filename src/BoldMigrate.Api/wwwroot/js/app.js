@@ -172,6 +172,7 @@ async function selectMigrationType(mode, focusTab = true) {
 
   if (chooser) chooser.style.display = "none";
   if (activeShell) activeShell.style.display = "block";
+  setHubChrome(false);
   if (subheader) subheader.style.display = "block";
   if (viewport) viewport.classList.remove("is-home");
   if (rail) rail.style.display = mode === "scan" ? "none" : "inline-flex";
@@ -201,6 +202,14 @@ async function resumeConfiguredRun() {
   }
 }
 
+/// On the hub, "+ New Run" competed with the six workflow cards for the same decision — and the
+/// cards are the answer, since a run is created the moment one is picked. It belongs inside a run,
+/// where starting over is a real and separate choice.
+function setHubChrome(isHub) {
+  const freshRun = document.getElementById("btn-fresh-run");
+  if (freshRun) freshRun.style.display = isHub ? "none" : "";
+}
+
 function showMigrationModeChooser(poll = null) {
   sourceModeSelected = false;
   const chooser = document.getElementById("s1-mode-chooser");
@@ -217,6 +226,7 @@ function showMigrationModeChooser(poll = null) {
   if (subheader) subheader.style.display = "none";
   if (viewport) viewport.classList.add("is-home");
   if (rail) rail.style.display = "none";
+  setHubChrome(true);
 
   const resumeBanner = document.getElementById("s1-resume-banner");
   if (resumeBanner) {
@@ -623,7 +633,7 @@ function bindStudioChrome() {
     const openSetEl = ev.target.closest("[data-open-settings]");
     if (openSetEl && typeof openSettingsModal === "function") {
       closeTopbarMenus();
-      openSettingsModal(openSetEl.dataset.openSettings || "tuning");
+      openSettingsModal(openSetEl.dataset.openSettings || undefined);
       return;
     }
     const stepEl = ev.target.closest("[data-step-nav]");
@@ -1340,6 +1350,8 @@ function clearFieldError(inputOrId) {
   const el = typeof inputOrId === "string" ? document.getElementById(inputOrId) : inputOrId;
   if (!el) return;
   el.classList.remove("is-invalid");
+  el.removeAttribute("aria-invalid");
+  el.removeAttribute("aria-describedby");
   const next = el.nextElementSibling;
   if (next && next.classList.contains("field-error-msg")) {
     next.remove();
@@ -1361,6 +1373,15 @@ function validateRequiredInput(inputOrId, message) {
     errEl.className = "field-error-msg";
     el.insertAdjacentElement("afterend", errEl);
   }
+
+  // role="alert" announces the message when it appears; aria-invalid + aria-describedby tie it to
+  // the field, so moving focus there reads the error rather than just the label.
+  if (!errEl.id) {
+    errEl.id = (el.id || `field-${Math.random().toString(36).slice(2, 8)}`) + "-error";
+  }
+  errEl.setAttribute("role", "alert");
+  el.setAttribute("aria-invalid", "true");
+  el.setAttribute("aria-describedby", errEl.id);
   errEl.innerText = message || "This field is required.";
 
   if (!el.dataset.valBound) {
@@ -1535,21 +1556,38 @@ function showToast(msg, isError = false) {
 
   const toast = document.createElement("div");
   toast.className = "bm-toast" + (isError ? " is-error" : "");
-  toast.innerText = String(msg);
+
+  const text = document.createElement("span");
+  text.className = "bm-toast-text";
+  text.innerText = String(msg);
+  toast.appendChild(text);
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "bm-toast-close";
+  closeBtn.setAttribute("aria-label", "Dismiss message");
+  closeBtn.innerText = "\u00D7";
+  toast.appendChild(closeBtn);
+
   host.appendChild(toast);
 
   // Let the element land before transitioning, so the entry animation actually runs.
   requestAnimationFrame(() => toast.classList.add("is-visible"));
 
-  const life = isError ? 7000 : 3800;
   const remove = () => {
     toast.classList.remove("is-visible");
     setTimeout(() => toast.remove(), 260);
   };
+  closeBtn.addEventListener("click", remove);
 
+  // An error used to delete itself after 7 seconds whether or not it had been read, which is the
+  // only record an operator gets of a failed connection or a failed upload — and WCAG 2.2.1 asks
+  // for a way to turn that time limit off. Errors now wait to be dismissed; successes still pass.
   // Each toast owns its own timer, so a second message no longer inherits the first one's
-  // countdown and vanish early.
-  setTimeout(remove, life);
+  // countdown and vanishes early.
+  if (!isError) {
+    setTimeout(remove, 3800);
+  }
 
   while (host.childElementCount > 4) host.firstElementChild?.remove();
 }

@@ -52,7 +52,7 @@
   --br-text: #0F172A;
   --br-text-secondary: #475569;
   --br-text-muted: #64748B;
-  --br-text-subtle: #94A3B8;
+  --br-text-subtle: #5B6678; /* Must stay >= 4.5:1 on --br-surface: it carries table headers. */
   --br-text-inverse: #FFFFFF;
   --br-text-on-dark: #E2E8F0;
   --br-text-on-dark-muted: #94A3B8;

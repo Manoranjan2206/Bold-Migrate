@@ -25,7 +25,10 @@ let folderBrowserCurrentPath = "";
 let folderBrowserParentPath = null;
 let folderBrowserTargetInputId = "lf-report-folder";
 
-function openSettingsModal(tab = "tuning") {
+/// The studio rail lists Quick .RDL Scanner first, but opening it with no explicit tab landed on
+/// "Engine & Upload Tuning" — the fifth of nine — so the highlighted item never matched where the
+/// eye starts. The default is now the first item in the rail.
+function openSettingsModal(tab = STUDIO_VALID_TABS[0]) {
   const overlay = document.getElementById("modal-settings-utilities");
   if (!overlay) return;
   overlay.style.display = "flex";
@@ -37,8 +40,8 @@ function closeSettingsModal() {
   if (overlay) overlay.style.display = "none";
 }
 
-function setSettingsTab(tab = "tuning", btnEl = null) {
-  const activeTab = STUDIO_VALID_TABS.includes(tab) ? tab : "tuning";
+function setSettingsTab(tab = STUDIO_VALID_TABS[0], btnEl = null) {
+  const activeTab = STUDIO_VALID_TABS.includes(tab) ? tab : STUDIO_VALID_TABS[0];
 
   STUDIO_VALID_TABS.forEach(t => {
     const pane = document.getElementById(`stab-${t}`);
@@ -48,7 +51,14 @@ function setSettingsTab(tab = "tuning", btnEl = null) {
   const tabBar = document.getElementById("settings-modal-tabs");
   if (tabBar) {
     tabBar.querySelectorAll("button[data-stab]").forEach(btn => {
-      btn.classList.toggle("active", btn === btnEl || btn.dataset.stab === activeTab);
+      const isActive = btn === btnEl || btn.dataset.stab === activeTab;
+      btn.classList.toggle("active", isActive);
+      // Without this the rail's selected section was conveyed by colour alone.
+      if (isActive) {
+        btn.setAttribute("aria-current", "true");
+      } else {
+        btn.removeAttribute("aria-current");
+      }
     });
   }
 

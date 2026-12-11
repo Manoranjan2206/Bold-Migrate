@@ -323,7 +323,12 @@ public class MigrationSettings
 
     /// <summary>
     /// Optional allowlisted parent directories for Local Folder Migration.
-    /// When empty, relative traversal segments are still rejected.
+    ///
+    /// When empty, the folder browser and local-folder import still reject relative traversal
+    /// segments, UNC and device paths, and operating system directories (the Windows and Program
+    /// Files trees; /etc, /proc, /sys, /dev, /boot and /root) — see
+    /// <see cref="Common.LocalFolderGuard"/>. Setting a root here narrows that further to exactly
+    /// the directories named, and an explicit root also overrides the operating-system deny list.
     /// </summary>
     public string[] AllowedLocalFolderRoots { get; set; } = [];
 

@@ -42,9 +42,18 @@ public sealed class SecurityMiddleware
             }
         }
 
-        if (isApi && IsMutatingMethod(context.Request.Method) && !IsCsrfExempt(path))
+        if (isApi && IsMutatingMethod(context.Request.Method))
         {
-            if (!ValidateCsrf(context.Request, csrfToken))
+            // The Bold Reports viewer/designer widgets POST without the console's custom header, so
+            // they cannot be asked for the token. They are NOT exempt from everything: they still
+            // have to prove the request came from this origin. Skipping the whole check — which is
+            // what this used to do — left designer saves reachable from any page in the operator's
+            // browser that could guess a run id.
+            var ok = IsCsrfExempt(path)
+                ? IsSameOriginRequest(context.Request, trustSecFetchAlone: true)
+                : ValidateCsrf(context.Request, csrfToken);
+
+            if (!ok)
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsJsonAsync(new { message = "Forbidden: CSRF token validation failed." });
@@ -93,6 +102,14 @@ public sealed class SecurityMiddleware
         response.Headers.TryAdd("X-Frame-Options", "SAMEORIGIN");
         response.Headers.TryAdd("Referrer-Policy", "no-referrer");
         response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+
+        // Only meaningful on an HTTPS response, and only set there: sending HSTS over plain HTTP is
+        // ignored by browsers, and pinning a loopback host to HTTPS would lock an operator out of
+        // their own console.
+        if (response.HttpContext.Request.IsHttps)
+        {
+            response.Headers.TryAdd("Strict-Transport-Security", "max-age=31536000");
+        }
         response.Headers.TryAdd("Content-Security-Policy", BuildContentSecurityPolicy(ResolveDestinationOrigin()));
     }
 
@@ -128,6 +145,14 @@ public sealed class SecurityMiddleware
         return token;
     }
 
+    /// <summary>
+    /// Reads the API access token from a header only.
+    ///
+    /// An <c>?access_token=</c> query parameter used to be accepted as well. A secret in a query
+    /// string is written to every proxy, gateway and server access log on the path — which is the
+    /// exact reasoning ADR-005 gives for putting the Gemini key in a header rather than <c>?key=</c>.
+    /// The same rule has to apply to this product's own token.
+    /// </summary>
     private static bool IsAuthorizedByApiToken(HttpRequest request, string expectedToken)
     {
         var provided = string.Empty;
@@ -142,10 +167,6 @@ public sealed class SecurityMiddleware
         else if (request.Headers.TryGetValue("X-Api-Key", out var apiKey))
         {
             provided = apiKey.ToString().Trim();
-        }
-        else if (request.Query.TryGetValue("access_token", out var qToken))
-        {
-            provided = qToken.ToString().Trim();
         }
 
         if (string.IsNullOrEmpty(provided))
@@ -170,6 +191,53 @@ public sealed class SecurityMiddleware
                path.StartsWith("/api/localreportdesigner/", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// True when the request demonstrably came from this origin, or carries no browser-origin
+    /// signal at all (a non-browser integration client). Browsers always send one of
+    /// <c>Sec-Fetch-Site</c> or <c>Origin</c> on a cross-site mutating request, so this is what
+    /// stands between a page on another origin and an endpoint that cannot carry the CSRF header.
+    ///
+    /// <paramref name="trustSecFetchAlone"/> decides the one case the two callers disagree on: a
+    /// request asserting <c>Sec-Fetch-Site: same-origin</c> with no <c>Origin</c> header. For the
+    /// viewer/designer endpoints that is the only proof available and the browser sets it, so it is
+    /// accepted. For every other endpoint the CSRF header is available and expected, so an absent
+    /// token still fails — this check only ever narrows that path, never widens it.
+    /// </summary>
+    private static bool IsSameOriginRequest(HttpRequest request, bool trustSecFetchAlone)
+    {
+        var hasOrigin = request.Headers.TryGetValue("Origin", out var originHeader) && !string.IsNullOrWhiteSpace(originHeader);
+        var hasSecFetch = request.Headers.TryGetValue("Sec-Fetch-Site", out var secFetch) && !string.IsNullOrWhiteSpace(secFetch);
+
+        if (!hasOrigin && !hasSecFetch)
+        {
+            return true;
+        }
+
+        if (hasSecFetch)
+        {
+            var site = secFetch.ToString();
+            if (string.Equals(site, "cross-site", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(site, "same-site", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        if (hasOrigin)
+        {
+            if (!Uri.TryCreate(originHeader.ToString(), UriKind.Absolute, out var originUri))
+            {
+                return false;
+            }
+
+            var hostMatch = string.Equals(originUri.Host, request.Host.Host, StringComparison.OrdinalIgnoreCase);
+            var portMatch = originUri.Port == (request.Host.Port ?? (request.IsHttps ? 443 : 80));
+            return hostMatch && portMatch;
+        }
+
+        return trustSecFetchAlone;
+    }
+
     private static bool ValidateCsrf(HttpRequest request, string expectedCookieToken)
     {
         if (request.Headers.TryGetValue(CsrfHeaderName, out var headerVal))
@@ -185,28 +253,9 @@ public sealed class SecurityMiddleware
             return false;
         }
 
-        // Allow non-browser / integration API clients (no Origin and no browser Sec-Fetch-Site)
-        var hasOrigin = request.Headers.TryGetValue("Origin", out var originHeader) && !string.IsNullOrWhiteSpace(originHeader);
-        var hasSecFetch = request.Headers.TryGetValue("Sec-Fetch-Site", out var secFetch) && !string.IsNullOrWhiteSpace(secFetch);
-
-        if (!hasOrigin && !hasSecFetch)
-        {
-            return true;
-        }
-
-        // Reject cross-site browser requests missing X-BoldMigrate-Csrf
-        if (hasSecFetch && string.Equals(secFetch.ToString(), "cross-site", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        if (hasOrigin && Uri.TryCreate(originHeader.ToString(), UriKind.Absolute, out var originUri))
-        {
-            var hostMatch = string.Equals(originUri.Host, request.Host.Host, StringComparison.OrdinalIgnoreCase);
-            var portMatch = (originUri.Port == (request.Host.Port ?? (request.IsHttps ? 443 : 80)));
-            return hostMatch && portMatch;
-        }
-
-        return false;
+        // No token header: allow non-browser / integration API clients, which send neither Origin
+        // nor Sec-Fetch-Site, and reject anything a browser sent from somewhere else. Unchanged
+        // from before — a same-origin assertion alone was not enough here and still is not.
+        return IsSameOriginRequest(request, trustSecFetchAlone: false);
     }
 }

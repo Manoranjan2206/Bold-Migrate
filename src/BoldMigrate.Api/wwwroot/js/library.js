@@ -833,6 +833,20 @@ function selectAllCleanAndAutoFix() {
   selectAllReady();
 }
 
+/// Disables an action that has nothing to act on, and says why on hover and to a screen reader.
+function setActionEnabled(buttonId, enabled, disabledReason) {
+  const btn = document.getElementById(buttonId);
+  if (!btn) return;
+  btn.disabled = !enabled;
+  if (enabled) {
+    btn.removeAttribute("title");
+    btn.removeAttribute("aria-disabled");
+  } else {
+    btn.title = disabledReason;
+    btn.setAttribute("aria-disabled", "true");
+  }
+}
+
 function updateSelectedCountUI() {
   const count = selectedReportIds.size;
   const total = reportsCache.length;
@@ -868,9 +882,10 @@ function updateSelectedCountUI() {
   const delModalTotal = document.getElementById("del-modal-total-count");
   if (delModalTotal) delModalTotal.innerText = total;
 
+  const eligible = reportsCache.filter(r => r.bucket === "Clean" || r.bucket === "AutoFixed").length;
+
   const selectCleanBtn = document.getElementById("btn-select-clean-text");
   if (selectCleanBtn) {
-    const eligible = reportsCache.filter(r => r.bucket === "Clean" || r.bucket === "AutoFixed").length;
     selectCleanBtn.innerText = `Select Ready (${eligible})`;
   }
 
@@ -880,6 +895,20 @@ function updateSelectedCountUI() {
       ? `Validate Selected (${count})`
       : (total > 0 ? `Validate All (${total})` : "Validate All Reports");
   }
+
+  // Every action here needs reports to act on. With an empty catalog they all stayed enabled, and
+  // "Validate All Reports" on zero reports started a real render-validation job that reported
+  // "Validated 0 of 0" behind a progress bar stuck at 50% for about ten seconds before clearing
+  // itself without a word. An action that cannot do anything should say so before it is pressed.
+  setActionEnabled("btn-run-render-validation", total > 0, "Discover or import reports in Step 1 first");
+  setActionEnabled("btn-verify-links", total > 0, "Discover or import reports in Step 1 first");
+  setActionEnabled("btn-recheck-estate", total > 0, "Discover or import reports in Step 1 first");
+  setActionEnabled("btn-reset-validation", total > 0, "Discover or import reports in Step 1 first");
+  setActionEnabled("btn-bulk-approve", count > 0, "Select at least one report to approve");
+  setActionEnabled("btn-select-clean", eligible > 0, "No reports are ready to select yet");
+
+  const masterCbEl = document.getElementById("lib-select-all");
+  if (masterCbEl) masterCbEl.disabled = selectable.length === 0;
 
   // Proving re-converts with the full evidence set, which only Crystal produces.
   const proveBtn = document.getElementById("btn-prove-selected");

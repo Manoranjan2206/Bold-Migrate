@@ -1,8 +1,8 @@
 namespace BoldMigrate.Core.Common;
 
 /// <summary>
-/// Validates local source/log directory paths against path-traversal, UNC/device paths,
-/// and optional <see cref="Configuration.MigrationSettings.AllowedLocalFolderRoots"/>.
+/// Validates local source/log directory paths against path-traversal, UNC/device paths, operating
+/// system directories, and optional <see cref="Configuration.MigrationSettings.AllowedLocalFolderRoots"/>.
 /// </summary>
 public static class LocalFolderGuard
 {
@@ -66,10 +66,69 @@ public static class LocalFolderGuard
                     throw new UnauthorizedAccessException(
                         $"Path '{full}' for {paramName} is outside BoldReportsMigrate:AllowedLocalFolderRoots.");
                 }
+
+                // An explicitly configured root is the operator saying "this one", so it wins over
+                // the operating-system deny list below.
+                return full;
             }
         }
 
+        if (IsOperatingSystemPath(fullNormalized))
+        {
+            throw new UnauthorizedAccessException(
+                $"Path '{full}' for {paramName} is an operating system directory and cannot be browsed or imported. " +
+                "Add it to BoldReportsMigrate:AllowedLocalFolderRoots if that is genuinely where your reports live.");
+        }
+
         return full;
+    }
+
+    /// <summary>
+    /// Operating system directories that never hold a report estate.
+    ///
+    /// With no <c>AllowedLocalFolderRoots</c> configured — which is the shipped default — the folder
+    /// browser and local-folder import would happily enumerate <c>C:\Windows\System32</c> or
+    /// <c>/etc</c>. Nothing is gained by allowing it: an operator picking a source folder is
+    /// pointing at their own reports, not at the OS. Restricting the default to "anywhere except
+    /// the system" keeps the folder picker usable while closing host reconnaissance.
+    /// </summary>
+    private static bool IsOperatingSystemPath(string fullNormalized)
+    {
+        foreach (var denied in DeniedRoots())
+        {
+            if (string.IsNullOrWhiteSpace(denied)) continue;
+
+            var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            var normalizedDenied = Path.TrimEndingDirectorySeparator(Path.GetFullPath(denied));
+
+            if (fullNormalized.Equals(normalizedDenied, comparison) ||
+                fullNormalized.StartsWith(normalizedDenied + Path.DirectorySeparatorChar, comparison))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static IEnumerable<string> DeniedRoots()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            yield return Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            yield return Environment.GetFolderPath(Environment.SpecialFolder.System);
+            yield return Environment.GetFolderPath(Environment.SpecialFolder.SystemX86);
+            yield return Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            yield return Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            yield break;
+        }
+
+        yield return "/proc";
+        yield return "/sys";
+        yield return "/dev";
+        yield return "/etc";
+        yield return "/boot";
+        yield return "/root";
     }
 
     public static bool TryValidateFolderPath(
