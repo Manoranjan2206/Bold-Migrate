@@ -93,6 +93,29 @@ public static class AiRestructurePrompt
             ? "- Never touch a DataSource, ConnectionProperties, ConnectString, or DataSourceName. You MAY use setQuery (on a DataSet Name) and setFields ONLY to fix a broken SQL CommandText or mismatched Fields list while preserving the original query's intent and read-only SELECT semantics (no INSERT/UPDATE/DELETE/DROP/ALTER)."
             : "- Never change a query, a data source or a connection string. Edits that do (including setQuery/setFields) are rejected.";
 
+        // What Bold Reports itself offers and where it differs from SSRS. Without this the model proposes SSRS-only
+        // constructs that render as an error, or "tidies away" the very items and properties the converter wrote.
+        var productNotes = """
+
+        Bold Reports specifics (this is the renderer, not SSRS — these matter):
+        - Custom report items are real items, not unsupported extensions. <CustomReportItem><Type>barcode</Type>
+          is the 1D barcode and matrixbarcode the 2D one, both from BoldReports.CRI.Barcode, configured through
+          CustomProperties: BarcodeValue (an expression, "=" and all), BarcodeType, DisplayBarcodeText. BarcodeType
+          is one of UPCBARCODE, EAN-13, EAN-8, CODE11, CODE39, CODE39EXTENDED, CODE39 MOD 43, CODABAR, CODE93,
+          INTERLEAVED 2 OF 5, STANDARD 2 OF 5, CODE128, CODE128A, CODE128B, CODE128C, PHARMACODE, GS1-128 for
+          barcode, and QRBARCODE, PDF417, DATAMATRIX for matrixbarcode. Never replace one of these with an image,
+          a textbox, or a barcode font: the font is what Bold Reports replaces, not what it needs.
+        - Leave every CustomProperty whose Name begins with "RptToRdl." exactly as it is. The converter writes them
+          and the fidelity comparison reads them; they are not stray metadata to tidy up, and removing one loses
+          evidence rather than fixing anything.
+        - Measured engine limits, found against real reports — work around them, do not propose an edit that relies
+          on them being fixed: a long TablixMember/Visibility/Hidden expression containing Mid() fails to render,
+          reporting a field the report does not define, because the engine decomposes the expression into a
+          synthetic field. Removing the Mid() calls is what fixes it; wrapping the same slicing in the Code block
+          or rewriting it as Right(Left(...)) does not. Prefer a simpler visibility condition, or move the slicing
+          into the dataset.
+        """;
+
         var layoutGuidance = singleImageLayoutAudit
             ? "\n- Single-image synthetic layout audit mode: the attached Bold Reports render uses synthetic dummy data to protect production privacy. Focus exclusively on layout overlaps, clipped headers/columns, horizontal page overflows, broken charts, borders, alignment, and #Error indicators — never treat synthetic text values as data bugs."
             : string.Empty;
@@ -148,8 +171,29 @@ public static class AiRestructurePrompt
           list it under unresolved with a one-sentence reason instead of fabricating something wrong.
         - If earlier attempt errors are listed below, fix the root cause of those failures; do not
           repeat an edit that already failed verification.{layoutGuidance}
+        {productNotes}{ConverterNotes(sourceKind)}
         """;
     }
+
+    /// <summary>
+    /// What the converter for this source already did, so the model reads a deliberate construct as deliberate.
+    /// A report that came through a converter is not hand-written RDL, and the difference is worth stating.
+    /// </summary>
+    public static string ConverterNotes(SourceKind kind) => kind is SourceKind.CrystalFolder or SourceKind.CrystalUpload
+        ? """
+
+        This report was converted from Crystal, which changes what an odd-looking construct means:
+        - A field drawn in a barcode font, or through the IDAutomation Native Barcode Generator, has already become
+          a barcode item holding the value the generator encoded. Do not undo that.
+        - A box or line that Crystal drew across several sections is one piece per section, each carrying
+          RptToRdl.Continues to say which sides go on into the next piece. They are not duplicates to merge.
+        - A vertical rule running from the page header to the page footer is drawn as a line in the page header and
+          on the background images of the rows below it. That is deliberate: a line item across a band's items makes
+          Bold Reports push them down.
+        - Crystal formulas are compiled into the Code block as Formula_<name> functions, called with the fields the
+          formula reads. Keep setCode edits additive; dropping one of those functions breaks every item that calls it.
+        """
+        : string.Empty;
 
     public static string SourceName(SourceKind kind) => kind switch
     {

@@ -981,7 +981,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
                     "line from the page header to the page footer: its part in the page header is a line, and in each row below it and in the page footer " +
                     "it is drawn on their background images; it stops at the last row where Crystal draws it on down to the page footer");
             }
-            else if (end == slot || slot.BodyOrder < 0 || end.BodyOrder <= slot.BodyOrder)
+            else if (Spanned(slot, end, bodySlots) == null)
             {
                 double b = extend ? slot.Height : bottom;
                 if (end != slot)
@@ -996,9 +996,17 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
             }
             else
             {
-                item.Take("EndSectionName", "spans to that section");
+                if (slot.BodyOrder < 0)
+                {
+                    item.Approx("EndSectionName", "Line",
+                                "line from a page section down to that section: the page section's part of it is drawn on every page");
+                }
+                else
+                {
+                    item.Take("EndSectionName", "spans to that section");
+                }
                 // A line through several sections becomes one segment per section; adjacent rows join up as in Crystal.
-                foreach (SectionSlot s in bodySlots.Where(s => s.BodyOrder >= slot.BodyOrder && s.BodyOrder <= end.BodyOrder))
+                foreach (SectionSlot s in Spanned(slot, end, bodySlots))
                 {
                     double t = s == slot ? top : 0;
                     double b = s == end ? (extend ? s.Height : bottom) : s.Height;
@@ -1020,6 +1028,32 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
             }
         }
 
+        /// <summary>
+        /// The sections a box or line is drawn across, first to last, or null when it is drawn in its own section
+        /// only. A drawing that starts in a page header or footer is not in the body's running order, so it used to
+        /// stop where it started; it now carries on through the body sections down to the one it ends in, which is
+        /// what Crystal shows. The page section's own part is still drawn once per page, so the caller records that.
+        /// </summary>
+        static List<SectionSlot> Spanned(SectionSlot slot, SectionSlot end, IReadOnlyList<SectionSlot> bodySlots)
+        {
+            if (end == slot)
+            {
+                return null;
+            }
+            if (slot.BodyOrder < 0)
+            {
+                if (end.BodyOrder < 0)
+                {
+                    return null;
+                }
+                var sections = new List<SectionSlot> { slot };
+                sections.AddRange(bodySlots.Where(s => s.BodyOrder >= 0 && s.BodyOrder <= end.BodyOrder));
+                return sections;
+            }
+            return end.BodyOrder <= slot.BodyOrder ? null
+                : bodySlots.Where(s => s.BodyOrder >= slot.BodyOrder && s.BodyOrder <= end.BodyOrder).ToList();
+        }
+
         void MapBox(CNode item, SectionSlot slot, IReadOnlyList<SectionSlot> bodySlots)
         {
             string baseName = item.Name;
@@ -1034,7 +1068,9 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
             string color = R.Color(item.Take("LineColor", "Style/Border/Color")) ?? "Black";
             string fill = R.Color(item.Take("FillColor", "Style/BackgroundColor"));
             bool extend = item.TakeBool("EnableExtendToBottomOfSection", "Height (to the section bottom)");
-            string endSection = item.Take("EndSectionName", "spans to that section");
+            // Recorded below with how the box is drawn (a ledger value keeps the status it is first recorded with),
+            // so that a box drawn in its first section only is not recorded as having spanned.
+            string endSection = item.Peek("EndSectionName");
             double corner = Math.Max(item.PeekNumber("CornerEllipseHeight") ?? 0, item.PeekNumber("CornerEllipseWidth") ?? 0);
             if (corner > 0)
             {
@@ -1073,18 +1109,32 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
 
             var boxes = new List<(SectionSlot slot, XElement box)>();
             SectionSlot end = endSection == null ? slot : bodySlots.FirstOrDefault(s => s.Name == endSection) ?? slot;
-            if (end == slot || slot.BodyOrder < 0 || end.BodyOrder <= slot.BodyOrder)
+            List<SectionSlot> spanned = Spanned(slot, end, bodySlots);
+            if (spanned == null)
             {
                 if (end != slot)
                 {
                     item.Approx("EndSectionName", "Rectangle", "box drawn within its first section only");
+                }
+                else
+                {
+                    item.Take("EndSectionName", "spans to that section");
                 }
                 double b = extend ? slot.Height : bottom;
                 boxes.Add((slot, Box(_ctx.Names.Unique(baseName, "Box"), top, Math.Max(0, b - top), true, true)));
             }
             else
             {
-                foreach (SectionSlot s in bodySlots.Where(s => s.BodyOrder >= slot.BodyOrder && s.BodyOrder <= end.BodyOrder))
+                if (slot.BodyOrder < 0)
+                {
+                    item.Approx("EndSectionName", "Rectangle",
+                                "box from a page section down to that section: the page section's part of it is drawn on every page");
+                }
+                else
+                {
+                    item.Take("EndSectionName", "spans to that section");
+                }
+                foreach (SectionSlot s in spanned)
                 {
                     double t = s == slot ? top : 0;
                     double b = s == end ? (extend ? s.Height : bottom) : s.Height;

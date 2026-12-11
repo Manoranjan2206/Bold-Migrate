@@ -92,6 +92,23 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Model
             return e.HasElements ? null : e.Value;
         }
 
+        /// <summary>
+        /// Records a decision that supersedes one already made for a single value. A ledger value otherwise keeps the
+        /// status it is first recorded with, which is what makes the ledger trustworthy; this is for the few places
+        /// where the mapping legitimately decides again, such as a textbox that is built and then replaced by a
+        /// barcode item. Returns null when the value is not there to restate.
+        /// </summary>
+        public string Restate(string path, MapStatus status, string target, string note)
+        {
+            XElement e = Find(path);
+            if (e == null || e.HasElements)
+            {
+                return null;
+            }
+            _ledger?.Set(e, status, target, note, overwrite: true);
+            return e.Value;
+        }
+
         /// <summary>Records a decision for every value under this node that has none yet.</summary>
         public void Rest(MapStatus status, string target, string note) => _ledger?.SetAll(Element, status, target, note);
 

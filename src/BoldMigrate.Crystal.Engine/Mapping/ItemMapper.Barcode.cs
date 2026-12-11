@@ -53,7 +53,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
                 // The generator's own value cannot be recovered: what the item shows is the encoded string its font
                 // draws as bars, and encoding that again would put the wrong data in the barcode. The textbox keeps
                 // the value the report produced, and the ledger says the barcode itself did not carry over.
-                item.RecordObject("Barcode", MapStatus.Approximated, "Textbox",
+                RecordBarcode(item, MapStatus.Approximated, "Textbox",
                     "a " + kind.BarcodeType + " barcode (" + kind.Evidence +
                     ") whose encoded value cannot be read back from its generator formula: left as text");
                 return mapped;
@@ -69,7 +69,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
             {
                 // Nothing to encode, because the value or the generator's argument did not translate. A barcode item
                 // with no value draws an error where the textbox at least keeps the report loadable and shows why.
-                item.RecordObject("Barcode", MapStatus.Approximated, "Textbox",
+                RecordBarcode(item, MapStatus.Approximated, "Textbox",
                     "a " + kind.BarcodeType + " barcode (" + kind.Evidence + ") whose value did not translate: left as text");
                 return mapped;
             }
@@ -123,9 +123,24 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Mapping
             string how = viaGenerator
                 ? "the value encoded by " + kind.Evidence + " is encoded by the barcode item instead"
                 : "drawn by the barcode item instead of " + kind.Evidence;
-            item.RecordObject("Barcode", MapStatus.Mapped, "CustomReportItem (" + kind.ItemType + ", " + kind.BarcodeType + ")", how);
-            _ctx.UsesBarcodeItem = true;
+            RecordBarcode(item, MapStatus.Mapped, "CustomReportItem (" + kind.ItemType + ", " + kind.BarcodeType + ")", how);
             return barcode;
+        }
+
+        /// <summary>
+        /// Records what became of a barcode. Crystal has no barcode object, so there is no property of its own to
+        /// record this against: the decision is restated on the values the mapping has already written for the
+        /// textbox it built first, which is where a reader of the ledger would look for it.
+        /// </summary>
+        static void RecordBarcode(CNode item, MapStatus status, string target, string note)
+        {
+            if (item.Restate("Kind", status, target, note) == null)
+            {
+                item.Record("Kind", status, target, note);
+            }
+            // The value moved with the item, so where it went is no longer what the textbox mapping recorded.
+            item.Restate("DataSource", status, target, note);
+            item.Restate("DataSourceName", status, target, note);
         }
 
         /// <summary>True when an expression carries no value to encode, however it was written.</summary>
