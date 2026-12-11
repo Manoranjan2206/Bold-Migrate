@@ -32,6 +32,7 @@ logs/
 ## Secrets & runtime state
 .env
 .env.*
+BoldLicense.txt
 *.key
 *.pem
 *.vault

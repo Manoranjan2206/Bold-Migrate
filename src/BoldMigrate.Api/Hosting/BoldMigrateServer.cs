@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text;
+using System.Text.Json;
 using BoldMigrate.Api.Health;
 using BoldMigrate.Api.Middleware;
 using BoldMigrate.Core.Configuration;
@@ -276,6 +278,7 @@ public static class BoldMigrateServer
 
         var app = builder.Build();
 
+        SeedCrystalLicenseFromFile(app, contentRoot);
         await EnsureSchemaAsync(app);
         RegisterDataExtensions();
 
@@ -331,6 +334,63 @@ public static class BoldMigrateServer
             .Addresses.First();
 
         return new Uri(address.EndsWith('/') ? address : address + "/");
+    }
+
+    // Lets an operator drop the Bold Reports license key beside the app instead of typing it into
+    // Step 1 of the SPA. Read once at startup; it never overwrites a key the vault already has (set
+    // through the UI, a previous run's DPAPI vault, or BOLD_LICENSE_KEY), and it is never logged.
+    // Plain text is the whole trimmed file as the key; a JSON object (the same shape the Crystal
+    // worker's .env / BoldLicense.txt accepts) may also set "isOfflineKey".
+    private const string CrystalLicenseFileName = "BoldLicense.txt";
+
+    private static void SeedCrystalLicenseFromFile(WebApplication app, string contentRoot)
+    {
+        var credStore = app.Services.GetRequiredService<ICredentialStore>();
+        if (!string.IsNullOrWhiteSpace(credStore.GetCrystalCredentials()?.LicenseKey)
+            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BOLD_LICENSE_KEY")))
+        {
+            return;
+        }
+
+        string? path = new[] { contentRoot, Directory.GetCurrentDirectory() }
+            .Select(dir => Path.Combine(dir, CrystalLicenseFileName))
+            .FirstOrDefault(File.Exists);
+        if (path == null)
+        {
+            return;
+        }
+
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("BoldMigrate.Licensing");
+        try
+        {
+            string text = File.ReadAllText(path, Encoding.UTF8).TrimStart('\uFEFF').Trim();
+            string? key = text;
+            bool offline = false;
+            if (text.StartsWith("{", StringComparison.Ordinal))
+            {
+                using var doc = JsonDocument.Parse(text);
+                key = doc.RootElement.TryGetProperty("licenseKey", out var k) ? k.GetString() : null;
+                if (doc.RootElement.TryGetProperty("isOfflineKey", out var o) && o.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    offline = o.GetBoolean();
+                }
+            }
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                logger.LogWarning("{File} beside the app has no usable license key; ignoring it.", CrystalLicenseFileName);
+                return;
+            }
+
+            var existing = credStore.GetCrystalCredentials() ?? new CrystalCredentialSet();
+            existing.LicenseKey = key.Trim();
+            existing.IsOfflineKey = offline;
+            credStore.SetCrystalCredentials(existing);
+            logger.LogInformation("Bold Reports license key loaded from {File} beside the app (never logged).", CrystalLicenseFileName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            logger.LogWarning("{File} beside the app could not be read: {Error}", CrystalLicenseFileName, ex.GetType().Name);
+        }
     }
 
     // Bold Reports data extensions for the Step 4 local viewer/designer. SQL Server is built in;
