@@ -783,6 +783,18 @@ button[aria-disabled="true"] {
   box-shadow: none;
 }
 
+/* The master select-all checkbox is disabled with the rest of the toolbar at zero reports; the
+   native control greys itself, but `.check-cell input[type="checkbox"]` still promised a click.
+   That selector outranks a bare `input:disabled`, so this one has to match its shape — the same
+   treatment studio.css already gives the per-row checkboxes. */
+.check-cell input[type="checkbox"]:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .btn-ghost:disabled:hover,
 .btn-sm:disabled:hover,
 .seg-btn:disabled:hover {
