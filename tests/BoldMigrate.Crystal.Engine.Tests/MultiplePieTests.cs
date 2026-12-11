@@ -242,7 +242,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Tests
                 Assert.Equal(0, result.Counts[Model.MapStatus.Unmapped]);
 
                 // Again on the written file, and through Bold Reports' RDL object model (the version-locked
-                // assemblies\BoldReports.WPF.dll): nothing it does not know, no load error.
+                // assemblies\BoldReports-15.1.17\BoldReports.Web.dll): nothing it does not know, no load error.
                 XDocument written = RdlChecks.Check(Rdl(fixture), null, out RdlCheckResult again);
                 Assert.Empty(again.ExpressionFailures);
                 Assert.Null(again.CodeError);
@@ -309,7 +309,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Tests
             AppDomain.CurrentDomain.AssemblyResolve += resolve;
             try
             {
-                Type type = Assembly.LoadFrom(Path.Combine(folder, "BoldReports.WPF.dll")).GetType("BoldReports.RDL.DOM.ReportDefinition", throwOnError: true);
+                Type type = Assembly.LoadFrom(Path.Combine(folder, "BoldReports-15.1.17", "BoldReports.Web.dll")).GetType("BoldReports.RDL.DOM.ReportDefinition", throwOnError: true);
                 var serializer = new XmlSerializer(type, Ns.NamespaceName);
                 var unknown = new List<string>();
                 serializer.UnknownElement += (s, e) => unknown.Add("element " + e.Element.Name + " (line " + e.LineNumber + ")");

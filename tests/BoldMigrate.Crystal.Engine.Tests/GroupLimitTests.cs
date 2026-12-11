@@ -140,7 +140,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Tests
                 string candidate = Path.Combine(folder, new AssemblyName(e.Name).Name + ".dll");
                 return File.Exists(candidate) ? Assembly.LoadFrom(candidate) : null;
             };
-            Type type = Assembly.LoadFrom(Path.Combine(folder, "BoldReports.WPF.dll")).GetType("BoldReports.RDL.DOM.ReportDefinition", throwOnError: true);
+            Type type = Assembly.LoadFrom(Path.Combine(folder, "BoldReports-15.1.17", "BoldReports.Web.dll")).GetType("BoldReports.RDL.DOM.ReportDefinition", throwOnError: true);
             return new XmlSerializer(type, Ns.NamespaceName);
         });
 

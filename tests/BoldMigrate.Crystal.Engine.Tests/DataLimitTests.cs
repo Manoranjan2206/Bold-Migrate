@@ -212,7 +212,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Tests
         }
 
         /// <summary>
-        /// Bold Reports' RDL object model (BoldReports.RDL.DOM.ReportDefinition from assemblies\BoldReports.WPF.dll), loaded
+        /// Bold Reports' RDL object model (BoldReports.RDL.DOM.ReportDefinition, the same 15.1.17 assembly the engine validates with), loaded
         /// here, apart from RdlChecks: its load check keeps the first outcome for the process, and other tests pin the
         /// outcome without the assembly.
         /// </summary>
@@ -233,7 +233,7 @@ namespace BoldReports.Convertor.CrystalReportToSSRS.Tests
                             string candidate = Path.Combine(directory, new AssemblyName(e.Name).Name + ".dll");
                             return File.Exists(candidate) ? Assembly.LoadFrom(candidate) : null;
                         };
-                        Type type = Assembly.LoadFrom(Path.Combine(directory, "BoldReports.WPF.dll")).GetType("BoldReports.RDL.DOM.ReportDefinition", throwOnError: true);
+                        Type type = Assembly.LoadFrom(Path.Combine(directory, "BoldReports-15.1.17", "BoldReports.Web.dll")).GetType("BoldReports.RDL.DOM.ReportDefinition", throwOnError: true);
                         _serializer = new XmlSerializer(type, Ns.NamespaceName);
                     }
                     return _serializer;

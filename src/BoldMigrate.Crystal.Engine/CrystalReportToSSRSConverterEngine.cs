@@ -181,7 +181,8 @@ namespace BoldReports.Convertor.CrystalReportToSSRS
 
         /// <summary>
         /// The Bold Reports RDL object model the written RDL is read back through: the engine's own reference, the
-        /// repository's version-locked assemblies\BoldReports.WPF.dll.
+        /// repository's version-locked assemblies\BoldReports-15.1.17\BoldReports.Web.dll -- the same version
+        /// BoldMigrate.Api ships, so a report confirmed here is confirmed against the engine customers run.
         /// </summary>
         internal static string BoldAssemblyPath => typeof(BoldReports.RDL.DOM.ReportDefinition).Assembly.Location;
 

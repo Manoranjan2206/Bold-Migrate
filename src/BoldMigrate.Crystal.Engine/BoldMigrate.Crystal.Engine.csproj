@@ -22,8 +22,11 @@
     <Reference Include="System.Security" />
     <Reference Include="System.Xml" />
     <Reference Include="System.Web.Extensions" />
-    <Reference Include="BoldReports.WPF">
-      <HintPath>..\BoldMigrate.Crystal.Assemblies\BoldReports.WPF.dll</HintPath>
+    <!-- The Bold Reports RDL object model phase 6 reads the written RDL back through. Version-matched with
+         BoldMigrate.Api (15.1.17) in place of the pinned 5.3460 BoldReports.WPF assembly, so the RDL is confirmed
+         against the engine customers actually run. See that folder's README for why it is a file, not a package. -->
+    <Reference Include="BoldReports.Web">
+      <HintPath>..\BoldMigrate.Crystal.Assemblies\BoldReports-15.1.17\BoldReports.Web.dll</HintPath>
     </Reference>
     <Reference Include="Bold.Licensing">
       <HintPath>..\BoldMigrate.Crystal.Assemblies\Bold.Licensing.dll</HintPath>
