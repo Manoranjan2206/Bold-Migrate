@@ -36,10 +36,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="/css/tokens.css?v=8.1">
+  <link rel="stylesheet" href="/css/tokens.css?v=8.2">
   <link rel="stylesheet" href="/css/app.css?v=8.1">
   <!-- Approved UI redesign: palette, light-first theme, flatter components. Loaded after app.css on purpose. -->
-  <link rel="stylesheet" href="/css/redesign.css?v=8.1">
+  <link rel="stylesheet" href="/css/redesign.css?v=8.2">
   <!-- Desktop shell chrome. Inert unless <html data-host="desktop">, so the web build is untouched. -->
   <link rel="stylesheet" href="/css/desktop.css?v=8.1">
   <!-- Bold Reports Designer Dependencies Styles -->
@@ -49,6 +49,10 @@
 </head>
 
 <body>
+
+  <!-- Keyboard users landed on the brand button and had to tab past the whole top bar to reach the
+       workflow they came for. -->
+  <a class="bm-skip-link" href="#main-viewport">Skip to main content</a>
 
   <!-- =========================================================================
        PERSISTENT 64px STUDIO TOP BAR
@@ -227,7 +231,7 @@
   <!-- =========================================================================
        MAIN STUDIO VIEWPORT
        ========================================================================= -->
-  <main class="studio-wrap is-home" id="main-viewport">
+  <main class="studio-wrap is-home" id="main-viewport" tabindex="-1">
 
     <!-- =======================================================================
          SCREEN 1 & 2: TOOL HUB HOME -> STEP 1 SOURCE INTAKE & CONVERSION
@@ -430,7 +434,7 @@
 
               <label class="f" style="margin-bottom:10px;">
                 Report Server URL
-                <input type="text" id="conn-ssrs-url" class="mono" placeholder="https://ssrs.example.com/ReportServer">
+                <input type="url" inputmode="url" autocomplete="url" id="conn-ssrs-url" class="mono" placeholder="https://ssrs.example.com/ReportServer">
               </label>
 
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -702,7 +706,7 @@
             <div class="s1-accordion-body" id="s1-target-body">
               <label class="f" style="margin-bottom:10px;">
                 Bold Reports Site URL
-                <input type="text" id="conn-dest-url" class="mono" placeholder="https://reports.example.com/reporting/site/site1">
+                <input type="url" inputmode="url" autocomplete="url" id="conn-dest-url" class="mono" placeholder="https://reports.example.com/reporting/site/site1">
               </label>
 
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -720,7 +724,7 @@
               <div id="conn-dest-creds-row" class="row2" style="margin-top:10px;">
                 <label class="f" style="margin:0;">
                   Admin Email
-                  <input type="text" id="conn-dest-email" placeholder="admin@example.com" autocomplete="username">
+                  <input type="email" inputmode="email" id="conn-dest-email" placeholder="admin@example.com" autocomplete="username">
                 </label>
                 <label class="f" style="margin:0;">
                   Password
@@ -884,21 +888,22 @@
                 </div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                <a class="btn-ghost btn-sm" id="btn-export-fidelity-csv" href="#" target="_blank" rel="noopener noreferrer" title="Download every finding as fidelity.csv">Export CSV</a>
-                <a class="btn-ghost btn-sm" id="btn-export-summary-html" href="#" target="_blank" rel="noopener noreferrer" title="Open the run summary (summary.html)">Summary report</a>
+                <a class="btn-ghost btn-sm" id="btn-export-fidelity-csv" target="_blank" rel="noopener noreferrer" title="Download every finding as fidelity.csv">Export CSV</a>
+                <a class="btn-ghost btn-sm" id="btn-export-summary-html" target="_blank" rel="noopener noreferrer" title="Open the run summary (summary.html)">Summary report</a>
                 <button type="button" class="btn2 btn-sm" id="btn-toggle-fidelity-body" aria-expanded="false">Show constructs ▾</button>
               </div>
             </div>
             <div id="assess-fidelity-body" style="display:none;margin-top:10px;">
               <div class="table-scroll" style="max-height:240px;border:1px solid var(--br-border);border-radius:10px;background:var(--br-surface);">
                 <table>
+                  <caption class="sr-only">Construct fidelity: how each source construct carried over to RDL</caption>
                   <thead>
                     <tr>
-                      <th>Construct</th>
-                      <th>Status</th>
-                      <th>Findings</th>
-                      <th>Reports</th>
-                      <th>Guidance</th>
+                      <th scope="col">Construct</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Findings</th>
+                      <th scope="col">Reports</th>
+                      <th scope="col">Guidance</th>
                     </tr>
                   </thead>
                   <tbody id="assess-fidelity-tbody">
@@ -985,15 +990,16 @@
         <!-- Report Assessment Table -->
         <div id="assess-table-wrap" class="table-scroll" style="border:1px solid var(--br-border);border-radius:12px;">
           <table>
+            <caption class="sr-only">Discovered reports, with readiness, compatibility and visual check status</caption>
             <thead>
               <tr>
-                <th class="check-cell"><input type="checkbox" id="lib-select-all" checked title="Select / Deselect All"></th>
-                <th>Preview</th>
-                <th>Report</th>
-                <th>Readiness</th>
-                <th id="lib-col-detail">Compatibility</th>
-                <th>Visual check</th>
-                <th style="text-align:right;">Actions</th>
+                <th scope="col" class="check-cell"><input type="checkbox" id="lib-select-all" checked title="Select / Deselect All"></th>
+                <th scope="col">Preview</th>
+                <th scope="col">Report</th>
+                <th scope="col">Readiness</th>
+                <th scope="col" id="lib-col-detail">Compatibility</th>
+                <th scope="col">Visual check</th>
+                <th scope="col" style="text-align:right;">Actions</th>
               </tr>
             </thead>
             <tbody id="library-table-body">
@@ -1155,7 +1161,8 @@
                     </div>
                     <div class="table-scroll" style="max-height:190px;background:var(--br-surface);border:1px solid var(--br-border);border-radius:10px;">
                       <table>
-                        <thead><tr><th>Report</th><th>Folder</th><th>State</th><th style="text-align:right;">Server</th></tr></thead>
+                        <caption class="sr-only">Reports uploaded to the Bold Reports server</caption>
+                        <thead><tr><th scope="col">Report</th><th scope="col">Folder</th><th scope="col">State</th><th scope="col" style="text-align:right;">Server</th></tr></thead>
                         <tbody id="server-uploaded-reports-tbody"><tr><td colspan="4" style="text-align:center;color:var(--br-text-muted);padding:16px;">Uploaded reports appear here.</td></tr></tbody>
                       </table>
                     </div>
@@ -1167,7 +1174,8 @@
                     </div>
                     <div class="table-scroll" style="max-height:200px;background:var(--br-surface);border:1px solid var(--br-warning-border);border-radius:10px;">
                       <table>
-                        <thead><tr><th>Report</th><th>State</th><th>Why</th><th>What to do</th></tr></thead>
+                        <caption class="sr-only">Reports that were not uploaded, with the reason and what to do</caption>
+                        <thead><tr><th scope="col">Report</th><th scope="col">State</th><th scope="col">Why</th><th scope="col">What to do</th></tr></thead>
                         <tbody id="upload-not-uploaded-tbody"></tbody>
                       </table>
                     </div>
@@ -1292,15 +1300,16 @@
 
       <div class="table-scroll">
         <table>
+          <caption class="sr-only">Discovered shared data sources and their stored credentials</caption>
           <thead>
             <tr>
-              <th>Data Source</th>
-              <th>Connection String</th>
-              <th>Type</th>
-              <th>Auth Mode</th>
-              <th>Username</th>
-              <th>Password</th>
-              <th>Status</th>
+              <th scope="col">Data Source</th>
+              <th scope="col">Connection String</th>
+              <th scope="col">Type</th>
+              <th scope="col">Auth Mode</th>
+              <th scope="col">Username</th>
+              <th scope="col">Password</th>
+              <th scope="col">Status</th>
             </tr>
           </thead>
           <tbody id="conn-datasources-table">
@@ -1320,15 +1329,16 @@
 
         <div class="table-scroll">
           <table>
+            <caption class="sr-only">Embedded report connections and their stored credentials</caption>
             <thead>
               <tr>
-                <th>Report</th>
-                <th>Data Source</th>
-                <th>Connection</th>
-                <th>Auth Mode</th>
-                <th>Username</th>
-                <th>Password</th>
-                <th>Status</th>
+                <th scope="col">Report</th>
+                <th scope="col">Data Source</th>
+                <th scope="col">Connection</th>
+                <th scope="col">Auth Mode</th>
+                <th scope="col">Username</th>
+                <th scope="col">Password</th>
+                <th scope="col">Status</th>
               </tr>
             </thead>
             <tbody id="conn-embedded-table"></tbody>
@@ -1338,12 +1348,12 @@
         <details id="conn-embedded-remap" style="margin-top:12px;">
           <summary style="cursor:pointer;font-size:12.5px;color:var(--br-text-secondary);">Point these connections at a different server or database</summary>
           <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;">
-            <input id="emb-find-server" placeholder="Find server" style="width:170px;">
+            <input id="emb-find-server" aria-label="Server name to find" placeholder="Find server" style="width:170px;">
             <span style="color:var(--br-text-muted);">→</span>
-            <input id="emb-replace-server" placeholder="Replace with" style="width:170px;">
-            <input id="emb-find-db" placeholder="Find database" style="width:160px;">
+            <input id="emb-replace-server" aria-label="Replacement server name" placeholder="Replace with" style="width:170px;">
+            <input id="emb-find-db" aria-label="Database name to find" placeholder="Find database" style="width:160px;">
             <span style="color:var(--br-text-muted);">→</span>
-            <input id="emb-replace-db" placeholder="Replace with" style="width:160px;">
+            <input id="emb-replace-db" aria-label="Replacement database name" placeholder="Replace with" style="width:160px;">
             <button type="button" class="btn-ghost btn-sm" id="btn-emb-preview">Preview changes</button>
             <button type="button" class="btn btn-sm" id="btn-emb-apply" disabled>Apply to staged reports</button>
           </div>
@@ -1594,13 +1604,14 @@
                 </div>
                 <div class="table-scroll" style="border:1px solid var(--br-border);border-radius:10px;">
                   <table>
+                    <caption class="sr-only">Scanned .rdl files and their compatibility findings</caption>
                     <thead>
                       <tr>
-                        <th>File</th>
-                        <th>Schema</th>
-                        <th>Verdict</th>
-                        <th>Metadata &amp; Tags</th>
-                        <th>Findings &amp; CF-* Rules</th>
+                        <th scope="col">File</th>
+                        <th scope="col">Schema</th>
+                        <th scope="col">Verdict</th>
+                        <th scope="col">Metadata &amp; Tags</th>
+                        <th scope="col">Findings &amp; CF-* Rules</th>
                       </tr>
                     </thead>
                     <tbody id="studio-scan-tbody"></tbody>
@@ -1693,7 +1704,7 @@
                   <button type="button" class="chip" data-type="Datasource">Data Sources (<span id="bd-count-datasource">0</span>)</button>
                   <button type="button" class="chip" data-type="Folder">Folders (<span id="bd-count-folder">0</span>)</button>
                 </div>
-                <input id="bd-filter" type="text" placeholder="Filter..." style="height:32px;border:1px solid var(--br-border-strong);border-radius:8px;padding:0 10px;background:var(--br-surface);color:var(--br-text);">
+                <input id="bd-filter" type="text" aria-label="Filter items to delete" placeholder="Filter..." style="height:32px;border:1px solid var(--br-border-strong);border-radius:8px;padding:0 10px;background:var(--br-surface);color:var(--br-text);">
                 <button type="button" class="btn2 btn-sm" id="btn-bd-select-visible">Select visible</button>
                 <button type="button" class="btn2 btn-sm" id="btn-bd-clear-visible">Clear</button>
                 <span id="bd-status" style="font-size:12px;color:var(--br-text-muted);margin-left:auto;"></span>
@@ -1701,7 +1712,8 @@
               </div>
               <div class="table-scroll" style="max-height:280px;border:1px solid var(--br-border);border-radius:10px;">
                 <table>
-                  <thead><tr><th style="width:32px;"><input type="checkbox" id="bd-select-all"></th><th>Name</th><th>Type</th><th>Folder / Category</th></tr></thead>
+                  <caption class="sr-only">Bold Reports items that can be deleted</caption>
+                  <thead><tr><th scope="col" style="width:32px;"><input type="checkbox" id="bd-select-all" aria-label="Select all items to delete"></th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Folder / Category</th></tr></thead>
                   <tbody id="bd-body"><tr><td colspan="4" style="color:var(--br-text-muted);padding:12px;">Load items to begin.</td></tr></tbody>
                 </table>
               </div>
@@ -1958,8 +1970,8 @@
                   <p class="sub" style="margin:0;">Live ruleset loaded from <code>data/compatibility-rules.json</code> via <code>GET /api/settings/rules</code>.</p>
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                  <input type="search" id="rules-search-input" placeholder="Search CF-* / CR-* rules..." style="height:34px;padding:0 10px;border:1px solid var(--br-border-strong);border-radius:8px;background:var(--br-surface);color:var(--br-text);font-size:13px;">
-                  <select id="rules-bucket-filter" style="height:34px;padding:0 10px;border:1px solid var(--br-border-strong);border-radius:8px;background:var(--br-surface);color:var(--br-text);font-size:12.5px;">
+                  <input type="search" id="rules-search-input" aria-label="Search compatibility rules" placeholder="Search CF-* / CR-* rules..." style="height:34px;padding:0 10px;border:1px solid var(--br-border-strong);border-radius:8px;background:var(--br-surface);color:var(--br-text);font-size:13px;">
+                  <select id="rules-bucket-filter" aria-label="Filter rules by bucket" style="height:34px;padding:0 10px;border:1px solid var(--br-border-strong);border-radius:8px;background:var(--br-surface);color:var(--br-text);font-size:12.5px;">
                     <option value="all">All Buckets</option>
                     <option value="Clean">Clean</option>
                     <option value="AutoFixed">AutoFixed</option>
@@ -1971,7 +1983,8 @@
 
               <div class="table-scroll" style="border:1px solid var(--br-border);border-radius:10px;max-height:420px;">
                 <table>
-                  <thead><tr><th>Rule Code</th><th>Bucket</th><th>Scope / Match</th><th>Message</th><th>Knowledge Base</th></tr></thead>
+                  <caption class="sr-only">Compatibility rules loaded from compatibility-rules.json</caption>
+                  <thead><tr><th scope="col">Rule Code</th><th scope="col">Bucket</th><th scope="col">Scope / Match</th><th scope="col">Message</th><th scope="col">Knowledge Base</th></tr></thead>
                   <tbody id="settings-rules-tbody"><tr><td colspan="5" style="color:var(--br-text-muted);padding:12px;">Loading compatibility rules...</td></tr></tbody>
                 </table>
               </div>
@@ -2179,7 +2192,7 @@
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
             <input type="checkbox" id="copilot-allow-query"> Allow Query &amp; Fields edits (always requires Accept)
           </label>
-          <textarea id="copilot-prompt" rows="3" placeholder="Describe layout, expression, or query issue to fix..." style="width:100%;font-size:12.5px;padding:8px;border:1px solid var(--br-border);border-radius:6px;background:var(--br-surface-alt);color:var(--br-text);resize:vertical;"></textarea>
+          <textarea id="copilot-prompt" aria-label="Describe the issue for the designer copilot" rows="3" placeholder="Describe layout, expression, or query issue to fix..." style="width:100%;font-size:12.5px;padding:8px;border:1px solid var(--br-border);border-radius:6px;background:var(--br-surface-alt);color:var(--br-text);resize:vertical;"></textarea>
           <div style="display:flex;gap:8px;">
             <button type="button" class="btn btn-sm" id="btn-copilot-run" style="flex:1;">Analyze &amp; Verify</button>
           </div>
@@ -2417,7 +2430,7 @@
       </div>
       <div style="padding:12px 18px;border-bottom:1px solid var(--br-border);display:flex;align-items:center;gap:8px;background:var(--br-surface);">
         <button type="button" class="btn2 btn-sm" id="btn-folder-browser-up" disabled>↑ Up</button>
-        <input type="text" id="folder-browser-path-bar" class="mono" readonly style="flex:1;height:32px;border:1px solid var(--br-border);border-radius:8px;padding:0 10px;background:var(--br-surface-alt);color:var(--br-text);font-size:12px;" placeholder="Drives &amp; Folders">
+        <input type="text" id="folder-browser-path-bar" aria-label="Current folder path" class="mono" readonly style="flex:1;height:32px;border:1px solid var(--br-border);border-radius:8px;padding:0 10px;background:var(--br-surface-alt);color:var(--br-text);font-size:12px;" placeholder="Drives &amp; Folders">
       </div>
       <div id="folder-browser-list" style="overflow-y:auto;flex:1;min-height:240px;max-height:46vh;padding:8px 14px;background:var(--br-surface);"></div>
       <div class="modal-footer-end" style="justify-content:space-between;background:var(--br-surface-alt);">
@@ -2477,23 +2490,25 @@
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-viewer.min.js"></script>
   <script src="https://cdn.boldreports.com/15.1.17/scripts/v2.0/bold.report-designer.min.js"></script>
 
-  <script src="/js/api.js?v=8.2"></script>
-  <script src="/js/scanner.js?v=8.1"></script>
-  <script src="/js/app.js?v=8.1"></script>
-  <script src="/js/modals.js?v=8.3"></script>
-  <script src="/js/connections.js?v=8.1"></script>
-  <script src="/js/office.js?v=8.1"></script>
-  <script src="/js/library.js?v=8.5"></script>
-  <script src="/js/validation.js?v=8.1"></script>
-  <script src="/js/migration.js?v=8.1"></script>
-  <script src="/js/tools.js?v=8.1"></script>
-  <script src="/js/ai.js?v=8.2"></script>
-  <script src="/js/support.js?v=1"></script>
-  <script src="/js/redesign.js?v=8.2"></script>
-  <script src="/js/bolddelete.js?v=8.1"></script>
+  <script defer src="/js/api.js?v=8.2"></script>
+  <script defer src="/js/scanner.js?v=8.1"></script>
+  <script defer src="/js/app.js?v=8.2"></script>
+  <script defer src="/js/modals.js?v=8.3"></script>
+  <script defer src="/js/connections.js?v=8.1"></script>
+  <script defer src="/js/office.js?v=8.1"></script>
+  <script defer src="/js/library.js?v=8.6"></script>
+  <script defer src="/js/validation.js?v=8.1"></script>
+  <script defer src="/js/migration.js?v=8.1"></script>
+  <script defer src="/js/tools.js?v=8.2"></script>
+  <script defer src="/js/ai.js?v=8.2"></script>
+  <script defer src="/js/support.js?v=1"></script>
+  <script defer src="/js/redesign.js?v=8.2"></script>
+  <script defer src="/js/bolddelete.js?v=8.1"></script>
+  <!-- Accessible state for the segmented controls, in one place instead of eleven. -->
+  <script defer src="/js/a11y.js?v=1"></script>
   <!-- Builds the desktop sidebar and status bar. No-ops in the browser. Loads last so every
        control it delegates to already exists. -->
-  <script src="/js/desktop.js?v=8.1"></script>
+  <script defer src="/js/desktop.js?v=8.1"></script>
 </body>
 
 </html>

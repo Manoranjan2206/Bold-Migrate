@@ -23,7 +23,7 @@
   --br-text: #101828;
   --br-text-secondary: #3E495C;
   --br-text-muted: #566074;
-  --br-text-subtle: #8691A4;
+  --br-text-subtle: #5B6678; /* 3.18:1 on white failed WCAG 1.4.3; this is 5.8:1. */
 
   --br-border: #E2E6EC;
   --br-border-subtle: #EDF0F4;
@@ -84,7 +84,7 @@
   --br-text: #E8EDF5;
   --br-text-secondary: #C3CCDB;
   --br-text-muted: #9DA9BD;
-  --br-text-subtle: #6F7B92;
+  --br-text-subtle: #96A2B8; /* 4.08:1 on the dark surface failed WCAG 1.4.3; this is 6.8:1. */
 
   --br-border: #233048;
   --br-border-subtle: #1A2539;
@@ -159,7 +159,16 @@ html, body {
 .bm-theme-toggle { border-radius: 8px; }
 
 /* ---------- step bar ------------------------------------------------------- */
-.bm-subheader { background: var(--br-surface); }
+/* The step rail is the only wayfinding in a run, and it used to scroll away under the sticky top
+   bar within ~50px — on a short viewport it was gone immediately. Stick it directly below the bar
+   (56px, set above) so "which step am I on" is always answerable, and keep it under the bar's
+   z-index so menus from the top bar still overlap it. */
+.bm-subheader {
+  background: var(--br-surface);
+  position: sticky;
+  top: 56px;
+  z-index: 55;
+}
 .bm-subheader-inner { max-width: 1200px; padding: 8px 24px; }
 .bm-breadcrumb-back { color: var(--br-text-muted); font-weight: 500; }
 .bm-breadcrumb-back:hover { background: var(--br-surface-hover); color: var(--br-text); }
@@ -697,4 +706,87 @@ html.bm-drawer-open { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .drawer { animation: none; }
+}
+
+
+/* ---------- toasts: dismissible, and errors that wait ---------------------- */
+/* An error toast used to delete itself after 7s with no way to pause or re-read it, so the only
+   record of a failed migration step vanished while the operator was still reading it. Errors now
+   persist until dismissed, which needs a real control to dismiss them with. */
+.bm-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.bm-toast-text { flex: 1; min-width: 0; }
+
+.bm-toast-close {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin: -2px -6px 0 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.65;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bm-toast-close:hover { opacity: 1; background: rgba(255, 255, 255, 0.14); }
+.bm-toast-close:focus-visible { opacity: 1; outline: 2px solid currentColor; outline-offset: 1px; }
+
+
+/* ---------- skip link (.sr-only already lives in theme.css) --------------- */
+/* Visible only while focused, so it costs the mouse user nothing and saves the keyboard user
+   seven tab stops through the top bar on every screen. */
+.bm-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 200;
+  transform: translateY(-160%);
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: var(--br-accent);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--br-shadow-lg, 0 10px 25px -5px rgba(0, 0, 0, 0.25));
+  transition: transform 0.15s ease;
+}
+
+.bm-skip-link:focus { transform: translateY(0); }
+
+/* main is focusable only as a skip-link target; it must never draw a ring when clicked. */
+#main-viewport:focus { outline: none; }
+#main-viewport:focus-visible { outline: 2px solid var(--br-accent); outline-offset: -2px; }
+
+/* ---------- disabled ghost / small buttons -------------------------------- */
+/* The disabled rules above cover the filled button families only. The Step 2 toolbar is built
+   from .btn-ghost and .btn-sm, so disabling those left them looking entirely clickable — the
+   operator pressed "Validate All Reports" on an empty catalog and nothing visibly refused. */
+.btn-ghost:disabled,
+.btn-sm:disabled,
+.seg-btn:disabled,
+button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-ghost:disabled:hover,
+.btn-sm:disabled:hover,
+.seg-btn:disabled:hover {
+  background: inherit;
+  border-color: inherit;
+  color: inherit;
 }

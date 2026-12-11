@@ -17,7 +17,10 @@ using BoldMigrate.Infrastructure.Data;
 using BoldMigrate.Infrastructure.Staging;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.ResponseCompression;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Net.Http.Headers;
 
 namespace BoldMigrate.Api.Hosting;
 
@@ -244,6 +247,23 @@ public static class BoldMigrateServer
         builder.Services.AddHealthChecks()
             .AddCheck<MigrationHealthChecks>("boldmigrate");
 
+        // The console ships ~900 KB of uncompressed HTML/CSS/JS. On loopback that is free; over the
+        // VPN or RDP session an operator actually uses to reach a migration host it is seconds per
+        // load. EnableForHttps is deliberately left at its default of false: the CSRF cookie is
+        // reflected in a request header, which is exactly the shape BREACH attacks, and compressing
+        // a plaintext local response costs nothing in confidentiality.
+        builder.Services.AddResponseCompression(options =>
+        {
+            options.Providers.Add<BrotliCompressionProvider>();
+            options.Providers.Add<GzipCompressionProvider>();
+            options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(
+            [
+                "application/json",
+                "image/svg+xml",
+                "text/csv"
+            ]);
+        });
+
         // Controllers & CORS
         //
         // AddApplicationPart is load-bearing for the desktop shell. MVC discovers controllers from
@@ -290,9 +310,27 @@ public static class BoldMigrateServer
 
         app.UseMiddleware<SecurityMiddleware>();
 
-        // Serve frontend from wwwroot (pure HTML + JavaScript + CSS design tokens)
+        app.UseResponseCompression();
+
+        // Serve frontend from wwwroot (pure HTML + JavaScript + CSS design tokens).
+        //
+        // Static assets carried an ETag and nothing else, so every one of the ~23 first-party files
+        // was revalidated on every load. Asset URLs are versioned (`/js/app.js?v=8.2`), so a long
+        // max-age is safe in a deployed build: bumping the version changes the URL. Documents are
+        // always revalidated, or an operator keeps yesterday's console after an upgrade. In
+        // Development nothing is cached, so an edited file shows up on reload.
+        var isDevelopment = app.Environment.IsDevelopment();
         app.UseDefaultFiles();
-        app.UseStaticFiles();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = ctx =>
+            {
+                var isDocument = ctx.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase);
+                ctx.Context.Response.GetTypedHeaders().CacheControl = isDevelopment || isDocument
+                    ? new CacheControlHeaderValue { NoCache = true, MustRevalidate = true }
+                    : new CacheControlHeaderValue { Public = true, MaxAge = TimeSpan.FromDays(7) };
+            }
+        });
 
         // URL Compatibility Shim middleware (redirects SSRS /ReportServer requests)
         app.UseMiddleware<UrlShimMiddleware>();
@@ -305,7 +343,16 @@ public static class BoldMigrateServer
         // API Controllers
         app.MapControllers();
 
-        // Single service fallback: Any unmapped non-API GET request loads index.html
+        // A route that does not exist under /api is a 404, not the console. Without this the SPA
+        // fallback answered every mistyped, removed or not-yet-deployed API route with 200 and a
+        // page of HTML, so an integration client, a monitor or a script could not tell "this
+        // endpoint is gone" from "this call succeeded" — and the controller-discovery failure the
+        // comment on AddApplicationPart describes would stay silent instead of being obvious.
+        app.MapFallback("/api/{**rest}", (HttpContext context) => Results.Json(
+            new { message = $"No API endpoint matches {context.Request.Method} {context.Request.Path}." },
+            statusCode: StatusCodes.Status404NotFound));
+
+        // Single service fallback: any other unmapped GET request loads index.html
         app.MapFallbackToFile("index.html");
 
         // The desktop shell authenticates every request with its own per-launch token, so the
@@ -640,7 +687,7 @@ public static class BoldMigrateServer
 
                 logger.LogCritical(
                     "Refusing to run: Bold Reports Migrate is listening on non-loopback address(es) [{Addresses}] in a container " +
-                    "with no BoldReportsMigrate:ApiAccessToken set. Set BoldMigrate__ApiAccessToken, or — if the port is published " +
+                    "with no BoldReportsMigrate:ApiAccessToken set. Set BoldReportsMigrate__ApiAccessToken, or — if the port is published " +
                     "to 127.0.0.1 only — set BOLDMIGRATE_ALLOW_UNAUTHENTICATED_CONTAINER=true to declare that.", detail);
                 app.Lifetime.StopApplication();
                 return;
